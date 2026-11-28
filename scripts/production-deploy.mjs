@@ -302,7 +302,15 @@ if ((upload.status !== 0 || !green) && /No access to the specified resource|\/se
     delete top.env;
     const prod = config.env?.[PRODUCTION.env] ?? {};
     const merged = { ...top, ...prod, name: PRODUCTION.worker };
-    // Ensure env-less triggers/observability are preserved
+    // Temp config lives outside repo; make relative paths absolute.
+    if (typeof merged.main === "string" && !merged.main.startsWith("/")) merged.main = resolve(merged.main);
+    if (merged.assets?.directory && !String(merged.assets.directory).startsWith("/")) {
+      merged.assets = { ...merged.assets, directory: resolve(merged.assets.directory) };
+    }
+    if (typeof merged.tsconfig === "string" && !merged.tsconfig.startsWith("/")) merged.tsconfig = resolve(merged.tsconfig);
+    if (Array.isArray(merged.rules)) {
+      merged.rules = merged.rules.map((r) => (r?.globs ? r : r));
+    }
     writeFileSync(tmpCfg, JSON.stringify(merged, null, 2));
     upload = withSecretsFile((file) => capture("npx", uploadArgs(file, tmpCfg)));
     process.stdout.write(upload.stdout);
