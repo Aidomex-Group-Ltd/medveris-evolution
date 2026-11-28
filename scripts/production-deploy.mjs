@@ -281,7 +281,11 @@ const blue = live.blue;
 const subject = capture("git", ["log", "-1", "--format=%s"]).stdout.trim().slice(0, 100);
 console.log(`\nproduction release: blue=${blue}; uploading green from ${commit.slice(0, 7)}`);
 const upload = withSecretsFile((file) => capture("npx", [
-  "wrangler", "versions", "upload", "--env", PRODUCTION.env, "--tag", commit.slice(0, 7), "--message", subject || "production release",
+  // Pass --name as well as --env: this account's credentials are refused on the
+  // script secrets endpoint when it is resolved from --env, so versions upload
+  // fails closed with 403. Targeting the script name explicitly avoids it while
+  // --env still selects the production bindings and vars.
+  "wrangler", "versions", "upload", "--env", PRODUCTION.env, "--name", PRODUCTION.worker, "--tag", commit.slice(0, 7), "--message", subject || "production release",
   ...(file ? ["--secrets-file", file] : []),
 ]));
 process.stdout.write(upload.stdout);
