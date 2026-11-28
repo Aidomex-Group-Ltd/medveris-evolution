@@ -8,6 +8,9 @@ export const EXPECTED = Object.freeze({
   database: "medveris_staging",
   runtimeRole: "medveris_runtime",
   jobsRole: "medveris_jobs",
+  aivenService: "pg-22a3085",
+  aivenHostSuffix: ".aivencloud.com",
+  aivenCaCertificateId: "0e96af5a-5edf-4dcd-9dac-85baf1ab74a5",
   bucket: "medveris-staging-uploads",
   origin: "https://medveris-staging.aidomexgroupltd.workers.dev",
 });
@@ -82,11 +85,12 @@ const HYPERDRIVE_ROLES = Object.freeze({ HYPERDRIVE: EXPECTED.runtimeRole, HYPER
  */
 export function requiredSecrets(staging) {
   const vars = staging?.vars ?? {};
-  return [
+  return [...new Set([
     ...REQUIRED_SECRETS,
     ...(vars.EMAIL_ADAPTER === "resend" ? ["RESEND_API_KEY"] : []),
     ...dicomwebRequiredSecrets(vars),
-  ];
+    ...(Array.isArray(staging?.secrets?.required) ? staging.secrets.required : []),
+  ])];
 }
 const SECRET_LIKE_VAR = /(SECRET|PASSWORD|TOKEN|_KEY|CONNECTION_STRING|DATABASE_URL)$/;
 const PRODUCTION_REFERENCE = /(^|[^a-z])prod(uction)?([^a-z]|$)/i;
@@ -234,8 +238,17 @@ export function checkHyperdriveRemote(binding, remote) {
   const host = String(remote.origin.host ?? "");
   if (!host) problems.push(`${binding}: origin host is missing`);
   else if (LOCAL_HOST.test(host)) problems.push(`${binding}: origin host is a local or private address`);
+  else if (!host.includes(EXPECTED.aivenService) || !host.endsWith(EXPECTED.aivenHostSuffix)) {
+    problems.push(`${binding}: origin host must belong to the staging Aiven service`);
+  }
   if (PRODUCTION_REFERENCE.test(host) || PRODUCTION_REFERENCE.test(String(remote.name ?? ""))) {
     problems.push(`${binding}: Hyperdrive config references production`);
+  }
+  if (remote.mtls?.sslmode !== "verify-full") {
+    problems.push(`${binding}: TLS mode must verify the CA chain and hostname`);
+  }
+  if (remote.mtls?.ca_certificate_id !== EXPECTED.aivenCaCertificateId) {
+    problems.push(`${binding}: the verified staging Aiven CA certificate must be configured`);
   }
   return problems;
 }

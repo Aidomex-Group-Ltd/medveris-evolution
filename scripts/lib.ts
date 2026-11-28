@@ -1,11 +1,160 @@
-import { existsSync } from "node:fs";
-import { resolve } from "node:path";
+import { setDefaultAutoSelectFamilyAttemptTimeout } from "node:net";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { isAbsolute, relative, resolve, sep } from "node:path";
+import { loadStagingDatabaseCa } from "@medveris/db/staging-tls";
+
+const STAGING_DATABASE = "medveris_staging";
+const STAGING_AIVEN_SERVICE = "pg-22a3085";
+const STAGING_AIVEN_HOST_SUFFIX = ".aivencloud.com";
+const STAGING_CA_PATH = resolve(homedir(), ".config/medveris/staging/aiven-ca.pem");
+const STAGING_SOCKET_ATTEMPT_TIMEOUT_MS = 1_000;
+const STAGING_DATABASE_URLS = {
+  MIGRATION_DATABASE_URL: "medveris_migrator",
+  DATABASE_URL: "medveris_runtime",
+  JOBS_DATABASE_URL: "medveris_jobs",
+} as const;
+const STAGING_ENV_KEYS = [
+  "APP_ENV",
+  "PGADMIN_URL",
+  ...Object.keys(STAGING_DATABASE_URLS),
+  "MIGRATOR_PASSWORD",
+  "RUNTIME_PASSWORD",
+  "JOBS_PASSWORD",
+] as const;
 
 export function loadLocalEnv(): void {
   const path = resolve(process.cwd(), ".env");
   if (existsSync(path) && typeof process.loadEnvFile === "function") {
     process.loadEnvFile(path);
   }
+}
+
+export function configureStagingPostgresSocketSelection(): void {
+  // Node's 250 ms per-address default is shorter than the verified staging TCP handshake.
+  setDefaultAutoSelectFamilyAttemptTimeout(STAGING_SOCKET_ATTEMPT_TIMEOUT_MS);
+}
+
+export function verifiedStagingPostgresUrl(connectionString: string, caPath: string): string {
+  const url = new URL(connectionString);
+  if (!["postgres:", "postgresql:"].includes(url.protocol) || !url.hostname) {
+    throw new Error("staging database URL must be a PostgreSQL URL with a host");
+  }
+  url.searchParams.set("sslmode", "verify-full");
+  url.searchParams.set("sslrootcert", caPath);
+  return url.toString();
+}
+
+export function stagingPostgresConnectionString(connectionString: string): string {
+  if (process.env.APP_ENV !== "staging") {
+    throw new Error("Aiven CA configuration is only available when APP_ENV=staging");
+  }
+  loadStagingDatabaseCa();
+  return verifiedStagingPostgresUrl(connectionString, STAGING_CA_PATH);
+}
+
+function parseEnv(text: string): Map<string, string> {
+  const values = new Map<string, string>();
+  for (const line of text.split(/\r?\n/)) {
+    const match = /^\s*([A-Z][A-Z0-9_]*)\s*=\s*(.*)$/.exec(line);
+    if (match) values.set(match[1]!, match[2]!.replace(/^["']|["']$/g, ""));
+  }
+  return values;
+}
+
+function stagingDatabaseIdentityProblems(env: Record<string, string | undefined>): string[] {
+  const problems: string[] = [];
+  if (env.APP_ENV !== "staging") problems.push("staging database file must set APP_ENV=staging");
+  const parsed = new Map<string, URL>();
+  for (const [name, role] of Object.entries(STAGING_DATABASE_URLS)) {
+    const value = env[name];
+    if (!value) {
+      problems.push(`${name} is required in the protected staging database file`);
+      continue;
+    }
+    try {
+      const url = new URL(value);
+      if (!["postgres:", "postgresql:"].includes(url.protocol) || !url.hostname) {
+        problems.push(`${name} must be a PostgreSQL URL with a host`);
+      }
+      if (!url.hostname.includes(STAGING_AIVEN_SERVICE) || !url.hostname.endsWith(STAGING_AIVEN_HOST_SUFFIX)) {
+        problems.push(`${name} must use the staging Aiven service`);
+      }
+      if (databaseName(value) !== STAGING_DATABASE) problems.push(`${name} must target ${STAGING_DATABASE}`);
+      if (decodeURIComponent(url.username) !== role) problems.push(`${name} must use the ${role} role`);
+      if (/prod(uction)?/i.test(url.hostname)) problems.push(`${name} must not target a production host`);
+      parsed.set(name, url);
+    } catch {
+      problems.push(`${name} must be a valid PostgreSQL URL`);
+    }
+  }
+  const migration = parsed.get("MIGRATION_DATABASE_URL");
+  const runtime = parsed.get("DATABASE_URL");
+  const jobs = parsed.get("JOBS_DATABASE_URL");
+  if (migration && runtime && jobs && new Set([migration.host, runtime.host, jobs.host]).size !== 1) {
+    problems.push("staging database URLs must use the same host");
+  }
+  return problems;
+}
+
+export function stagingDatabaseConfigProblems(env: Record<string, string | undefined>): string[] {
+  const problems = stagingDatabaseIdentityProblems(env);
+  const admin = env.PGADMIN_URL;
+  const migration = env.MIGRATION_DATABASE_URL;
+  if (!admin) {
+    problems.push("PGADMIN_URL is required in the protected staging database file");
+  } else if (migration) {
+    try {
+      const adminUrl = new URL(admin);
+      if (!["postgres:", "postgresql:"].includes(adminUrl.protocol) || !adminUrl.hostname) {
+        problems.push("PGADMIN_URL must be a PostgreSQL URL with a host");
+      } else if (adminUrl.host !== new URL(migration).host) {
+        problems.push("PGADMIN_URL must point to the same database server as MIGRATION_DATABASE_URL");
+      }
+    } catch {
+      problems.push("PGADMIN_URL must be a valid PostgreSQL URL");
+    }
+  }
+  return problems;
+}
+
+export function assertStagingDatabaseBoundary(appEnv: string | undefined, targetDatabase: string): void {
+  if ((appEnv === "staging" && targetDatabase !== STAGING_DATABASE)
+    || (targetDatabase === STAGING_DATABASE && appEnv !== "staging")) {
+    throw new Error("Refusing to cross the staging database boundary");
+  }
+}
+
+/** Loads only the protected staging database file after an explicit APP_ENV=staging selection. */
+export function loadStagingDatabaseEnv(): void {
+  if (process.env.APP_ENV !== "staging") {
+    throw new Error("Set APP_ENV=staging explicitly to load the protected staging database configuration");
+  }
+  const path = resolve(
+    process.env.STAGING_DATABASE_ENV_FILE
+      || resolve(homedir(), ".config/medveris/staging/db.env"),
+  );
+  const rel = relative(process.cwd(), path);
+  if (rel === "" || (!rel.startsWith(`..${sep}`) && rel !== ".." && !isAbsolute(rel))) {
+    throw new Error("the staging database file must be stored outside the repository");
+  }
+  if (!existsSync(path)) throw new Error(`protected staging database file is missing: ${path}`);
+  if ((statSync(path).mode & 0o077) !== 0) throw new Error("the protected staging database file must be mode 0600");
+  if (typeof process.loadEnvFile !== "function") throw new Error("this Node.js version cannot load the protected staging database file");
+
+  const values = parseEnv(readFileSync(path, "utf8"));
+  for (const name of STAGING_ENV_KEYS) {
+    if (process.env[name] !== undefined && process.env[name] !== values.get(name)) {
+      throw new Error(`process environment conflicts with protected staging setting ${name}`);
+    }
+  }
+  const fileEnv = Object.fromEntries(values);
+  const problems = stagingDatabaseIdentityProblems(fileEnv);
+  if (problems.length) throw new Error(problems.join("; "));
+
+  process.loadEnvFile(path);
+  const loadedProblems = stagingDatabaseIdentityProblems(process.env);
+  if (loadedProblems.length) throw new Error(loadedProblems.join("; "));
 }
 
 export function requireEnv(name: string): string {

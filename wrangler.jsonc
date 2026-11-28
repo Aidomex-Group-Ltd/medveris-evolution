@@ -197,9 +197,8 @@
 				"APP_ORIGIN": "https://medveris-staging.aidomexgroupltd.workers.dev",
 				"EXPECTED_DATABASE_NAME": "medveris_staging",
 				"AUDIT_SIGNING_KEY_ID": "staging-key-1",
-				// medveris.online is the Resend-verified sending domain; RESEND_API_KEY is a Worker secret.
-				"EMAIL_ADAPTER": "resend",
-				"EMAIL_FROM": "Medveris <no-reply@medveris.online>",
+				// Outbound email remains unconfigured until a staging sender domain and provider key are available.
+				"EMAIL_ADAPTER": "local",
 				"STORAGE_ADAPTER": "r2",
 				"TERMINOLOGY_MODE": "synthetic",
 				"DEV_SHOW_TOTP_SECRETS": "false",
@@ -209,18 +208,15 @@
 				"CONTENT_FEEDS_ENABLED": "true",
 				// Live updates are verified on synthetic staging data before any production use.
 				"REALTIME_ENABLED": "true",
-				// Yo! sandbox collections are configured entirely as Worker secrets (FEATURE_PAYMENTS, YO_MODE,
-				// YO_API_USERNAME, YO_API_PASSWORD, YO_PUBLIC_KEY, YO_NOTIFICATION_BASE_URL); none may be a var here.
+				// Keep provider payments disabled until a genuinely non-transactional staging provider is verified.
+				// LivePay has no test mode; its sandbox playground can initiate real-money transactions.
+				"FEATURE_PAYMENTS": "false",
+				"YO_MODE": "disabled",
 				"REQUEST_LOG_SAMPLE_RATE": "1",
 				// Statuses, reminders and banners only; growth features are not paused on staging.
 				"BILLING_ENFORCEMENT": "notify",
 				"USAGE_METERING": "true",
-				// LivePay is the primary provider. LIVEPAY_BASE_URL is the upstream REST API; the
-				// webhook URL is this deployment's inbound endpoint and is part of the signature.
-				// The API key, account number and webhook secret are Worker secrets.
-				"PAYMENT_PROVIDER": "livepay",
-				"LIVEPAY_BASE_URL": "https://livepay.me/api",
-				"LIVEPAY_WEBHOOK_URL": "https://medveris-staging.aidomexgroupltd.workers.dev/api/v1/public/payments/livepay/webhook",
+				"PAYMENT_PROVIDER": "yo",
 				// PACS / DICOMweb over the private Workers VPC network (service medveris-pacs via tunnel
 				// medveris-vpc-pg). DICOMWEB_BASE_URL is a routing label for the VPC binding, never resolved;
 				// the Orthanc PACS answers on 127.0.0.1:8042 on the VM (VM-only exposure). The PACS stays
@@ -241,16 +237,7 @@
 				"required": [
 					"SESSION_SECRET",
 					"AUDIT_SIGNING_KEY",
-					"MFA_ENCRYPTION_KEY",
-					"RESEND_API_KEY",
-					"FEATURE_PAYMENTS",
-					"YO_MODE",
-					"YO_API_USERNAME",
-					"YO_API_PASSWORD",
-					"YO_PUBLIC_KEY",
-					"YO_NOTIFICATION_BASE_URL",
-					"LIVEPAY_API_KEY",
-					"LIVEPAY_WEBHOOK_SECRET"
+					"MFA_ENCRYPTION_KEY"
 				]
 			}
 		},

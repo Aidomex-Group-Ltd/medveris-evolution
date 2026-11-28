@@ -1,5 +1,6 @@
 import { serve } from "@hono/node-server";
-import { createSql, DatabaseRouter, ShardRouter } from "@medveris/db";
+import { createSql, createStagingSql, DatabaseRouter, ShardRouter } from "@medveris/db";
+import { loadStagingDatabaseCa } from "@medveris/db/staging-tls";
 import { loadConfig } from "./config.js";
 import { createApp } from "./app.js";
 import { LocalMailSink } from "./lib/local-email.js";
@@ -26,7 +27,9 @@ const config = loadConfig();
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) throw new Error("DATABASE_URL is required");
 
-const sql = createSql(databaseUrl, { max: 10 });
+const sql = process.env.APP_ENV === "staging"
+  ? createStagingSql(databaseUrl, loadStagingDatabaseCa(), { max: 10 })
+  : createSql(databaseUrl, { max: 10 });
 
 const email: EmailAdapter =
   config.emailAdapter === "resend"

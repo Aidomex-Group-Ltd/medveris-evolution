@@ -47,6 +47,7 @@
     "deploy:staging:check": "node scripts/staging-deploy.mjs --dry-run",
     "deploy:staging": "node scripts/staging-deploy.mjs",
     "deploy:staging:rollback": "node scripts/staging-rollback.mjs",
+    "verify:staging:db": "tsx scripts/staging-db-check.ts",
     "secrets:production:check": "node scripts/production-secrets.mjs --check",
     "secrets:production": "node scripts/production-secrets.mjs",
     "deploy:production:check": "node scripts/production-deploy.mjs --dry-run",

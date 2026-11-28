@@ -1,4 +1,5 @@
-import { createSql } from "@medveris/db";
+import { createSql, createStagingSql } from "@medveris/db";
+import { loadStagingDatabaseCa } from "@medveris/db/staging-tls";
 import { checkpointAllTenants } from "./integrity.js";
 import { runJobsCycle } from "./cycle.js";
 import { syncContentFeeds } from "./feeds/sync.js";
@@ -18,7 +19,9 @@ if (!signingKey || signingKey.length < 24) throw new Error("AUDIT_SIGNING_KEY mu
 
 const once = process.argv.includes("--once");
 const contentFeedsEnabled = process.env.CONTENT_FEEDS_ENABLED === "true";
-const sql = createSql(databaseUrl, { max: 4 });
+const sql = process.env.APP_ENV === "staging"
+  ? createStagingSql(databaseUrl, loadStagingDatabaseCa(), { max: 4 })
+  : createSql(databaseUrl, { max: 4 });
 
 let stopping = false;
 let lastFeedSync = 0;

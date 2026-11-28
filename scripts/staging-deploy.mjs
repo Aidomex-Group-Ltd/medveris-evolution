@@ -81,8 +81,30 @@ problems.push(...checkStagingConfig(config));
 if (config.account_id !== ACCOUNT_ID || (staging.account_id && staging.account_id !== ACCOUNT_ID)) {
   problems.push(`account_id must pin the MedVeris Cloudflare account (${ACCOUNT_ID})`);
 }
+if (config.account_id !== ACCOUNT_ID || staging.name !== EXPECTED.worker) {
+  console.error("staging gate: BLOCKED: configured account or Worker identity is not the expected staging target");
+  console.error("staging gate: no remote resources were queried and nothing was uploaded or deployed");
+  process.exit(1);
+}
 
 // 2. Read-only remote verification.
+const identity = wrangler("whoami", "--json");
+const identityPayload = parseJsonOutput(identity.stdout);
+const identityAccounts = Array.isArray(identityPayload?.accounts) ? identityPayload.accounts : [];
+if (identity.status !== 0 || !identityAccounts.some((account) => account?.id === ACCOUNT_ID)) {
+  console.error("staging gate: BLOCKED: Wrangler authentication does not include the configured staging Cloudflare account");
+  console.error("staging gate: no remote staging resources were queried and nothing was uploaded or deployed");
+  process.exit(1);
+}
+const workerInventory = await cloudflare(`/accounts/${ACCOUNT_ID}/workers/scripts`).catch(() => null);
+if (!workerInventory?.success || !Array.isArray(workerInventory.result)) {
+  console.error("staging gate: BLOCKED: the configured staging Worker could not be verified in the authenticated account");
+  console.error("staging gate: no other remote staging resources were queried and nothing was uploaded or deployed");
+  process.exit(1);
+}
+const workerScript = workerInventory.result.find((script) => script.id === EXPECTED.worker);
+if (!workerScript) notes.push(`Worker ${EXPECTED.worker} is not deployed yet; the configured staging name is reserved for its first deployment`);
+
 const hyperdriveIds = Object.fromEntries((staging.hyperdrive ?? []).map((binding) => [binding.binding, binding.id]));
 const remoteHyperdrive = {};
 for (const binding of ["HYPERDRIVE", "HYPERDRIVE_JOBS"]) {
@@ -125,11 +147,8 @@ for (const queue of requiredQueues(staging)) {
 }
 
 let pendingMigration = null;
-if (remoteSecretNames) {
-  const scripts = await cloudflare(`/accounts/${ACCOUNT_ID}/workers/scripts`).catch(() => null);
-  const script = scripts?.success ? scripts.result.find((item) => item.id === EXPECTED.worker) : undefined;
-  if (!script) problems.push("could not read the staging Worker's Durable Object migration state");
-  else pendingMigration = pendingMigrationTag(staging, script.migration_tag ?? null);
+if (remoteSecretNames && workerScript) {
+  pendingMigration = pendingMigrationTag(staging, workerScript.migration_tag ?? null);
   if (pendingMigration && !applyDurableObjectMigrations) {
     problems.push(`Durable Object migration ${pendingMigration} is not applied; gradual releases cannot apply it. Re-run with --apply-durable-object-migrations to release with \`wrangler deploy\` (all traffic moves at once, then health is verified and the previous version is restored on failure)`);
   }

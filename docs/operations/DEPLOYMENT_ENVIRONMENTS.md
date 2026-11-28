@@ -13,7 +13,7 @@ The top-level keys in `wrangler.jsonc` are local `wrangler dev` only. Staging an
 
 - **Hosting provider:** Cloudflare Workers, with PostgreSQL through Hyperdrive, private R2 bucket storage, Queues/Durable Objects, and a Workers custom domain for production.
 - **Account:** `6337ed24a5f8ff4ec3f74517a55a7e6b` (pinned in `wrangler.jsonc` so every remote command targets the MedVeris account regardless of which account Wrangler is logged into).
-- **Branch strategy:** this repository currently uses `pr-readiness-20261116` as the staging branch, so the staging deployment workflow is configured to run from that branch. When the repository adopts a dedicated long-lived staging branch, update the workflow `on.push.branches` and the CI environment comment; the deploy scripts and Wrangler config stay the same.
+- **Branch strategy:** the staging deployment workflow runs only from the dedicated `staging` branch. Other branches, including this review branch, do not auto-deploy to staging.
 - **Release artifacts:** the existing release scripts (`npm run deploy:staging`, `npm run deploy:production`) use Cloudflare Worker versioning for blue-green releases. The same built Worker artifact that passes staging should be promoted to production through the production workflow, not rebuilt independently.
 
 ## Required secrets and environment setup
@@ -38,6 +38,9 @@ The staging deploy script also references these optional environment variables f
 
 - `STAGING_SECRETS_FILE`
 - `STAGING_RESEND_FILE`
+- `STAGING_DATABASE_ENV_FILE` (database verification and explicit staging database tooling; must remain outside the repository)
+
+`npm run verify:staging:db` loads the protected staging `db.env` and performs only read-only identity, migration-ledger and schema checks. Database setup or migration scripts load that same file only when `APP_ENV=staging` is set explicitly; they reject non-staging database identities. Never run migrations without reviewing the pending set and receiving explicit authorization.
 
 Required staging Worker secrets are declared in `wrangler.jsonc` under `env.staging.secrets.required`:
 

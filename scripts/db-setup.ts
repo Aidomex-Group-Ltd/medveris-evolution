@@ -1,12 +1,25 @@
 import { Client } from "pg";
-import { assertRoleProvisioningInputs, databaseName, loadLocalEnv, sqlLiteral } from "./lib.js";
+import {
+  assertStagingDatabaseBoundary,
+  assertRoleProvisioningInputs,
+  configureStagingPostgresSocketSelection,
+  databaseName,
+  loadLocalEnv,
+  loadStagingDatabaseEnv,
+  sqlLiteral,
+  stagingPostgresConnectionString,
+} from "./lib.js";
 
-loadLocalEnv();
+if (process.env.APP_ENV === "staging") {
+  loadStagingDatabaseEnv();
+  configureStagingPostgresSocketSelection();
+} else loadLocalEnv();
 if (process.env.MIGRATION_DATABASE_URL) assertRoleProvisioningInputs(process.env);
 
 const adminUrl = process.env.PGADMIN_URL ?? "postgres://postgres:postgres@localhost:5432/postgres";
 const migrationUrl = process.env.MIGRATION_DATABASE_URL ?? "postgres://medveris_migrator:medveris_migrator_dev@localhost:5432/medveris_dev";
 const targetDatabase = databaseName(migrationUrl);
+assertStagingDatabaseBoundary(process.env.APP_ENV, targetDatabase);
 const roleSpecs = [
   {
     name: "medveris_migrator",
@@ -57,7 +70,9 @@ const roleSpecs = [
 if (!/^[a-z][a-z0-9_-]+$/.test(targetDatabase)) throw new Error("Unsafe database name");
 const databaseIdent = `"${targetDatabase.replaceAll('"', '""')}"`;
 
-const admin = new Client({ connectionString: adminUrl });
+const admin = new Client({
+  connectionString: process.env.APP_ENV === "staging" ? stagingPostgresConnectionString(adminUrl) : adminUrl,
+});
 await admin.connect();
 
 for (const role of roleSpecs) {
@@ -108,7 +123,11 @@ await admin.end();
 // the migration role must own it so synthetic resets can recreate it.
 const targetAdminUrl = new URL(adminUrl);
 targetAdminUrl.pathname = `/${targetDatabase}`;
-const targetAdmin = new Client({ connectionString: targetAdminUrl.toString() });
+const targetAdmin = new Client({
+  connectionString: process.env.APP_ENV === "staging"
+    ? stagingPostgresConnectionString(targetAdminUrl.toString())
+    : targetAdminUrl.toString(),
+});
 await targetAdmin.connect();
 try {
   await targetAdmin.query("BEGIN");

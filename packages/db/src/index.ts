@@ -28,7 +28,27 @@ export * from "./shard-ops.js";
 export const STATEMENT_TIMEOUT_MS = 20_000;
 export const IDLE_IN_TRANSACTION_TIMEOUT_MS = 30_000;
 
-export function createSql(url: string, options: { max?: number; prepare?: boolean; connectTimeoutSeconds?: number } = {}): Sql {
+export interface VerifiedDatabaseTls {
+  ca: string;
+  rejectUnauthorized: true;
+}
+
+export type CreateSqlOptions = {
+  max?: number;
+  prepare?: boolean;
+  connectTimeoutSeconds?: number;
+  ssl?: VerifiedDatabaseTls;
+};
+
+export function stagingSqlOptions(
+  ca: string,
+  options: Omit<CreateSqlOptions, "ssl"> = {},
+): CreateSqlOptions {
+  if (!ca.trim()) throw new Error("A staging database CA certificate is required");
+  return { ...options, ssl: { ca, rejectUnauthorized: true } };
+}
+
+export function createSql(url: string, options: CreateSqlOptions = {}): Sql {
   return postgres(url, {
     max: options.max ?? 10,
     idle_timeout: 20,
@@ -36,7 +56,16 @@ export function createSql(url: string, options: { max?: number; prepare?: boolea
     prepare: options.prepare ?? true,
     onnotice: () => undefined,
     transform: postgres.camel,
+    ...(options.ssl ? { ssl: options.ssl } : {}),
   });
+}
+
+export function createStagingSql(
+  url: string,
+  ca: string,
+  options: Omit<CreateSqlOptions, "ssl"> = {},
+): Sql {
+  return createSql(url, stagingSqlOptions(ca, options));
 }
 
 export function tenantSqlUrl(): string {

@@ -1,14 +1,25 @@
 import { Client } from "pg";
-import { databaseName, loadLocalEnv } from "./lib.js";
+import {
+  assertStagingDatabaseBoundary,
+  configureStagingPostgresSocketSelection,
+  databaseName,
+  loadLocalEnv,
+  loadStagingDatabaseEnv,
+  stagingPostgresConnectionString,
+} from "./lib.js";
 import { applyMigration, ensureMigrationTable, loadMigrations, schemaIntegrityProblems } from "./migrations.js";
 
-loadLocalEnv();
+if (process.env.APP_ENV === "staging") {
+  loadStagingDatabaseEnv();
+  configureStagingPostgresSocketSelection();
+} else loadLocalEnv();
 
 const url = process.env.MIGRATION_DATABASE_URL;
 if (!url) throw new Error("MIGRATION_DATABASE_URL is required");
 
 const appEnv = process.env.APP_ENV ?? process.env.NODE_ENV ?? "development";
 const target = databaseName(url);
+assertStagingDatabaseBoundary(appEnv, target);
 const host = new URL(url).hostname;
 const hostClass = ["localhost", "127.0.0.1", "::1", "[::1]"].includes(host) ? "local" : "hosted";
 const confirmed = process.argv.find((arg) => arg.startsWith("--confirm-database="))?.split("=")[1];
@@ -20,7 +31,9 @@ if (!routine && confirmed !== target) {
 console.log(`migration target: database=${target} host=${hostClass} app_env=${appEnv}`);
 
 const migrations = await loadMigrations();
-const client = new Client({ connectionString: url });
+const client = new Client({
+  connectionString: appEnv === "staging" ? stagingPostgresConnectionString(url) : url,
+});
 await client.connect();
 try {
   const [session] = (await client.query<{ db: string; rolsuper: boolean; rolbypassrls: boolean }>(

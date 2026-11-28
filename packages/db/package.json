@@ -1,1 +1,1 @@
-{"name":"@medveris/db","version":"0.1.0","private":true,"type":"module","main":"./src/index.ts","types":"./src/index.ts","exports":{".":"./src/index.ts","./migrations/*":"./migrations/*"}}
+{"name":"@medveris/db","version":"0.1.0","private":true,"type":"module","main":"./src/index.ts","types":"./src/index.ts","exports":{".":"./src/index.ts","./staging-tls":"./src/staging-tls.ts","./migrations/*":"./migrations/*"}}

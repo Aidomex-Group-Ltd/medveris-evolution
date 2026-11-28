@@ -38,8 +38,9 @@ function remote(user: string, overrides: Record<string, unknown> = {}): any {
   return {
     id: RUNTIME_ID,
     name: "medveris-staging-runtime",
-    origin: { host: "db.staging.example.net", port: 5432, database: EXPECTED.database, scheme: "postgresql", user },
+    origin: { host: `${EXPECTED.aivenService}-staging${EXPECTED.aivenHostSuffix}`, port: 5432, database: EXPECTED.database, scheme: "postgresql", user },
     caching: { disabled: true },
+    mtls: { sslmode: "verify-full", ca_certificate_id: EXPECTED.aivenCaCertificateId },
     ...overrides,
   };
 }
@@ -137,6 +138,23 @@ describe("staging gate remote Hyperdrive rules", () => {
     expect(checkHyperdriveRemote("HYPERDRIVE", null)).toEqual(["HYPERDRIVE: Hyperdrive config could not be read"]);
   });
 
+  it("requires the staging Aiven service, verified TLS and its CA", () => {
+    const wrongProvider = remote(EXPECTED.runtimeRole);
+    wrongProvider.origin.host = "db.staging.example.net";
+    expect(checkHyperdriveRemote("HYPERDRIVE", wrongProvider))
+      .toContain("HYPERDRIVE: origin host must belong to the staging Aiven service");
+
+    const unverifiedTls = remote(EXPECTED.runtimeRole, { mtls: { sslmode: "require" } });
+    expect(checkHyperdriveRemote("HYPERDRIVE", unverifiedTls)).toEqual([
+      "HYPERDRIVE: TLS mode must verify the CA chain and hostname",
+      "HYPERDRIVE: the verified staging Aiven CA certificate must be configured",
+    ]);
+
+    const wrongCa = remote(EXPECTED.runtimeRole, { mtls: { sslmode: "verify-full", ca_certificate_id: "other-ca" } });
+    expect(checkHyperdriveRemote("HYPERDRIVE", wrongCa))
+      .toContain("HYPERDRIVE: the verified staging Aiven CA certificate must be configured");
+  });
+
   it("requires both bindings to reach the same database", () => {
     const jobs = remote(EXPECTED.jobsRole);
     jobs.origin.host = "other-db.example.net";
@@ -152,6 +170,11 @@ describe("staging gate remote Hyperdrive rules", () => {
 describe("staging gate secrets rules", () => {
   it("accepts distinct generated staging values", () => {
     expect(checkSecretValues(strongSecrets, new Map([["SESSION_SECRET", "a-different-local-value-123456"]]))).toEqual([]);
+  });
+
+  it("requires every secret declared by the staging Worker", () => {
+    const staging = repoConfig().env.staging;
+    expect(requiredSecrets(staging)).toEqual(expect.arrayContaining(staging.secrets.required));
   });
 
   it("rejects weak, reused, duplicated or unexpected values without echoing them", () => {
