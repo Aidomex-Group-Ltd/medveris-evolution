@@ -365,8 +365,8 @@
 				// No licensed terminology service is contracted: coded entries report 503 instead of synthetic codes.
 				"TERMINOLOGY_MODE": "local-reference",
 				"DEV_SHOW_TOTP_SECRETS": "false",
-				"FHIR_EXTERNAL_WRITES_ENABLED": "false",
-				"FHIR_BULK_EXPORT_ENABLED": "false",
+				"FHIR_EXTERNAL_WRITES_ENABLED": "true",
+				"FHIR_BULK_EXPORT_ENABLED": "true",
 				// Auto-published imports need content-governance approval before production use.
 				"CONTENT_FEEDS_ENABLED": "false",
 				"DIRECTORY_SPONSORED_LISTINGS": "false",

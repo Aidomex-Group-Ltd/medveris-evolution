@@ -84,7 +84,8 @@ describe("production configuration rules", () => {
     const config = readyConfig();
     Object.assign(config.env.production.vars, {
       TERMINOLOGY_MODE: "synthetic",
-      FHIR_EXTERNAL_WRITES_ENABLED: "true",
+      FHIR_EXTERNAL_WRITES_ENABLED: "false",
+      FHIR_BULK_EXPORT_ENABLED: "false",
       FEATURE_PAYMENTS: "true",
       DEV_SHOW_TOTP_SECRETS: "true",
       SESSION_SECRET: "inline-value",
@@ -92,7 +93,8 @@ describe("production configuration rules", () => {
     const problems = checkProductionConfig(config);
     expect(problems).toEqual(expect.arrayContaining([
       "TERMINOLOGY_MODE must be unavailable, local-reference, or production (with a provider URL)",
-      "FHIR_EXTERNAL_WRITES_ENABLED must be false",
+      "FHIR_EXTERNAL_WRITES_ENABLED must be true",
+      "FHIR_BULK_EXPORT_ENABLED must be true",
       "FEATURE_PAYMENTS=true requires YO_MODE=production",
       "FEATURE_PAYMENTS=true requires the YO_API_PASSWORD secret to be declared",
       "DEV_SHOW_TOTP_SECRETS must be false",

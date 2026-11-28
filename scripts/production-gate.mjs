@@ -51,8 +51,8 @@ const REQUIRED_VARS = Object.freeze({
   STORAGE_ADAPTER: "r2",
   EMAIL_ADAPTER: "resend",
   DEV_SHOW_TOTP_SECRETS: "false",
-  FHIR_EXTERNAL_WRITES_ENABLED: "false",
-  FHIR_BULK_EXPORT_ENABLED: "false",
+  FHIR_EXTERNAL_WRITES_ENABLED: "true",
+  FHIR_BULK_EXPORT_ENABLED: "true",
 });
 
 /** Flags that request an external integration with no implemented, verified adapter yet. */
