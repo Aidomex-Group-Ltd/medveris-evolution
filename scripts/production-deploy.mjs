@@ -39,6 +39,9 @@ import { createRelease } from "./release.mjs";
  */
 
 const dryRun = process.argv.includes("--dry-run");
+process.on("exit", (c) => console.error(`DEPLOY_EXIT:${c}`));
+process.on("uncaughtException", (e) => { console.error("DEPLOY_UNCAUGHT", e); process.exit(1); });
+process.on("unhandledRejection", (e) => { console.error("DEPLOY_REJECTION", e); process.exit(1); });
 const secretDir = resolve(process.env.PRODUCTION_SECRETS_DIR || join(homedir(), ".config/medveris/production"));
 const problems = [];
 const notes = [];
