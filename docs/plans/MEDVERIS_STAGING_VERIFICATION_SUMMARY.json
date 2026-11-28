@@ -1,0 +1,74 @@
+{
+  "kind": "medveris-staging-verification-summary",
+  "branch": "release/optional-licence-documentation-20261127",
+  "commit": "6ce859bf976692b5340cac70efc339d8f2520712",
+  "lint_fix_commit": "dfc4788",
+  "audit_date": "2026-11-28",
+  "verifier": "buffy-codebuff",
+  "decision": "staging_ready_with_explicit_external_prerequisites",
+  "local_checks": {
+    "lint": { "command": "npm run lint", "exit_code": 0 },
+    "typecheck": { "command": "npx tsc --noEmit", "exit_code": 0 },
+    "tests": { "command": "npm test", "exit_code": 0, "test_files": 114, "tests": 1037, "one_off_file_note": "npm test also produced one off-file report; this summary records the git-tracked test suite result" },
+    "build": { "command": "npm run build", "exit_code": 0 },
+    "wrangler_dry_run_staging": { "command": "npx wrangler deploy --dry-run --env staging", "exit_code": 0 }
+  },
+  "staging_scripts_parse": {
+    "staging_gate": { "file": "scripts/staging-gate.mjs", "exit_code": 0 },
+    "staging_deploy": { "file": "scripts/staging-deploy.mjs", "exit_code": 0 },
+    "staging_release": { "file": "scripts/staging-release.mjs", "exit_code": 0 }
+  },
+  "local_staging_secret_files_verified_present_mode_600_without_printing_values": {
+    "secrets_env": { "path": "~/.config/medveris/staging/secrets.env", "required_variable_names_present": ["SESSION_SECRET", "AUDIT_SIGNING_KEY", "MFA_ENCRYPTION_KEY"] },
+    "resend_env": { "path": "~/.config/medveris/staging/resend.env", "required_variable_names_present": ["RESEND_API_KEY"] }
+  },
+  "remote_staging_secret_presence": "not_confirmed_in_this_audit",
+  "staging_config_identity": {
+    "worker": "medveris-staging",
+    "database_name_binding": "medveris_staging",
+    "runtime_role_binding": "medveris_runtime",
+    "jobs_role_binding": "medveris_jobs",
+    "hyperdrive_main": "83900f032d264402bf1aaf495f4b0d23",
+    "hyperdrive_jobs": "13b44b13563a4d3690caf6484acaff4e",
+    "r2_bucket": "medveris-staging-uploads",
+    "queue_jobs": "medveris-staging-jobs",
+    "queue_dlq": "medveris-staging-jobs-dlq",
+    "origin": "https://medveris-staging.aidomexgroupltd.workers.dev",
+    "account_id": "6337ed24a5f8ff4ec3f74517a55a7e6b",
+    "app_env": "staging"
+  },
+  "external_prerequisites_not_verified_by_code": [
+    "staging_hyperdrive_reachability: 83900f032d264402bf1aaf495f4b0d23",
+    "staging_hyperdrive_reachability: 13b44b13563a4d3690caf6484acaff4e",
+    "staging_r2_bucket: medveris-staging-uploads",
+    "staging_queues: medveris-staging-jobs",
+    "staging_queues: medveris-staging-jobs-dlq",
+    "remote_staging_secrets: SESSION_SECRET, AUDIT_SIGNING_KEY, MFA_ENCRYPTION_KEY, RESEND_API_KEY"
+  ],
+  "production_touched": false,
+  "migration_applied": false,
+  "worker_deployed_staging_or_production": false,
+  "secrets_uploaded": false,
+  "untracked_evidence_preserved": true,
+  "git_status_untracked": [
+    "-c",
+    "docs/architecture/MEDVERIS_CAPABILITY_MATRIX.md",
+    "docs/architecture/MEDVERIS_CURRENT_ARCHITECTURE_AND_CAPABILITY_AUDIT.md",
+    "docs/architecture/MEDVERIS_ENVIRONMENT_AND_INTEGRATION_REQUIREMENTS.md",
+    "docs/architecture/MEDVERIS_INTEGRATION_GAP_ANALYSIS.md",
+    "docs/architecture/MEDVERIS_REMEDIATION_ROADMAP.md",
+    "docs/plans/global-default-master-catalogue-plan.md",
+    "docs/security/MEDVERIS_SECURITY_AND_DATA_INTEGRITY_AUDIT.md",
+    "wrangler.jsonc.backup-20261127-214910",
+    "wrangler.jsonc.bak-20261127T193523",
+    "wrangler.jsonc.corrected",
+    "wrangler.jsonc.safety-before-production-fix-20261127"
+  ],
+  "code_side_release_blockers_remaining": [],
+  "external_prerequisites_remaining": [
+    "staging_hyperdrive_reachability",
+    "staging_r2_bucket",
+    "staging_queues",
+    "remote_staging_secrets"
+  ]
+}
