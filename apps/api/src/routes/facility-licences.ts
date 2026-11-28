@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { facilityLicenceDecisionSchema, uuidSchema } from "@medveris/contracts";
-import { requirePlatformOperator } from "../lib/authorization.js";
+import { requirePlatformOperator, requireRecentMfa } from "../lib/authorization.js";
 import { withPlatformActor } from "../auth/middleware.js";
 import { writeAudit } from "../lib/audit.js";
 import { ConflictError, NotFoundError, ValidationError } from "../lib/errors.js";
@@ -58,6 +58,7 @@ facilityLicenceRoutes.get("/facility-licences/queue", async (c) => {
 
 facilityLicenceRoutes.post("/facility-licences/:id/decision", async (c) => {
   requirePlatformOperator(c);
+  requireRecentMfa(c, "Enrol two-step verification before reviewing facility licences");
   const id = uuidSchema.parse(c.req.param("id"));
   const body = await parseJson(c, facilityLicenceDecisionSchema);
   const auth = c.get("auth")!;

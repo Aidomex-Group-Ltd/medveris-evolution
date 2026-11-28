@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import { permissionsForRoles, type Permission, type PolicyActor, type ResourceContext } from "@medveris/authz";
-import { ForbiddenError, UnauthorizedError } from "./errors.js";
+import { ForbiddenError, MfaStepUpRequiredError, StaleMfaError, UnauthorizedError } from "./errors.js";
 import { loadAccessActor, loadStaffAccessActor } from "../services/access.js";
 import { requestActor } from "./actor.js";
 import type { AppEnv } from "../types.js";
@@ -65,5 +65,17 @@ export function requirePlatformOperator(c: Context<AppEnv>): void {
   if (!auth) throw new UnauthorizedError("Authentication required");
   if (!auth.platformRoles.includes("platform_operator")) {
     throw new ForbiddenError("Platform operator permission is required");
+  }
+}
+
+/** Requires an enrolled MFA factor verified within the configured recent-MFA window. */
+export function requireRecentMfa(c: Context<AppEnv>, enrollmentMessage: string): void {
+  const auth = c.get("auth");
+  if (!auth) throw new UnauthorizedError("Authentication required");
+  if (!auth.user.mfaEnrolledAt) throw new MfaStepUpRequiredError(enrollmentMessage);
+
+  const verifiedAt = auth.session.mfaVerifiedAt;
+  if (!verifiedAt || Date.now() - verifiedAt.getTime() > c.get("deps").config.platformRoles.recentMfaSeconds * 1000) {
+    throw new StaleMfaError();
   }
 }

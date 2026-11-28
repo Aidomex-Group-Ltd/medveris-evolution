@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { totpCode } from "@medveris/auth";
+import { sha256Hex, totpCode } from "@medveris/auth";
 import { withContext } from "@medveris/db";
 import { createHarness, type Session } from "./support.js";
 
@@ -110,6 +110,27 @@ describe("platform review of optional facility licences", () => {
       method: "POST", body: JSON.stringify({ decision: "verified", notes: "" }),
     });
     expect(response.status).toBe(422);
+  });
+
+  it("requires a recent MFA step-up for licence decisions", async () => {
+    const token = reviewer.cookie.slice("mv_session=".length);
+    const tokenHash = await sha256Hex(token);
+    const [session] = await h.sql`
+      select id, mfa_verified_at as "mfaVerifiedAt" from sessions where token_hash = ${tokenHash}
+    `;
+    if (!session) throw new Error("Reviewer session was not found");
+    expect(session.mfaVerifiedAt).toBeInstanceOf(Date);
+    await h.sql`update sessions set mfa_verified_at = now() - interval '1 hour' where id = ${session.id}`;
+
+    try {
+      const response = await h.call(reviewer, `/api/v1/facility-licences/${currentLicenceId}/decision`, {
+        method: "POST", body: JSON.stringify({ decision: "verified", notes: "Checked the submitted document" }),
+      });
+      expect(response.status).toBe(403);
+      expect((await h.json(response)).error.code).toBe("mfa_stale");
+    } finally {
+      await h.sql`update sessions set mfa_verified_at = ${session.mfaVerifiedAt} where id = ${session.id}`;
+    }
   });
 
   it("refuses to verify an expired licence", async () => {

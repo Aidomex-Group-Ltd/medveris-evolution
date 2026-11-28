@@ -6,9 +6,10 @@ import { createInvitationSchema, dicomwebVerifySchema, updateMembershipSchema, u
 import { assertMembershipAdmin, type ActorContext, type Role } from "@medveris/authz";
 import type { Tx } from "@medveris/db";
 import { isPlatformOperator, requireStaff, withPlatformActor, withStaffActor } from "../auth/middleware.js";
+import { requireRecentMfa } from "../lib/authorization.js";
 import { auditMeta, parseJson } from "../lib/http.js";
 import { writeAudit } from "../lib/audit.js";
-import { AppError, ConflictError, ForbiddenError, NotFoundError, ValidationError, MfaStepUpRequiredError, StaleMfaError, correlationId } from "../lib/errors.js";
+import { AppError, ConflictError, ForbiddenError, NotFoundError, ValidationError, correlationId } from "../lib/errors.js";
 import type { AppConfig } from "../config.js";
 import { createPlatformRoleRequest, approvePlatformRoleRequest, denyPlatformRoleRequest, cancelPlatformRoleRequest, revokePlatformRoleGrant, legacyGrantPlatformRole, legacyRevokePlatformRole } from "../lib/platform-roles.js";
 import { adminInvitationStatus, assertInvitable, INVITATION_TTL_MS, invitationEmail } from "../services/invitations.js";
@@ -483,15 +484,7 @@ function legacyElevateAllowed(config: AppConfig): boolean {
 
 /** Privilege changes require a second factor verified within the last few minutes. */
 function requireStepUp(c: Context<AppEnv>): void {
-  const auth = c.get("auth")!;
-  const config = c.get("deps").config;
-  if (!auth.user.mfaEnrolledAt) {
-    throw new MfaStepUpRequiredError("Enrol two-step verification before managing platform access");
-  }
-  const verifiedAt = auth.session.mfaVerifiedAt;
-  if (!verifiedAt || Date.now() - verifiedAt.getTime() > config.platformRoles.recentMfaSeconds * 1000) {
-    throw new StaleMfaError();
-  }
+  requireRecentMfa(c, "Enrol two-step verification before managing platform access");
 }
 
 function platformMeta(c: Context<AppEnv>) {
