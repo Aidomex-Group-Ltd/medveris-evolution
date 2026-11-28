@@ -280,17 +280,38 @@ if (remoteSecretNames === null) {
 const blue = live.blue;
 const subject = capture("git", ["log", "-1", "--format=%s"]).stdout.trim().slice(0, 100);
 console.log(`\nproduction release: blue=${blue}; uploading green from ${commit.slice(0, 7)}`);
-const upload = withSecretsFile((file) => capture("npx", [
-  // Pass --name as well as --env: this account's credentials are refused on the
-  // script secrets endpoint when it is resolved from --env, so versions upload
-  // fails closed with 403. Targeting the script name explicitly avoids it while
-  // --env still selects the production bindings and vars.
-  "wrangler", "versions", "upload", "--env", PRODUCTION.env, "--name", PRODUCTION.worker, "--tag", commit.slice(0, 7), "--message", subject || "production release",
+const uploadArgs = (file, cfg) => [
+  "wrangler", "versions", "upload",
+  ...(cfg ? ["--config", cfg] : ["--env", PRODUCTION.env]),
+  "--name", PRODUCTION.worker, "--tag", commit.slice(0, 7), "--message", subject || "production release",
   ...(file ? ["--secrets-file", file] : []),
-]));
+];
+let upload = withSecretsFile((file) => capture("npx", uploadArgs(file)));
 process.stdout.write(upload.stdout);
 process.stderr.write(upload.stderr);
-const green = uploadedVersionId(upload.stdout);
+let green = uploadedVersionId(upload.stdout);
+if ((upload.status !== 0 || !green) && /No access to the specified resource|\/secrets.*failed|403/i.test(upload.stdout + upload.stderr)) {
+  // Some OAuth credentials are refused on GET .../workers/scripts/<name>/secrets
+  // when --env is used. Retry with a temp config that promotes the production
+  // env to top-level so no --env lookup (and no secrets-endpoint 403) occurs.
+  console.warn("production release: retrying upload with flattened production config (no --env) to avoid secrets-endpoint 403");
+  const tmpDir = mkdtempSync(join(tmpdir(), "medveris-production-upload-"));
+  const tmpCfg = join(tmpDir, "wrangler.production.jsonc");
+  try {
+    const top = { ...config };
+    delete top.env;
+    const prod = config.env?.[PRODUCTION.env] ?? {};
+    const merged = { ...top, ...prod, name: PRODUCTION.worker };
+    // Ensure env-less triggers/observability are preserved
+    writeFileSync(tmpCfg, JSON.stringify(merged, null, 2));
+    upload = withSecretsFile((file) => capture("npx", uploadArgs(file, tmpCfg)));
+    process.stdout.write(upload.stdout);
+    process.stderr.write(upload.stderr);
+    green = uploadedVersionId(upload.stdout);
+  } finally {
+    rmSync(tmpDir, { recursive: true, force: true });
+  }
+}
 if (upload.status !== 0 || !green) {
   finish("upload-failed", null, "green upload failed; blue still serves all traffic");
   process.exit(1);
