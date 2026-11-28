@@ -25,7 +25,13 @@ export function createRelease(target, { attempts = ATTEMPTS, delayMs = DELAY_MS 
    */
   function versionsDeploy(specs, message) {
     console.log(`\n${label}: wrangler versions deploy ${specs.join(" ")}`);
-    const result = spawnSync("npx", ["wrangler", "versions", "deploy", ...specs, "--env", target.env, "--yes", "--message", message], { stdio: "inherit" });
+    const args = ["wrangler", "versions", "deploy", ...specs, "--env", target.env, "--name", target.worker, "--yes", "--message", message];
+    let result = spawnSync("npx", args, { stdio: "inherit" });
+    if (result.status !== 0) {
+      // Retry with --name only (no --env) on secrets/deployments 403; env config already baked into version.
+      console.warn(`${label}: retrying versions deploy with --name only`);
+      result = spawnSync("npx", ["wrangler", "versions", "deploy", ...specs, "--name", target.worker, "--yes", "--message", message], { stdio: "inherit" });
+    }
     return result.status === 0;
   }
 
