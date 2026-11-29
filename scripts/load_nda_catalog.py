@@ -350,6 +350,12 @@ def load_nda(nda_dir: Path, dry_run: bool, dsn: str) -> None:
         print(f"Rejected items: {len(rejected_items)}", file=sys.stderr)
         sys.exit(1)
 
+    if dry_run:
+        print("Dry run. No database writes will occur.")
+        print(json.dumps({"dry_run": True, "stats": stats, "provenance": prov}, indent=2, ensure_ascii=False))
+        write_provenance_report(nda_dir, prov, stats)
+        sys.exit(0)
+
     stats = {
         "items_in_source": len(items),
         "items_eligible": len(eligible_items),
@@ -426,6 +432,12 @@ def main() -> None:
     if not has_official_source:
         print("No official source found in the supplied NDA directory.", file=sys.stderr)
         print("Nothing was imported.", file=sys.stderr)
+        sys.exit(0)
+
+    if dry_run:
+        print("Dry run. No database writes will occur.")
+        print(json.dumps({"dry_run": True, "stats": stats, "provenance": prov}, indent=2, ensure_ascii=False))
+        write_provenance_report(nda_dir, prov, stats)
         sys.exit(0)
 
     load_nda(nda_dir, args.dry_run, dsn)
