@@ -32,7 +32,12 @@ def main():
     meds = rows(os.path.join(a.dir, "medicines_seed.csv"))
     svcs = rows(os.path.join(a.dir, "services_seed.csv"))
     sups = rows(os.path.join(a.dir, "supplies_seed.csv"))
-    wb = load_workbook(a.xlsx, data_only=True); ls = wb["Lists"]
+    wb = load_workbook(a.xlsx, data_only=True)
+    # The Lists sheet holds dropdown values: one column per list_name, header row = list_name,
+    # subsequent rows = values. Each column is loaded as a separate catalog_list.
+    if "Lists" not in wb.sheetnames:
+        raise SystemExit("xlsx must contain a 'Lists' sheet; found sheets:", wb.sheetnames)
+    ls = wb["Lists"]
 
     conn = psycopg2.connect(os.environ["DATABASE_URL"]); cur = conn.cursor()
     try:
@@ -48,12 +53,16 @@ def main():
         for col in range(1, ls.max_column + 1):
             name = ls.cell(1, col).value
             if not name: continue
-            for i, r in enumerate(range(2, ls.max_row + 1)):
-                v = ls.cell(r, col).value
+
+            for r_i in range(2, ls.max_row + 1):
+                v = ls.cell(r_i, col).value
                 if v is None or str(v).strip() == "": continue
-                cur.execute("""insert into catalog_list(list_name,value,sort_order) values (%s,%s,%s)
-                               on conflict (list_name,value) do update set sort_order=excluded.sort_order, is_active=true""",
-                            (name, str(v), i)); n_list += 1
+                cur.execute(
+                    """insert into catalog_list(list_name,value) values (%s,%s)
+                       on conflict (list_name,value) do nothing""",
+                    (name, str(v)),
+                )
+                n_list += 1
 
         UPSERT = """
         insert into catalog_item (scope, item_type, item_code, name, category, dosage_form, strength, route, dispensing_unit,
@@ -75,21 +84,26 @@ def main():
                     ctrl=False, storage=None, info=None, basis="Market", cost=None, markup=None, price=0,
                     nda="Unverified - match to NDA register", needs=False, active=True, vid=vid)
 
-        for r in meds:
-            d = dict(base, type="MEDICINE", code=r[0], name=r[1], cat=r[2], form=r[4], strength=r[5], route=r[6], unit=r[7],
-                     pack=r[8], level=r[9], ven=r[10] or None, legal=r[11], ctrl=(r[12] == "Y"), storage=r[13], info=r[14],
-                     basis=r[15], cost=num(r[16]), markup=float(r[17]), price=num(r[18]), nda=r[19], active=(r[20] == "Y"))
+        for med_row in meds:
+            d = dict(base, type="MEDICINE", code=med_row[0], name=med_row[1], cat=med_row[2], form=med_row[4], strength=med_row[5], route=med_row[6], unit=med_row[7],
+                     pack=med_row[8], level=med_row[9], ven=med_row[10] or None, legal=med_row[11], ctrl=(med_row[12] == "Y"), storage=med_row[13], info=med_row[14],
+                     basis=med_row[15], cost=num(med_row[16]), markup=float(med_row[17]), price=num(med_row[18]), nda=med_row[19], active=(med_row[20] == "Y"))
             cur.execute(UPSERT, d); item_id = cur.fetchone()[0]
-            for b in [x.strip() for x in r[3].split(",") if x.strip()]:
-                cur.execute("""insert into catalog_brand(catalog_item_id, brand_name) values (%s,%s)
-                               on conflict (catalog_item_id, brand_name) do nothing""", (item_id, b))
+            # med_row[3] is the brand/brand-name column. catalog_brand carries brand_name,
+            # manufacturer, nda_reg_no, nda_status. The seed CSV has only brand names
+            # in med_row[3]; manufacturer, nda_reg_no and nda_status come from the NDA extract
+            # (see catalogues/nda/ import package). Until the NDA extract is loaded, every
+            # brand starts as "Unverified - match to NDA register".
+            for b in [x.strip() for x in med_row[3].split(",") if x.strip()]:
+                cur.execute("""insert into catalog_brand(catalog_item_id, brand_name)
+                               values (%s,%s) on conflict (catalog_item_id, brand_name) do nothing""", (item_id, b))
 
-        for r in svcs:   # code, dept, category, service, unit, level, price, notes, active
-            d = dict(base, type="SERVICE", code=r[0], name=r[3], cat=f"{r[1]} / {r[2]}", unit=r[4], level=r[5],
-                     price=num(r[6]), info=r[7], active=(r[8] == "Y"), nda="n/a")
+                    for svcs_row in svcs:   # code, dept, category, service, unit, level, price, notes, active
+            d = dict(base, type="SERVICE", code=svcs_row[0], name=svcs_row[3], cat=f"{svcs_row[1]} / {svcs_row[2]}", unit=svcs_row[4], level=svcs_row[5],
+                     price=num(svcs_row[6]), info=svcs_row[7], active=(svcs_row[8] == "Y"), nda="n/a")
             cur.execute(UPSERT, d)
 
-        for r in sups:   # code, category, item, spec, unit, pack, basis, cost, markup, price, active
+        for sups_row in sups:   # code, category, item, spec, unit, pack, basis, cost, markup, price, active
             d = dict(base, type="SUPPLY", code=r[0], name=r[2], cat=r[1], strength=r[3], unit=r[4], pack=r[5], basis=r[6],
                      cost=num(r[7]), markup=float(r[8]), price=num(r[9]), active=(r[10] == "Y"), nda="n/a")
             cur.execute(UPSERT, d)

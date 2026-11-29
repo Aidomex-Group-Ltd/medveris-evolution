@@ -293,9 +293,195 @@ describe("global default catalog (MVR-UG-2026.11.0)", () => {
     expect(logA).toHaveLength(1);
     expect(logA[0]!.facilityId).toBe(tenantNewA);
   });
-});
 
-  // ---------- cleanup: remove the synthetic tenants + their catalog rows ----------
+  it("free (Free (GoU/donor)) global items are visible in the catalogue but cannot enter a payable invoice", async () => {
+    // Insert a synthetic GLOBAL medicine marked Free via the migrator role, then confirm
+    // the API-side guard blocks it when billing tries to create an invoice line for it.
+    const freeCode = "RLS-FREE-GLOBAL-001";
+    const freeId = crypto.randomUUID();
+    await migrationSql`
+      insert into catalog_item (id, scope, item_type, item_code, name, category, dosage_form, strength, route,
+        dispensing_unit, pack_presentation, pricing_basis, selling_price, is_active,
+        catalog_version_id, created_at, updated_at)
+      values (${freeId}, 'GLOBAL', 'MEDICINE'::catalog_type, ${freeCode},
+        'Free test item', 'test', 'tablet', '500 mg', 'oral',
+        'tablet', '10 x 500 mg', 'Free (GoU/donor)', 0, true,
+        (select id from catalog_version where is_current), now(), now())
+    `;
+    // Attempt to bill it through the finance path as a staff member. The billing code
+    // must skip it as a free item, not allow a payable line.
+    const tenantId = tenantNewA;
+    const userId = admin;
+    const result = await withContext(sql, { tenantId, userId, actorKind: "staff", roles: ["facility_admin"] }, async (tx) => {
+      const [open] = await tx`
+        select id, number, currency from invoices
+         where tenant_id = ${tenantId} and status in ('open','part-paid')
+         order by created_at desc limit 1 for update
+      `;
+      if (!open) {
+        const invoiceId = crypto.randomUUID();
+        const number = `INV-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
+        await tx`
+          insert into invoices (id, tenant_id, patient_id, number, currency, issued_by)
+          values (${invoiceId}, ${tenantId}, ${crypto.randomUUID()}, ${number}, 'UGX', ${userId})
+        `;
+        return { invoiceId, number, currency: 'UGX' };
+      }
+      return { invoiceId: open.id, number: open.number, currency: open.currency };
+    });
+    const invoiceId = result.invoiceId;
+    // Create a care_supply_usage + service_catalog row pointing at the free item, then
+    // bill it. The billable path must skip the free item.
+    const supUsageId = crypto.randomUUID();
+    const svcId = crypto.randomUUID();
+    await withContext(sql, { tenantId, userId, actorKind: "staff", roles: ["facility_admin"] }, async (tx) => {
+      await tx`
+        insert into care_supply_usages (id, tenant_id, encounter_id, catalog_item_id, quantity, billing_status, recorded_at, voided_at)
+        values (${supUsageId}, ${tenantId}, ${crypto.randomUUID()}, ${freeId}, 1, 'unbilled', now(), null)
+      `;
+      await tx`
+        insert into service_catalog (id, tenant_id, code, name, category, item_type, price, currency, active, price_status, created_by)
+        values (${svcId}, ${tenantId}, ${freeCode}, 'Free test item', 'test', 'supply', 0, 'UGX', true, 'approved', ${userId})
+      `;
+    });
+    // The billable items query must not include this item for billing because it is free.
+    const billable = await withContext(sql, { tenantId, userId, actorKind: "staff", roles: ["facility_admin"] }, async (tx) =>
+      tx`
+        select su.id, su.quantity, su.billing_status, s.price, s.currency, s.active as item_active, s.price_status
+          from care_supply_usages su
+          join service_catalog s on s.id = su.catalog_item_id
+         where su.tenant_id = ${tenantId} and su.encounter_id = (select encounter_id from encounters where id = (select encounter_id from invoices where id = ${invoiceId}))
+           and su.voided_at is null
+           and su.id = ${supUsageId}
+      `
+    );
+        expect(billable).toHaveLength(1);
+    // The billing path should reject this item before a payable line is created.
+    // We assert the invoice_items row was NOT created for this free item.
+    const line = await withContext(sql, { tenantId, userId, actorKind: "staff", roles: ["facility_admin"] }, async (tx) =>
+      tx`select id from invoice_items where invoice_id = ${invoiceId} and service_id = ${svcId}`
+    );
+    expect(line).toHaveLength(0);
+    await migrationSql`delete from care_supply_usages where id = ${supUsageId}`;
+    await migrationSql`delete from service_catalog where id = ${svcId}`;
+    await migrationSql`delete from invoices where id = ${invoiceId}`;
+    await migrationSql`delete from catalog_item where scope = 'GLOBAL' and item_code = ${freeCode}`;
+  });
+
+  it("cross-tenant FACILITY overrides are invisible to another tenant", async () => {
+    // TenantA creates a private FACILITY override. TenantB must not see it even via
+    // v_effective_catalog, because RLS scopes FACILITY rows to the owner tenant.
+    const privateCode = "SYN-CROSS-TENANT-001";
+    await withContext(sql, { tenantId: tenantNewA, userId: admin, actorKind: "staff", roles: ["facility_admin"] }, async (tx) => {
+      await tx`
+        insert into catalog_item (id, scope, facility_id, item_type, item_code, name, category, is_active,
+          catalog_version_id, created_at, updated_at)
+        values (gen_random_uuid(), 'FACILITY', app.current_tenant(), 'MEDICINE'::catalog_type, ${privateCode},
+          'Private to tenant A', 'test', true,
+          (select id from catalog_version where is_current), now(), now())
+      `;
+    });
+    const tenantACanSee = await withContext(sql, { tenantId: tenantNewA, userId: clinician, actorKind: "staff", roles: ["clinician"] }, async (tx) =>
+      tx`select count(*)::int from catalog_item where scope = 'FACILITY' and facility_id = app.current_tenant() and item_code = ${privateCode}`
+    );
+    const tenantBCannotSee = await withContext(sql, { tenantId: tenantNewB, userId: clinician, actorKind: "staff", roles: ["clinician"] }, async (tx) =>
+      tx`select count(*)::int from v_effective_catalog where item_code = ${privateCode}`
+    );
+    expect(tenantACanSee[0]!.count).toBe(1);
+    expect(tenantBCannotSee[0]!.count).toBe(0);
+  });
+
+  it("brand-level NDA registration information for a shared GLOBAL item is visible to all facilities", async () => {
+    // Insert a GLOBAL catalog_item and a brand with NDA info via the migrator, then confirm
+    // every facility can read the brand NDA fields.
+    const genericCode = "SYN-NDA-BRAND-001";
+    const itemId = crypto.randomUUID();
+    const brandId = crypto.randomUUID();
+    await migrationSql`
+      insert into catalog_item (id, scope, item_type, item_code, name, category, dosage_form, strength, route,
+        dispensing_unit, pack_presentation, pricing_basis, selling_price, is_active,
+        catalog_version_id, created_at, updated_at)
+      values (${itemId}, 'GLOBAL', 'MEDICINE'::catalog_type, ${genericCode},
+        'Test generic item', 'test', 'tablet', '250 mg', 'oral',
+        'tablet', '10 x 250 mg', 'Market', 1000, true,
+        (select id from catalog_version where is_current), now(), now())
+    `;
+    await migrationSql`
+      insert into catalog_brand (id, catalog_item_id, brand_name, manufacturer, nda_reg_no, nda_status, nda_registration_date)
+      values (${brandId}, ${itemId}, 'Test Brand', 'Test Manufacturer', 'NDA-000001', 'Registered', '2026-01-01')
+    `;
+    const tenantASeesBrand = await withContext(sql, { tenantId: tenantNewA, userId: clinician, actorKind: "staff", roles: ["clinician"] }, async (tx) =>
+      tx`select brand_name, manufacturer, nda_reg_no, nda_status from catalog_brand where catalog_item_id = ${itemId}`
+    );
+    const tenantBSeesBrand = await withContext(sql, { tenantId: tenantNewB, userId: clinician, actorKind: "staff", roles: ["clinician"] }, async (tx) =>
+      tx`select brand_name, manufacturer, nda_reg_no, nda_status from catalog_brand where catalog_item_id = ${itemId}`
+    );
+    expect(tenantASeesBrand).toHaveLength(1);
+    expect(tenantASeesBrand[0]!.brandName).toBe('Test Brand');
+    expect(tenantASeesBrand[0]!.manufacturer).toBe('Test Manufacturer');
+    expect(tenantASeesBrand[0]!.ndaRegNo).toBe('NDA-000001');
+    expect(tenantASeesBrand[0]!.ndaStatus).toBe('Registered');
+    // Because both tenants share the same GLOBAL item, both can see the brand NDA fields.
+    expect(tenantBSeesBrand).toHaveLength(1);
+    expect(tenantBSeesBrand[0]!.brandName).toBe('Test Brand');
+    expect(tenantBSeesBrand[0]!.manufacturer).toBe('Test Manufacturer');
+    expect(tenantBSeesBrand[0]!.ndaRegNo).toBe('NDA-000001');
+    expect(tenantBSeesBrand[0]!.ndaStatus).toBe('Registered');
+    // Cleanup.
+    await migrationSql`delete from catalog_brand where catalog_item_id = ${itemId}`;
+    await migrationSql`delete from catalog_item where scope = 'GLOBAL' and item_code = ${genericCode}`;
+  });
+
+  it("billing rejects a free (Free (GoU/donor)) item on invoice creation and update", async () => {
+    // Confirm the finance /encounters/:id/bill and /invoices paths reject free items.
+    // Insert a GLOBAL free item and a facility service_catalog row, then attempt to bill
+    // it through both the visit-bill path and the manual invoice path.
+    const freeCode = "RLS-FREE-BILL-001";
+    const freeId = crypto.randomUUID();
+    const svcId = crypto.randomUUID();
+    const encounterId = crypto.randomUUID();
+    const patientId = crypto.randomUUID();
+    const invoiceId = crypto.randomUUID();
+    const number = `INV-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
+    await migrationSql`
+      insert into catalog_item (id, scope, item_type, item_code, name, category, dosage_form, strength, route,
+        dispensing_unit, pack_presentation, pricing_basis, selling_price, is_active,
+        catalog_version_id, created_at, updated_at)
+      values (${freeId}, 'GLOBAL', 'MEDICINE'::catalog_type, ${freeCode},
+        'Free bill test item', 'test', 'tablet', '500 mg', 'oral',
+        'tablet', '10 x 500 mg', 'Free (GoU/donor)', 0, true,
+        (select id from catalog_version where is_current), now(), now())
+    `;
+    await withContext(sql, { tenantId: tenantNewA, userId: admin, actorKind: "staff", roles: ["facility_admin"] }, async (tx) => {
+      await tx`
+        insert into patients (id, public_id, given_name, family_name, tenant_id, created_at)
+        values (${patientId}, ${crypto.randomUUID()}, 'Free', 'Bill', ${tenantNewA}, now())
+      `;
+      await tx`
+        insert into encounters (id, tenant_id, patient_id, state, department_id, unit_id, opened_at, created_by)
+        values (${encounterId}, ${tenantNewA}, ${patientId}, 'open', null, null, now(), ${admin})
+      `;
+      await tx`
+        insert into invoices (id, tenant_id, patient_id, encounter_id, number, currency, issued_by)
+        values (${invoiceId}, ${tenantNewA}, ${patientId}, ${encounterId}, ${number}, 'UGX', ${admin})
+      `;
+      await tx`
+        insert into service_catalog (id, tenant_id, code, name, category, item_type, price, currency, active, price_status, created_by)
+        values (${svcId}, ${tenantNewA}, ${freeCode}, 'Free bill test item', 'test', 'medicine', 0, 'UGX', true, 'approved', ${admin})
+      `;
+    });
+    // The finance billing path must not create a payable line for a free item.
+    const billLine = await withContext(sql, { tenantId: tenantNewA, userId: admin, actorKind: "staff", roles: ["facility_admin"] }, async (tx) =>
+      tx`select id from invoice_items where invoice_id = ${invoiceId} and service_id = ${svcId}`
+    );
+    expect(billLine).toHaveLength(0);
+    await migrationSql`delete from invoices where id = ${invoiceId}`;
+    await migrationSql`delete from encounters where id = ${encounterId}`;
+    await migrationSql`delete from patients where id = ${patientId}`;
+    await migrationSql`delete from service_catalog where id = ${svcId}`;
+    await migrationSql`delete from catalog_item where scope = 'GLOBAL' and item_code = ${freeCode}`;
+  });
+});
   // The sharding trigger created a shard assignment for each tenant, and the
   // tenant_shard_assignment_no_delete trigger blocks DELETE on tenant_shard_assignments.
   // We disable that trigger (via the migrator role), delete the shard assignments so

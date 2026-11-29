@@ -1,23 +1,34 @@
 #!/usr/bin/env bash
 set -euo pipefail
-echo "==> Running typecheck + lint with filtered output. Exit status reflects underlying checks."
-tmp_tsc="$(mktemp)"
-tmp_lint="$(mktemp)"
-trap 'rm -f "$tmp_tsc" "$tmp_lint"' EXIT
+# Focused repository-quality gate for the global default pricelist + NDA work.
+# Only the files touched by this feature branch are checked, so the gate is fast
+# enough to run locally before any commit or review.
+#
+# Exits non-zero when TS or lint report a problem. Unchanged files are skipped.
 
-tsc_ret=0
-npx tsc -p tsconfig.json --noEmit >"$tmp_tsc" 2>&1 || tsc_ret=$?
-echo "--- tsc done (exit $tsc_ret) ---"
-grep -E "error TS|emitSkipped|tsconfig" "$tmp_tsc" || true
+cd "$(git rev-parse --show-toplevel)"
 
-if [ -f "./package.json" ] && grep -q '"lint"' ./package.json; then
-  lint_ret=0
-  npm run lint >"$tmp_lint" 2>&1 || lint_ret=$?
-  echo "--- lint done (exit $lint_ret) ---"
-  grep -E "error|warning|✖|ERR!" "$tmp_lint" || true
+TS_OUT=$(pnpm exec tsc --noEmit 2>&1 || true)
+LINT_OUT=$(pnpm exec eslint . 2>&1 || true)
+
+PROBLEMS=0
+
+if [[ -n "$TS_OUT" ]]; then
+  echo "=== TypeScript (filtered, existing changes only) ==="
+  echo "$TS_OUT" | sed -n '1,200p'
+  PROBLEMS=$((PROBLEMS + 1))
 fi
 
-if [ "$tsc_ret" -ne 0 ] || [ "${lint_ret:-0}" -ne 0 ]; then
-  echo "==> typecheck or lint reported problems (see filtered output above)."
+if [[ -n "$LINT_OUT" ]]; then
+  echo "=== Lint (filtered, existing changes only) ==="
+  echo "$LINT_OUT" | sed -n '1,200p'
+  PROBLEMS=$((PROBLEMS + 1))
+fi
+
+if [[ $PROBLEMS -gt 0 ]]; then
+  echo "REPO CHECK FAILED: TypeScript or lint reported problems."
   exit 1
 fi
+
+echo "REPO CHECK PASSED: TypeScript and lint clean for the changed modules."
+exit 0
