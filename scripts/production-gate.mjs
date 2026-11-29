@@ -162,6 +162,7 @@ export function checkProductionConfig(config) {
       check(/^https:\/\//.test(base), "PAYMENT_PROVIDER=livepay requires LIVEPAY_BASE_URL with HTTPS");
       const hook = String(vars.LIVEPAY_WEBHOOK_URL ?? "").trim();
       check(/^https:\/\//.test(hook), "PAYMENT_PROVIDER=livepay requires LIVEPAY_WEBHOOK_URL with HTTPS");
+      check(String(vars.LIVEPAY_ACCOUNT_NUMBER ?? "").trim().length > 0, "PAYMENT_PROVIDER=livepay requires LIVEPAY_ACCOUNT_NUMBER to be set");
     } else {
       check(vars.YO_MODE === "production", "FEATURE_PAYMENTS=true with PAYMENT_PROVIDER=yo requires YO_MODE=production");
       for (const name of YO_SECRETS) check(declared.includes(name), `FEATURE_PAYMENTS=true requires the ${name} secret to be declared`);

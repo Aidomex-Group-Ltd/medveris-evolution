@@ -390,6 +390,7 @@
 				// LivePay: upstream API vs this deployment's inbound signed webhook URL.
 				"LIVEPAY_BASE_URL": "https://livepay.me/api",
 				"LIVEPAY_WEBHOOK_URL": "https://medveris.online/api/v1/public/payments/livepay/webhook",
+				"LIVEPAY_ACCOUNT_NUMBER": "LP2610311719",
 				"FEATURE_PUBLIC_HEALTH": "false",
 				"FEATURE_LEDGER_ANCHORING": "false",
 				// Off until staging failover and WebSocket verification are signed off.
