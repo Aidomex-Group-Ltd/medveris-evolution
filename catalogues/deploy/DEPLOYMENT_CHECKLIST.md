@@ -10,19 +10,20 @@ Status: the SQL and loader are written and the loader compiles. Neither has been
 ## Steps
 1. **Staging backup and snapshot.** Back up the database before any migration.
 2. **Run `001_global_catalog.sql`** as the owner role. It assumes `tenants(id uuid)` exists (the Medveris tenant table). The supplied file was rewritten from the `facilities` reference to `tenants` before it was placed in this repo.
-3. **Tenant context.** Make sure the app runs `SET LOCAL app.facility_id = '<uuid>'` on every request. The row-level security policies depend on it. Confirm the app's DB role is not the table owner and does not have BYPASSRLS, or tenant isolation will not apply.
+3. **Tenant context.** Make sure the app runs `SET LOCAL app.tenant_id = '<uuid>'` on every request. The row-level security policies depend on it. Confirm the app's DB role is not the table owner and does not have BYPASSRLS, or tenant isolation will not apply.
 4. **Load the global data:**
    `python load_global_catalog.py --dir . --xlsx Medveris_Uganda_Default_Pricelist.xlsx --version MVR-UG-2026.11.0 --dry-run`
    then rerun without `--dry-run`. Expected GLOBAL rows: 291 medicines, 134 services, 87 supplies.
 5. **Make existing facilities see it.** Either:
    - let them fall back automatically by reading `v_effective_catalog`, which shows the global row until a facility edits it; or
    - run the commented backfill at the bottom of the SQL to give each existing facility its own editable copy.
-6. **New facilities.** The trigger on `facilities` clones the full catalog on signup. If the signup wizard offers a subset, remove the trigger and call `clone_global_catalog(facility_id, levels, types)` from the wizard.
+6. **New facilities.** The trigger on `tenants` clones the full catalog on signup. If the signup wizard offers a subset, remove the trigger and call `clone_global_catalog(tenant_id, levels, types)` from the wizard.
 7. **Point the app at the data:**
    - billing, dispensing and prescribing pickers read `v_effective_catalog`;
    - dropdowns read `catalog_list`;
    - brand typeahead reads `catalog_brand`.
-8. **Free items.** Items marked `Free (GoU/donor)` have price 0 and must be blocked in billing. The database enforces price 0; the billing code must also reject them.
+8. **Free items.** Items marked `Free (GoU/donor)` have price 0 and must be blocked in billing. The database enforces price 0 via `CHECK (pricing_basis <> 'Free (GoU/donor)' OR selling_price = 0)`; the billing code must also reject them.
+9. **RLS hardening.** The catalog tables have RLS enabled today but are in `ALLOWED_NO_RLS_TABLES` in `scripts/migrations.ts` (tracked as a follow-up in that file's comment). Before producing the import package or any production deployment, add tenant-scoped `FOR SELECT/INSERT/UPDATE/DELETE` policies on `catalog_item`, `catalog_brand`, `catalog_list`, and the regulatory master table so that tenants can only read GLOBAL or their own FACILITY rows, and cannot UPDATE/DELETE GLOBAL rows. Confirm with cross-tenant negative tests (the existing tests in `tests/integration/global-catalog.test.ts` cover the current RLS already).
 
 ## Acceptance tests (run on staging)
 - A new facility signup creates 512 catalog rows (291 + 134 + 87) plus brands.
