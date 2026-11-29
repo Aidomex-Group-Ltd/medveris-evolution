@@ -1,0 +1,18 @@
+nda_validator_report:
+  source_dir: catalogues/nda/templates
+  source_provenance: Template fixture (not an official source)
+  template_only: true
+  official_source_present: false
+  validation_outcome: template_only_passed
+  imported: false
+  imported_count: 0
+  skipped_count: 0
+  pending_count: 1
+  rejected_count: 0
+  pending_rows:
+    - nda_reg_no: "NDA-TEMPLATE-001"
+      reason: template-only; not an official source; not imported
+  notes: >
+    This report is a placeholder demonstrating the shape of the validation report
+    when the validator runs against the template directory. No official NDA extract
+    was present and no records were imported.
