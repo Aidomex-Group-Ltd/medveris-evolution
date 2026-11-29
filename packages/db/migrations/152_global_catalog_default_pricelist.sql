@@ -13,7 +13,9 @@
 
 BEGIN;
 
-CREATE EXTENSION IF NOT EXISTS pgcrypto;
+-- gen_random_uuid() is provided natively by PostgreSQL 13+ (pgcrypto is not required).
+-- medveris_migrator does not have database CREATE privilege on medveris_staging,
+-- so installing pgcrypto here would fail with SQLSTATE 42501.
 
 DO $$ BEGIN
   CREATE TYPE catalog_scope AS ENUM ('GLOBAL','FACILITY');
@@ -253,5 +255,4 @@ COMMIT;
 -- DROP TABLE IF EXISTS catalog_version;
 -- DROP TYPE IF EXISTS catalog_type;
 -- DROP TYPE IF EXISTS catalog_scope;
--- DROP EXTENSION IF EXISTS pgcrypto;
 -- COMMIT;
