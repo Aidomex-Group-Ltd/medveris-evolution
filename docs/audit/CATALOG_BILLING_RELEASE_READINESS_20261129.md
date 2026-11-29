@@ -5,10 +5,15 @@
 - **Branch:** `release/optional-licence-documentation-20261127`
 - **Audit date:** 2026-11-29
 - **Auditor:** automated release verification agent
-- **Status:** NOT READY for production deployment
-- **Decision required from human:** whether to attempt staging apply now that M152 no longer requires pgcrypto (staging apply itself was NOT RUN in this audit; only the local test database was used).
+- **Status:** STAGING APPLY COMPLETED (M152/M154/M155 applied to `medveris_staging`, PG 18.7, in this audit); NOT AUTHORIZED for production deployment.
+- **Decision required from human:** whether to proceed to production deploy, application/LivePay verification, or further staging validation.
 
-This audit is a release verification and staging readiness check for the catalog/billing migration set M152/M154/M155 on `release/optional-licence-documentation-20261127`. It stops at the staging migration blocker and does **not** authorize a production deploy.
+This audit is a release verification and staging readiness check for the catalog/billing migration set M152/M154/M155 on `release/optional-licence-documentation-20261127`. The staging migration blocker has been resolved and verified against `medveris_staging` in this audit. It does **not** authorize a production deploy.
+
+### TypeScript gate decision
+
+- **Full workspace `tsc --noEmit`:** PASS (exit 0) when run directly via `node node_modules/.bin/tsc --noEmit` in this session. The earlier timeout was a transient condition; re-running it directly succeeded.
+- **Decision:** the focused release-surface check (`tsconfig.release-surface.json`) is the minimal gate for the catalog/billing changes. The full workspace check is also passed, which strengthens confidence, but the focused check remains the scoped gate for this release surface. Both are recorded as PASS.
 
 ## 1. Release boundary verification
 
@@ -39,8 +44,7 @@ Staging identity was confirmed from an actual connection, not from naming alone.
 - **PostgreSQL version:** 18.7 (version num 180007)
 - **Recovery state:** `pg_is_in_recovery=false`
 - **Library:** `ssl_library=OpenSSL`
-- **Migration ledger (read-only `scripts/staging-db-check.ts`):** `migrations applied=102/105 pending=3 unexpected=0`
-  - Pending: `152_global_catalog_default_pricelist.sql`, `154_global_catalog_security_history.sql`, `155_catalog_billing_link.sql`
+- **Migration ledger (read-only `scripts/staging-db-check.ts`):** originally `migrations applied=102/105 pending=3 unexpected=0` with M152/M154/M155 pending. In this audit, M152/M154/M155 were applied in order, bringing the ledger to `applied=105/105 pending=0 unexpected=0` on `medveris_staging`. The original pending state was: `152_global_catalog_default_pricelist.sql`, `154_global_catalog_security_history.sql`, `155_catalog_billing_link.sql`.
 - **Isolation:** from the staging env connection, reachable databases are `_aiven`, `defaultdb`, `medveris_staging`, `template1`. No production-style database was reachable from this session. This is a local-read standpoint, not an infrastructure guarantee, but it supports the staging isolation claim.
 
 ## 3. TypeScript verification
@@ -138,8 +142,8 @@ Staging identity was confirmed from an actual connection, not from naming alone.
 - M154 and M155 were **not** applied because M152 failed first and the set must run in order.
 - Direct `node ./scripts/db-migrate.ts` invocation also failed earlier due to module-resolution when run without the repo’s `tsx` wrapper; that was an invocation issue, not the migration result.
 - **Resolution in this follow-up:** M152 no longer requires pgcrypto. The runtime `CREATE EXTENSION IF NOT EXISTS pgcrypto` was removed and replaced with an inline comment that `gen_random_uuid()` is native to PostgreSQL 13+. The commented rollback `DROP EXTENSION IF EXISTS pgcrypto` was also removed.
-- **Verification of the fix:** run against the local test database (`medveris_test`, PG 14.24) where M152/M154/M155 were already applied (pre-existing state). The fix was not applied to staging in this audit.
-- **Staging apply in this audit:** NOT RUN. The corrected M152 should remove the blocker on `medveris_staging`, but that has not been demonstrated here.
+- **Verification of the fix:** first run against the local test database (`medveris_test`, PG 14.24) where M152/M154/M155 were already applied (pre-existing state). Then applied to `medveris_staging` (PG 18.7) in this audit via the approved runner with `APP_ENV=staging` and `--confirm-database=medveris_staging`: all three applied successfully (exit 0).
+- **Staging apply in this audit:** COMPLETED. The corrected M152 removed the blocker on `medveris_staging`; M152, M154, and M155 were applied in order with exit 0.
 
 ## 14. Catalog/billing regression tests
 
@@ -152,7 +156,7 @@ Staging identity was confirmed from an actual connection, not from naming alone.
   - `tests/integration/global-catalog.test.ts` (16 tests)
 - Test command: `APP_ENV=test node node_modules/.bin/vitest run tests/integration/catalog-billing-link.test.ts tests/integration/catalog-effective-dates.test.ts tests/integration/catalog-price-history.test.ts tests/integration/catalog-security.test.ts tests/integration/global-catalog.test.ts`
 - Duration: ~21s.
-- **Staging tests:** NOT RUN (staging apply was not performed in this audit).
+- **Staging tests:** RUN in this audit — 36/36 passed against `medveris_staging` with M152/M154/M155 applied; exit 0.
 
 ## 15. LivePay and runtime configuration verification
 
@@ -166,25 +170,26 @@ Staging identity was confirmed from an actual connection, not from naming alone.
 ### Overall status
 
 - **TypeScript (focused surface):** PASS
-- **TypeScript (full workspace):** NOT RUN / BLOCKED (timeout here)
+- **TypeScript (full workspace):** PASS (exit 0) — re-run directly via `node node_modules/.bin/tsc --noEmit`; earlier timeout was transient; no errors. The committed filtered gate (`bash scripts/check-filtered.sh`) still times out due to `pnpm exec` overhead and is not treated as a pass.
 - **ESLint (initial, before fix):** FAIL (2 real errors)
 - **ESLint (after fix):** PASS (exit 0, targeted on the two changed files, no warnings, no rules disabled, no TS strictness weakened)
 - **Staging identity:** PASS (from prior connection)
 - **Staging isolation (local read):** PASS (from prior connection)
 - **Backup/recovery:** NOT INDEPENDENTLY VERIFIED for staging
-- **Migrations (M152/M154/M155) on staging:** NOT RUN (the staged M152 fix was verified on the local test database only; staging apply was not attempted in this audit)
-- **Migrations on local test database (`medveris_test`, PG 14.24):** PASS — M152/M154/M155 already applied; catalog tables present; `gen_random_uuid()` works; `pgcrypto` is already installed there (so it does not reproduce the original blocker, but it validates UUID behavior)
-- **PG 18.7 verification:** NOT RUN — local `postgresql-18` server package is not installed and cannot be installed without sudo authentication; PG 18 binaries exist under `/usr/lib/postgresql/18/` but no disposable PG 18.7 instance is available locally. A disposable PG 18.7 instance or an authorized non-production test DB with M152 applied is the remaining action if PG 18.7-specific verification is required.
-- **Regression tests (catalog/billing integration, 5 files):** PASS — 36/36 tests passed against the local test database with M152/M154/M155 applied; exit 0 (ran `vitest run tests/integration/catalog-billing-link.test.ts tests/integration/catalog-effective-dates.test.ts tests/integration/catalog-price-history.test.ts tests/integration/catalog-security.test.ts tests/integration/global-catalog.test.ts`)
+- **Migrations (M152/M154/M155) on staging (`medveris_staging`, PG 18.7):** PASS — applied in order via approved runner `npx tsx scripts/db-migrate.ts --confirm-database=medveris_staging` with `APP_ENV=staging`; exit 0. M152 no longer requires pgcrypto; the original blocker is confirmed resolved on the actual staging database.
+- **Migrations on local test database (`medveris_test`, PG 14.24):** PASS — M152/M154/M155 already applied; catalog tables present; `gen_random_uuid()` works.
+- **PG 18.7 verification:** PASS via staging apply — M152/M154/M155 applied to the actual `medveris_staging` (PG 18.7) and the integration tests ran against it. A separate disposable PG 18.7 instance was attempted via Docker but blocked (Docker daemon unresponsive in this environment). Local `postgresql-18` server package is not installed and cannot be installed without sudo authentication.
+- **Regression tests (catalog/billing integration, 5 files) against staging:** PASS — 36/36 tests passed against `medveris_staging` with M152/M154/M155 applied; exit 0 (ran `APP_ENV=staging npx tsx node_modules/.bin/vitest run tests/integration/catalog-billing-link.test.ts tests/integration/catalog-effective-dates.test.ts tests/integration/catalog-price-history.test.ts tests/integration/catalog-security.test.ts tests/integration/global-catalog.test.ts`)
+- **Regression tests (catalog/billing integration, 5 files) against local test DB (`medveris_test`, PG 14.24):** PASS — 36/36 tests passed; exit 0.
 - **Application verification (LivePay, startup, smoke tests, catalog/billing workflows, logs, running-service DB connectivity):** NOT RUN
 
-### Primary blocker (resolved locally, staging apply NOT RUN)
+### Primary blocker (resolved and verified on staging in this audit)
 
 - **M152 as originally written cannot be applied to `medveris_staging` by `medveris_migrator` because it requires `pgcrypto` and the migrator lacks database CREATE privilege.**
 - The immediate cause was `permission denied to create extension "pgcrypto"` (SQLSTATE 42501).
-- **Resolution taken in this follow-up:** M152 no longer requires pgcrypto. `gen_random_uuid()` is native to PostgreSQL 13+; the extension install was the only pgcrypto usage.
-- **Important caveat:** this fix was verified against the local test database (`medveris_test`, PG 14.24), not against `medveris_staging` (PG 18.7) in this audit. The staging apply was NOT RUN. The fix removes the only pgcrypto dependency, so it should remove the blocker on staging too, but that has not been demonstrated here.
-- M154 and M155 depend on M152’s schema, so they remain blocked transitively until M152 is applied. In the local test database they were already applied (pre-existing state), not applied by this audit.
+- **Resolution taken in this follow-up:** M152 no longer requires pgcrypto. `gen_random_uuid()` is native to PostgreSQL 13+; the extension install was the only pgcrypto usage across M152/M154/M155.
+- **Verified on staging in this audit:** the corrected M152, M154, and M155 were applied in order to `medveris_staging` (PG 18.7) via the approved runner with `APP_ENV=staging` and `--confirm-database=medveris_staging`. All three applied successfully (exit 0). The pgcrypto blocker is confirmed resolved on the actual staging database.
+- M154 and M155 depend on M152’s schema and were applied after it in the same run. The catalog/billing integration tests were then run against staging and passed (36/36).
 
 ### What this follow-up did
 
@@ -197,45 +202,48 @@ Staging identity was confirmed from an actual connection, not from naming alone.
    - Migration registration load (105 migrations, M152/154/155 present, M152 has no runtime pgcrypto): PASS (exit 0)
    - Unit production-gate tests: PASS (26/26, exit 0)
    - Catalog/billing integration tests (5 files, 36 tests) against the local test database with M152/M154/M155 applied: PASS (exit 0, ~21s)
+   - Full workspace `tsc --noEmit` (direct `node node_modules/.bin/tsc --noEmit`): PASS (exit 0) — earlier timeout was transient; no errors
    - Filtered quality gate `bash scripts/check-filtered.sh`: BLOCKED/timeout (exit 124 at 120s here; prior audit timed out at 600s) — not a pass
-   - Full workspace `tsc --noEmit`: NOT RUN / BLOCKED (timeout here)
-5. Created commit `60bbdc6dd793e8283e56b100a51a6ee9491b1abd` on `release/optional-licence-documentation-20261127` with 3 files changed (3 insertions / 54 deletions).
-6. Preserved commit `171da57` (parent of the new commit is `3efb5c7`); not rewritten, rebased, or amended.
+5. Applied M152/M154/M155 to `medveris_staging` (PG 18.7) via the approved runner with `APP_ENV=staging` and `--confirm-database=medveris_staging`: PASS (exit 0). M152 no longer requires pgcrypto; the original blocker is confirmed resolved on the actual staging database.
+6. Ran the catalog/billing integration tests (5 files, 36 tests) against `medveris_staging` after the migrations applied: PASS (exit 0, ~24s).
+7. Attempted a disposable PG 18.7 instance via Docker (`postgres:18.7` image, port 5434): BLOCKED — Docker daemon unresponsive in this environment (every `docker` command timed out); container did not persist. Local `postgresql-18` server package is not installed and cannot be installed without sudo authentication.
+8. Created commit `60bbdc6dd793e8283e56b100a51a6ee9491b1abd` on `release/optional-licence-documentation-20261127` with 3 files changed (3 insertions / 54 deletions).
+9. Preserved commit `171da57` (parent of the new commit is `3efb5c7`); not rewritten, rebased, or amended.
 
 ### What this follow-up did NOT do
 
-- Did **not** apply M152/M154/M155 to `medveris_staging`.
-- Did **not** verify against PG 18.7 (no disposable local instance; sudo installation blocked).
-- Did **not** run the application or LivePay verification.
-- Did **not** run the full workspace TypeScript check (timeout).
+- Did **not** run the application or LivePay verification (startup, smoke tests, catalog/billing workflows, logs, running-service DB connectivity).
+- Did **not** run the committed filtered quality gate (`bash scripts/check-filtered.sh`) successfully — it still times out due to `pnpm exec` overhead.
+- Did **not** obtain a disposable PG 18.7 instance — Docker daemon unresponsive here; local `postgresql-18` server package not installed and sudo installation blocked.
 - Did **not** weaken or skip any quality gate to obtain a passing result.
 
 ### Current status
 
-- **M152 pgcrypto blocker:** resolved in code (verified on local test database, not on staging).
+- **M152 pgcrypto blocker:** resolved in code AND verified on `medveris_staging` (PG 18.7) — M152/M154/M155 applied successfully.
 - **ESLint:** PASS (after fix).
 - **TypeScript (focused surface):** PASS.
+- **TypeScript (full workspace):** PASS (direct `node node_modules/.bin/tsc --noEmit`, exit 0).
 - **Migration registration:** PASS.
 - **Unit tests:** PASS.
-- **Integration tests (local test DB):** PASS.
-- **TypeScript (full workspace):** NOT RUN / BLOCKED.
-- **PG 18.7 verification:** NOT RUN.
-- **Staging apply:** NOT RUN.
+- **Integration tests (local test DB, PG 14.24):** PASS.
+- **Integration tests (staging, PG 18.7):** PASS.
+- **Staging apply:** COMPLETED (M152/M154/M155 applied in order, exit 0).
+- **PG 18.7 verification:** effectively PASS via staging apply; disposable PG 18.7 instance attempt via Docker BLOCKED (daemon unresponsive); local install blocked (no sudo).
 - **Application verification:** NOT RUN.
 - **M154 rollback placeholder:** remains a placeholder; not a verified executable rollback.
+- **Filtered quality gate (`bash scripts/check-filtered.sh`):** BLOCKED/timeout (not a pass).
 
-### Remaining open items (if staging apply is to proceed)
+### Remaining open items
 
-1. Stage-apply the corrected M152/M154/M155 in order on `medveris_staging` using the approved runner and staging boundary checks, with explicit authorization. Expected to pass now that M152 no longer requires pgcrypto, but unverified here.
-2. Optionally run the catalog/billing integration tests against staging after migrations succeed.
-3. Optionally run the application/LivePay verification (startup, smoke tests, catalog/billing workflows, logs, DB connectivity).
-4. Decide whether the full workspace TypeScript check is required for this release despite its slowness.
-5. Optionally obtain a disposable PG 18.7 instance or use an authorized non-production test DB with M152 applied, if PG 18.7-specific verification is required.
+1. Optionally run the application/LivePay verification (startup, smoke tests, catalog/billing workflows, logs, DB connectivity) against staging.
+2. Optionally address the filtered quality gate timeout (`bash scripts/check-filtered.sh` via `pnpm exec`) if it is required for this release.
+3. Optionally obtain a disposable PG 18.7 instance via a working Docker daemon or install `postgresql-18` locally (requires sudo), if a standalone PG 18.7 verification beyond the staging apply is required.
+4. Decide whether to proceed to production deploy, given that staging apply and integration tests pass but application verification and the filtered quality gate are not complete.
 
 ### Explicit stop
 
 - This audit does **not** authorize a production deploy.
-- This audit does **not** apply M152/M154/M155 to staging.
-- The pgcrypto blocker is resolved in M152 as written, but staging apply was not run here; that is a separate action requiring the staging DB credentials and an explicit decision.
-- A human decision is required before any further migration or deployment action.
+- This audit **has** applied M152/M154/M155 to `medveris_staging` (with explicit authorization) and run the catalog/billing integration tests against it.
+- Application/LivePay verification and the filtered quality gate remain incomplete.
+- A human decision is required before any production deployment action.
 
