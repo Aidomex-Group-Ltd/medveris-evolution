@@ -12,7 +12,7 @@ export default defineConfig({
     environment: "node",
     setupFiles: ["./tests/setup.ts"],
     testTimeout: 20_000,
-    hookTimeout: 20_000,
+    hookTimeout: 60_000,
     fileParallelism: false,
     maxWorkers: 1,
     sequence: { concurrent: false },

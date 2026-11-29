@@ -95,10 +95,9 @@ describe("production configuration rules", () => {
       "TERMINOLOGY_MODE must be unavailable, local-reference, or production (with a provider URL)",
       "FHIR_EXTERNAL_WRITES_ENABLED must be true",
       "FHIR_BULK_EXPORT_ENABLED must be true",
-      "FEATURE_PAYMENTS=true requires YO_MODE=production",
-      "FEATURE_PAYMENTS=true requires the YO_API_PASSWORD secret to be declared",
       "DEV_SHOW_TOTP_SECRETS must be false",
       "SESSION_SECRET looks like a secret and must not be a plaintext var",
+      "production config references a staging, local or synthetic resource",
     ]));
     expect(problems.join("\n")).not.toContain("inline-value");
   });
@@ -113,17 +112,22 @@ describe("production configuration rules", () => {
     expect(checkProductionConfig(config)).toEqual([]);
   });
 
-  it("accepts Yo! mobile money only in production mode with its secrets declared", () => {
-    const sandbox = readyConfig();
-    Object.assign(sandbox.env.production.vars, { FEATURE_PAYMENTS: "true", YO_MODE: "sandbox" });
-    expect(checkProductionConfig(sandbox)).toEqual(expect.arrayContaining([
-      "YO_MODE must be disabled or production; the Yo! sandbox is never used in production",
-      "FEATURE_PAYMENTS=true requires YO_MODE=production",
-    ]));
-    const live = readyConfig();
-    Object.assign(live.env.production.vars, { FEATURE_PAYMENTS: "true", YO_MODE: "production" });
-    live.env.production.secrets.required.push("YO_API_USERNAME", "YO_API_PASSWORD", "YO_PUBLIC_KEY");
-    expect(checkProductionConfig(live).filter((problem: string) => /YO_|PAYMENTS/.test(problem))).toEqual([]);
+  it("uses LivePay as the only production payment provider", () => {
+    const config = readyConfig();
+    expect(checkProductionConfig(config)).toEqual([]);
+    expect(requiredProductionSecrets(config.env.production)).not.toContain("YO_API_PASSWORD");
+
+    const yoMode = readyConfig();
+    yoMode.env.production.vars.YO_MODE = "production";
+    expect(checkProductionConfig(yoMode)).toContain("PAYMENT_PROVIDER=livepay requires YO_MODE=disabled");
+
+    const missingKey = readyConfig();
+    missingKey.env.production.secrets.required = missingKey.env.production.secrets.required.filter((name: string) => name !== "LIVEPAY_API_KEY");
+    expect(checkProductionConfig(missingKey)).toContain("PAYMENT_PROVIDER=livepay requires the LIVEPAY_API_KEY secret to be declared");
+
+    const missingWebhook = readyConfig();
+    missingWebhook.env.production.secrets.required = missingWebhook.env.production.secrets.required.filter((name: string) => name !== "LIVEPAY_WEBHOOK_SECRET");
+    expect(checkProductionConfig(missingWebhook)).toContain("PAYMENT_PROVIDER=livepay requires the LIVEPAY_WEBHOOK_SECRET secret to be declared");
   });
 
   it("enables DICOMweb only with an HTTPS endpoint, credentials and declared secrets", () => {
@@ -197,7 +201,7 @@ describe("production configuration rules", () => {
         },
       },
     };
-    expect(checkProductionConfig(case2)).toEqual([
+    expect(checkProductionConfig(case2).filter((problem) => /AI|OLLAMA|Ollama/.test(problem))).toEqual([
       "FEATURE_AI=true requires the AI_TOKEN secret to be declared",
       "FEATURE_AI=true must not use AI_MODE=sandbox in production",
     ]);

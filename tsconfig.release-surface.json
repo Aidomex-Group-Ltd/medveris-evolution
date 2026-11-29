@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "baseUrl": "."
+  },
+  "include": [
+    "tests/integration/global-catalog.test.ts",
+    "tests/integration/catalog-billing-link.test.ts",
+    "tests/integration/catalog-price-history.test.ts",
+    "tests/integration/catalog-effective-dates.test.ts",
+    "tests/integration/catalog-security.test.ts",
+    "apps/api/src/routes/global-catalogue.ts",
+    "scripts/staging-gate.mjs"
+  ]
+}

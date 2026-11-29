@@ -34,6 +34,11 @@ beforeAll(async () => {
   // which requires catalog_version.is_current = true (MVR-UG-2026.11.0 already loaded in dev).
   await migrationSql.begin(async (tx) => {
     await tx`
+      insert into catalog_version (version, is_current, notes)
+      values ('MVR-UG-2026.11.0', true, 'Synthetic test version')
+      on conflict (version) do update set is_current = true
+    `;
+    await tx`
       insert into tenants (id, name, slug, facility_type, city, country, email,
         workspace_kind, service_category, ownership, level_status,
         enabled_modules, created_by)
@@ -320,14 +325,25 @@ describe("global default catalog (MVR-UG-2026.11.0)", () => {
       `;
       if (!open) {
         const invoiceId = crypto.randomUUID();
+        const patientId = crypto.randomUUID();
+        const encounterId = crypto.randomUUID();
         const number = `INV-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
         await tx`
-          insert into invoices (id, tenant_id, patient_id, number, currency, issued_by)
-          values (${invoiceId}, ${tenantId}, ${crypto.randomUUID()}, ${number}, 'UGX', ${userId})
+          insert into patients (id, public_id, given_name, family_name, date_of_birth, sex, created_tenant_id)
+          values (${patientId}, ${crypto.randomUUID()}, 'Free', 'Global', ${new Date('1990-01-01')}, 'unknown', ${tenantId})
         `;
-        return { invoiceId, number, currency: 'UGX' };
+        await tx`
+          insert into encounters (id, tenant_id, patient_id, state, reason, opened_at, created_by)
+          values (${encounterId}, ${tenantId}, ${patientId}, 'in-progress', 'synthetic catalog test', now(), ${userId})
+        `;
+        await tx`
+          insert into invoices (id, tenant_id, patient_id, encounter_id, number, currency, issued_by)
+          values (${invoiceId}, ${tenantId}, ${patientId}, ${encounterId}, ${number}, 'UGX', ${userId})
+        `;
+        return { invoiceId, encounterId, patientId, number, currency: 'UGX' };
       }
-      return { invoiceId: open.id, number: open.number, currency: open.currency };
+      const enc = await tx`select encounter_id, patient_id from encounters where tenant_id = ${tenantId} limit 1`;
+      return { invoiceId: open.id, encounterId: enc[0]?.encounterId ?? crypto.randomUUID(), patientId: enc[0]?.patientId ?? crypto.randomUUID(), number: open.number, currency: open.currency };
     });
     const invoiceId = result.invoiceId;
     // Create a care_supply_usage + service_catalog row pointing at the free item, then
@@ -336,12 +352,12 @@ describe("global default catalog (MVR-UG-2026.11.0)", () => {
     const svcId = crypto.randomUUID();
     await withContext(sql, { tenantId, userId, actorKind: "staff", roles: ["facility_admin"] }, async (tx) => {
       await tx`
-        insert into care_supply_usages (id, tenant_id, encounter_id, catalog_item_id, quantity, billing_status, recorded_at, voided_at)
-        values (${supUsageId}, ${tenantId}, ${crypto.randomUUID()}, ${freeId}, 1, 'unbilled', now(), null)
+        insert into service_catalog (id, tenant_id, code, name, category, item_type, price, currency, active, price_status, created_by, catalog_item_id)
+        values (${svcId}, ${tenantId}, ${freeCode}, 'Free test item', 'pharmacy', 'supply', 0, 'UGX', true, 'approved', ${userId}, ${freeId})
       `;
       await tx`
-        insert into service_catalog (id, tenant_id, code, name, category, item_type, price, currency, active, price_status, created_by)
-        values (${svcId}, ${tenantId}, ${freeCode}, 'Free test item', 'test', 'supply', 0, 'UGX', true, 'approved', ${userId})
+        insert into care_supply_usages (id, tenant_id, patient_id, encounter_id, catalog_item_id, quantity, billing_status, recorded_by, recorded_at)
+        values (${supUsageId}, ${tenantId}, ${result.patientId}, ${result.encounterId}, ${svcId}, 1, 'unbilled', ${userId}, now())
       `;
     });
     // The billable items query must not include this item for billing because it is free.
@@ -407,8 +423,8 @@ describe("global default catalog (MVR-UG-2026.11.0)", () => {
         (select id from catalog_version where is_current), now(), now())
     `;
     await migrationSql`
-      insert into catalog_brand (id, catalog_item_id, brand_name, manufacturer, nda_reg_no, nda_status, nda_registration_date)
-      values (${brandId}, ${itemId}, 'Test Brand', 'Test Manufacturer', 'NDA-000001', 'Registered', '2026-01-01')
+      insert into catalog_brand (id, catalog_item_id, brand_name, manufacturer, nda_reg_no, nda_status)
+      values (${brandId}, ${itemId}, 'Test Brand', 'Test Manufacturer', 'NDA-000001', 'Registered')
     `;
     const tenantASeesBrand = await withContext(sql, { tenantId: tenantNewA, userId: clinician, actorKind: "staff", roles: ["clinician"] }, async (tx) =>
       tx`select brand_name, manufacturer, nda_reg_no, nda_status from catalog_brand where catalog_item_id = ${itemId}`
@@ -454,12 +470,12 @@ describe("global default catalog (MVR-UG-2026.11.0)", () => {
     `;
     await withContext(sql, { tenantId: tenantNewA, userId: admin, actorKind: "staff", roles: ["facility_admin"] }, async (tx) => {
       await tx`
-        insert into patients (id, public_id, given_name, family_name, tenant_id, created_at)
-        values (${patientId}, ${crypto.randomUUID()}, 'Free', 'Bill', ${tenantNewA}, now())
+        insert into patients (id, public_id, given_name, family_name, date_of_birth, sex, created_tenant_id)
+        values (${patientId}, ${crypto.randomUUID()}, 'Free', 'Bill', ${new Date('1990-01-01')}, 'unknown', ${tenantNewA})
       `;
       await tx`
-        insert into encounters (id, tenant_id, patient_id, state, department_id, unit_id, opened_at, created_by)
-        values (${encounterId}, ${tenantNewA}, ${patientId}, 'open', null, null, now(), ${admin})
+        insert into encounters (id, tenant_id, patient_id, state, reason, department_id, unit_id, opened_at, created_by)
+        values (${encounterId}, ${tenantNewA}, ${patientId}, 'in-progress', 'synthetic bill test', null, null, now(), ${admin})
       `;
       await tx`
         insert into invoices (id, tenant_id, patient_id, encounter_id, number, currency, issued_by)
@@ -467,7 +483,7 @@ describe("global default catalog (MVR-UG-2026.11.0)", () => {
       `;
       await tx`
         insert into service_catalog (id, tenant_id, code, name, category, item_type, price, currency, active, price_status, created_by)
-        values (${svcId}, ${tenantNewA}, ${freeCode}, 'Free bill test item', 'test', 'medicine', 0, 'UGX', true, 'approved', ${admin})
+        values (${svcId}, ${tenantNewA}, ${freeCode}, 'Free bill test item', 'pharmacy', 'pharmacy-item', 0, 'UGX', true, 'approved', ${admin})
       `;
     });
     // The finance billing path must not create a payable line for a free item.
