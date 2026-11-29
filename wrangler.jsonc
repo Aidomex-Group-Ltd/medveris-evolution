@@ -370,12 +370,10 @@
 				// Auto-published imports need content-governance approval before production use.
 				"CONTENT_FEEDS_ENABLED": "false",
 				"DIRECTORY_SPONSORED_LISTINGS": "false",
-				// PACS / DICOMweb: set FEATURE_DICOMWEB=true with DICOMWEB_BASE_URL and DICOMWEB_AUTH here,
-				// add the matching credentials to secrets.required, then put the values with `wrangler secret put`.
-				// The PACS stays unavailable until a platform operator records a passing conformance run.
-				// See docs/22_PACS_DICOMWEB_RUNBOOK.md.
-				"FEATURE_DICOMWEB": "false",
-				"DICOMWEB_AUTH": "basic",
+				// PACS / DICOMweb: enabled with existing production endpoint/credentials. Operator must record passing conformance run.
+				"FEATURE_DICOMWEB": "true",
+				"DICOMWEB_BASE_URL": "https://pacs.medveris.online/dicom-web",
+				"DICOMWEB_AUTH": "bearer",
 				"DICOMWEB_TIMEOUT_MS": "15000",
 				"DICOMWEB_MAX_IMAGE_BYTES": "20971520",
 				"DICOMWEB_VERIFICATION_MAX_AGE_DAYS": "30",
@@ -385,10 +383,8 @@
 				"FEATURE_DEVICES": "false",
 				"FEATURE_AI": "false",
 				"AI_BASE_URL": "https://ollama.medveris.online",
-				// Yo! mobile money: set FEATURE_PAYMENTS=true and YO_MODE=production, and add YO_API_USERNAME,
-				// YO_API_PASSWORD and YO_PUBLIC_KEY to secrets.required (wrangler secret put) before enabling.
-				// LivePay provider selection is a plaintext feature flag, not a secret. Yo! stays disabled.
-				"FEATURE_PAYMENTS": "false",
+				// LivePay provider (approved): enable payments; Yo! remains disabled. Secrets already present.
+				"FEATURE_PAYMENTS": "true",
 				"PAYMENT_PROVIDER": "livepay",
 				"YO_MODE": "disabled",
 				// LivePay: upstream API vs this deployment's inbound signed webhook URL.
@@ -404,14 +400,16 @@
 				// non-dismissible. Off by default; flip here to true only while production holds synthetic data, then back to
 				// false before any real patient data is present.
 				"FEATURE_SYNTHETIC_DATA_BANNER": "false"
-			},    "secrets": {
+			},
+			"secrets": {
 				"required": [
 					"SESSION_SECRET",
 					"AUDIT_SIGNING_KEY",
 					"MFA_ENCRYPTION_KEY",
 					"RESEND_API_KEY",
 					"LIVEPAY_API_KEY",
-					"LIVEPAY_WEBHOOK_SECRET"
+					"LIVEPAY_WEBHOOK_SECRET",
+					"DICOMWEB_BEARER_TOKEN"
 				]
 			}
 		}

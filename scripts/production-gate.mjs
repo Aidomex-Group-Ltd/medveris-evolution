@@ -153,9 +153,19 @@ export function checkProductionConfig(config) {
   check(["false", "true"].includes(String(vars.FEATURE_PAYMENTS ?? "false")), "FEATURE_PAYMENTS must be true or false");
   check(["disabled", "production", undefined].includes(vars.YO_MODE), "YO_MODE must be disabled or production; the Yo! sandbox is never used in production");
   if (vars.FEATURE_PAYMENTS === "true") {
-    check(vars.YO_MODE === "production", "FEATURE_PAYMENTS=true requires YO_MODE=production");
+    const provider = String(vars.PAYMENT_PROVIDER ?? "yo").trim();
     const declared = production.secrets?.required ?? [];
-    for (const name of YO_SECRETS) check(declared.includes(name), `FEATURE_PAYMENTS=true requires the ${name} secret to be declared`);
+    if (provider === "livepay") {
+      check(["disabled", undefined].includes(vars.YO_MODE), "PAYMENT_PROVIDER=livepay requires YO_MODE=disabled");
+      for (const name of ["LIVEPAY_API_KEY", "LIVEPAY_WEBHOOK_SECRET"]) check(declared.includes(name), `PAYMENT_PROVIDER=livepay requires the ${name} secret to be declared`);
+      const base = String(vars.LIVEPAY_BASE_URL ?? "").trim();
+      check(/^https:\/\//.test(base), "PAYMENT_PROVIDER=livepay requires LIVEPAY_BASE_URL with HTTPS");
+      const hook = String(vars.LIVEPAY_WEBHOOK_URL ?? "").trim();
+      check(/^https:\/\//.test(hook), "PAYMENT_PROVIDER=livepay requires LIVEPAY_WEBHOOK_URL with HTTPS");
+    } else {
+      check(vars.YO_MODE === "production", "FEATURE_PAYMENTS=true with PAYMENT_PROVIDER=yo requires YO_MODE=production");
+      for (const name of YO_SECRETS) check(declared.includes(name), `FEATURE_PAYMENTS=true requires the ${name} secret to be declared`);
+    }
   }
   const sender = /<?([^<>\s]+@([^<>\s]+))>?\s*$/.exec(String(vars.EMAIL_FROM ?? ""));
   check(sender?.[2] === PRODUCTION.apex, `EMAIL_FROM must send from the verified ${PRODUCTION.apex} domain`);
