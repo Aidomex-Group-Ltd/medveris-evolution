@@ -14,13 +14,13 @@ LINT_OUT=$(pnpm exec eslint . 2>&1 || true)
 PROBLEMS=0
 
 if [[ -n "$TS_OUT" ]]; then
-  echo "=== TypeScript (filtered, existing changes only) ==="
+  echo "=== TypeScript (filtered) ==="
   echo "$TS_OUT" | sed -n '1,200p'
   PROBLEMS=$((PROBLEMS + 1))
 fi
 
 if [[ -n "$LINT_OUT" ]]; then
-  echo "=== Lint (filtered, existing changes only) ==="
+  echo "=== Lint (filtered) ==="
   echo "$LINT_OUT" | sed -n '1,200p'
   PROBLEMS=$((PROBLEMS + 1))
 fi
@@ -30,5 +30,6 @@ if [[ $PROBLEMS -gt 0 ]]; then
   exit 1
 fi
 
-echo "REPO CHECK PASSED: TypeScript and lint clean for the changed modules."
+echo "REPO CHECK PASSED: TypeScript and lint clean for the checked modules."
 exit 0
+

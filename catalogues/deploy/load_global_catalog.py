@@ -98,14 +98,14 @@ def main():
                 cur.execute("""insert into catalog_brand(catalog_item_id, brand_name)
                                values (%s,%s) on conflict (catalog_item_id, brand_name) do nothing""", (item_id, b))
 
-                    for svcs_row in svcs:   # code, dept, category, service, unit, level, price, notes, active
+        for svcs_row in svcs:   # code, dept, category, service, unit, level, price, notes, active
             d = dict(base, type="SERVICE", code=svcs_row[0], name=svcs_row[3], cat=f"{svcs_row[1]} / {svcs_row[2]}", unit=svcs_row[4], level=svcs_row[5],
                      price=num(svcs_row[6]), info=svcs_row[7], active=(svcs_row[8] == "Y"), nda="n/a")
             cur.execute(UPSERT, d)
 
         for sups_row in sups:   # code, category, item, spec, unit, pack, basis, cost, markup, price, active
-            d = dict(base, type="SUPPLY", code=r[0], name=r[2], cat=r[1], strength=r[3], unit=r[4], pack=r[5], basis=r[6],
-                     cost=num(r[7]), markup=float(r[8]), price=num(r[9]), active=(r[10] == "Y"), nda="n/a")
+            d = dict(base, type="SUPPLY", code=sups_row[0], name=sups_row[2], cat=sups_row[1], strength=sups_row[3], unit=sups_row[4], pack=sups_row[5], basis=sups_row[6],
+                     cost=num(sups_row[7]), markup=float(sups_row[8]), price=num(sups_row[9]), active=(sups_row[10] == "Y"), nda="n/a")
             cur.execute(UPSERT, d)
 
         if a.dry_run:
@@ -122,6 +122,7 @@ def main():
         conn.rollback(); raise
     finally:
         conn.close()
+
 
 if __name__ == "__main__":
     sys.exit(main())
