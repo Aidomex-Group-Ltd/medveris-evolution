@@ -47,6 +47,10 @@ publicRoutes.get("/public/config", async (c) => {
       status: terminology.status,
     },
     features: Object.fromEntries(listIntegrations(config, await loadVerifications(c.get("deps").sql, config)).map((integration) => [integration.id, integration.state === "available"])),
+    fhir: {
+      externalWritesEnabled: config.fhirExternalWritesEnabled,
+      bulkExportEnabled: config.fhirBulkExportEnabled,
+    },
     // Only advertise development sign-in helpers when this server actually serves them, so the
     // web app does not offer a button that would 404 on a local machine with the flag off.
     devTotpCodes: config.devShowTotpSecrets && config.appEnv !== "production",
