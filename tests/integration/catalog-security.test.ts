@@ -12,9 +12,9 @@ const migrationSql = createSql(migrationUrl, { max: 1 });
 // Two synthetic facilities for cross-tenant isolation tests
 const facilityA = crypto.randomUUID();
 const facilityB = crypto.randomUUID();
-const clinicianA = crypto.randomUUID();
-const clinicianB = crypto.randomUUID();
-const adminA = crypto.randomUUID();
+const clinicianA = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const clinicianB = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const adminA = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
 afterAll(async () => {
   await sql.end({ timeout: 5 });
@@ -24,6 +24,11 @@ afterAll(async () => {
 beforeAll(async () => {
   // Create two facilities as the migrator role (bypasses RLS for setup)
   await migrationSql.begin(async (tx) => {
+    await tx`
+      insert into catalog_version (version, is_current, notes)
+      values ('MVR-UG-2026.11.0', true, 'Synthetic test version')
+      on conflict (version) do update set is_current = true
+    `;
     await tx`
       insert into tenants (id, name, slug, facility_type, city, country, email,
         workspace_kind, service_category, ownership, level_status,

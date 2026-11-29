@@ -218,6 +218,11 @@ CREATE TRIGGER facility_catalog_on_insert AFTER INSERT ON tenants
 -- SELECT clone_global_catalog(id) FROM tenants t
 --  WHERE NOT EXISTS (SELECT 1 FROM facility_catalog_state s WHERE s.facility_id = t.id);
 
+-- ---------- grants ----------
+GRANT SELECT ON catalog_version, catalog_list, catalog_clone_log TO medveris_runtime, medveris_jobs;
+GRANT SELECT, INSERT, UPDATE, DELETE ON catalog_item, catalog_brand, facility_catalog_state TO medveris_runtime;
+GRANT SELECT ON v_effective_catalog TO medveris_runtime;
+
 COMMIT;
 
 -- ---------- reverse (down migration) ----------

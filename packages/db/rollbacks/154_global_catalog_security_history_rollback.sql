@@ -1,0 +1,26 @@
+-- Placeholder for M154 rollback script.
+-- Status on 2026-11-29: not authored and not committed.
+-- The forward migration (packages/db/migrations/154_global_catalog_security_history.sql)
+-- documents the intended reverse steps, but a verified rollback SQL file has not been
+-- produced for this release.
+
+-- BEGIN;
+-- DROP TRIGGER IF EXISTS catalog_price_history_trigger ON catalog_item;
+-- DROP FUNCTION IF EXISTS trg_catalog_price_history();
+-- DROP POLICY IF EXISTS catalog_price_history_insert ON catalog_price_history;
+-- DROP POLICY IF EXISTS catalog_price_history_read ON catalog_price_history;
+-- DROP INDEX IF EXISTS catalog_price_history_facility_idx;
+-- DROP INDEX IF EXISTS catalog_price_history_item_idx;
+-- DROP TABLE IF EXISTS catalog_price_history;
+-- ALTER TABLE catalog_item DROP CONSTRAINT IF EXISTS catalog_item_effective_range_ck;
+-- ALTER TABLE catalog_item DROP COLUMN IF EXISTS effective_to;
+-- ALTER TABLE catalog_item DROP COLUMN IF EXISTS effective_from;
+-- DROP POLICY IF EXISTS state_migrator_manage ON facility_catalog_state;
+-- DROP POLICY IF EXISTS list_migrator_manage ON catalog_list;
+-- DROP POLICY IF EXISTS brand_migrator_manage ON catalog_brand;
+-- DROP POLICY IF EXISTS item_migrator_manage ON catalog_item;
+-- ALTER TABLE facility_catalog_state NO FORCE ROW LEVEL SECURITY;
+-- ALTER TABLE catalog_list NO FORCE ROW LEVEL SECURITY;
+-- ALTER TABLE catalog_brand NO FORCE ROW LEVEL SECURITY;
+-- ALTER TABLE catalog_item NO FORCE ROW LEVEL SECURITY;
+-- COMMIT;

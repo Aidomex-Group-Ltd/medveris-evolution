@@ -29,25 +29,33 @@ ALTER TABLE facility_catalog_state FORCE ROW LEVEL SECURITY;
 -- Migrator bypass: allows medveris_migrator to manage these tables during migrations
 -- and SECURITY DEFINER function execution, independent of app.tenant_id session state.
 
-CREATE POLICY IF NOT EXISTS item_migrator_manage ON catalog_item
-  FOR ALL
-  USING (current_user = 'medveris_migrator')
-  WITH CHECK (current_user = 'medveris_migrator');
-
-CREATE POLICY IF NOT EXISTS brand_migrator_manage ON catalog_brand
-  FOR ALL
-  USING (current_user = 'medveris_migrator')
-  WITH CHECK (current_user = 'medveris_migrator');
-
-CREATE POLICY IF NOT EXISTS list_migrator_manage ON catalog_list
-  FOR ALL
-  USING (current_user = 'medveris_migrator')
-  WITH CHECK (current_user = 'medveris_migrator');
-
-CREATE POLICY IF NOT EXISTS state_migrator_manage ON facility_catalog_state
-  FOR ALL
-  USING (current_user = 'medveris_migrator')
-  WITH CHECK (current_user = 'medveris_migrator');
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'catalog_item' AND policyname = 'item_migrator_manage') THEN
+    CREATE POLICY item_migrator_manage ON catalog_item
+      FOR ALL
+      USING (current_user = 'medveris_migrator')
+      WITH CHECK (current_user = 'medveris_migrator');
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'catalog_brand' AND policyname = 'brand_migrator_manage') THEN
+    CREATE POLICY brand_migrator_manage ON catalog_brand
+      FOR ALL
+      USING (current_user = 'medveris_migrator')
+      WITH CHECK (current_user = 'medveris_migrator');
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'catalog_list' AND policyname = 'list_migrator_manage') THEN
+    CREATE POLICY list_migrator_manage ON catalog_list
+      FOR ALL
+      USING (current_user = 'medveris_migrator')
+      WITH CHECK (current_user = 'medveris_migrator');
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'facility_catalog_state' AND policyname = 'state_migrator_manage') THEN
+    CREATE POLICY state_migrator_manage ON facility_catalog_state
+      FOR ALL
+      USING (current_user = 'medveris_migrator')
+      WITH CHECK (current_user = 'medveris_migrator');
+  END IF;
+END $$;
 
 -- ============================================================================
 -- B. Price history table
@@ -69,11 +77,15 @@ CREATE TABLE IF NOT EXISTS catalog_price_history (
 );
 
 ALTER TABLE catalog_price_history ENABLE ROW LEVEL SECURITY;
+ALTER TABLE catalog_price_history FORCE ROW LEVEL SECURITY;
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON catalog_price_history TO medveris_runtime;
 
 CREATE POLICY catalog_price_history_read ON catalog_price_history
   FOR SELECT
   USING (
-    catalog_item_id IN (
+    current_user = 'medveris_migrator'
+    OR catalog_item_id IN (
       SELECT ci.id FROM catalog_item ci
       WHERE ci.scope = 'GLOBAL'
          OR ci.facility_id = app.current_tenant()
@@ -160,7 +172,7 @@ BEGIN
       OLD.id, OLD.facility_id,
       OLD.selling_price, NEW.selling_price,
       OLD.pricing_basis, NEW.pricing_basis,
-      COALESCE(NEW.currency, 'UGX'),
+      'UGX',
       v_changed_by, v_change_source,
       CASE
         WHEN NEW.selling_price IS DISTINCT FROM OLD.selling_price

@@ -10,8 +10,8 @@ const sql = createSql(url, { max: 1 });
 const migrationSql = createSql(migrationUrl, { max: 1 });
 
 const facilityA = crypto.randomUUID();
-const clinicianA = crypto.randomUUID();
-const adminA = crypto.randomUUID();
+const clinicianA = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const adminA = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
 afterAll(async () => {
   await sql.end({ timeout: 5 });
@@ -20,6 +20,11 @@ afterAll(async () => {
 
 beforeAll(async () => {
   await migrationSql.begin(async (tx) => {
+    await tx`
+      insert into catalog_version (version, is_current, notes)
+      values ('MVR-UG-2026.11.0', true, 'Synthetic test version')
+      on conflict (version) do update set is_current = true
+    `;
     await tx`
       insert into tenants (id, name, slug, facility_type, city, country, email,
         workspace_kind, service_category, ownership, level_status,
@@ -45,22 +50,22 @@ describe("catalog_price_history", () => {
     try {
       // Change the price
       await withContext(sql, { tenantId: facilityA, userId: adminA, actorKind: "staff", roles: ["facility_admin"] }, async (tx) => {
-        await tx`set local app.user_id = ${adminA}`;
-        await tx`
+        await tx`select set_config('app.user_id', ${adminA}, true)`;
+        return await tx`
           update catalog_item set selling_price = 7500, updated_at = now()
-          where id = ${itemId}
+          where id = ${itemId} returning id, selling_price
         `;
       });
 
       const history = await migrationSql`
-        select catalog_item_id, previous_price, new_price, previous_pricing_basis, new_pricing_basis, changed_by, change_source
+        select catalog_item_id, facility_id, previous_price, new_price, previous_pricing_basis, new_pricing_basis, changed_by, change_source
         from catalog_price_history
         where catalog_item_id = ${itemId}
         order by changed_at desc
       `;
       expect(history).toHaveLength(1);
-      expect(history[0]!.previousPrice).toBe(5000);
-      expect(history[0]!.newPrice).toBe(7500);
+      expect(Number(history[0]!.previousPrice)).toBe(5000);
+      expect(Number(history[0]!.newPrice)).toBe(7500);
       expect(history[0]!.newPricingBasis).toBe('Market');
       expect(history[0]!.facilityId).toBe(facilityA);
     } finally {
@@ -71,9 +76,9 @@ describe("catalog_price_history", () => {
   it("a pricing_basis change on a GLOBAL catalogue row creates a history record", async () => {
     const itemId = crypto.randomUUID();
     await migrationSql`
-      insert into catalog_item (id, scope, item_type, item_code, name, category,
+      insert into catalog_item (id, scope, facility_id, item_type, item_code, name, category,
         selling_price, pricing_basis, is_active, catalog_version_id, created_at, updated_at)
-      values (${itemId}, 'GLOBAL', 'MEDICINE'::catalog_type, 'HIST-GLOBAL-001',
+      values (${itemId}, 'GLOBAL', null, 'MEDICINE'::catalog_type, 'HIST-GLOBAL-001',
         'Global price history item', 'test', 0, 'Market', true,
         (select id from catalog_version where is_current), now(), now())
     `;
@@ -85,14 +90,14 @@ describe("catalog_price_history", () => {
       `;
 
       const history = await migrationSql`
-        select catalog_item_id, previous_price, new_price, previous_pricing_basis, new_pricing_basis
+        select catalog_item_id, facility_id, previous_price, new_price, previous_pricing_basis, new_pricing_basis
         from catalog_price_history
         where catalog_item_id = ${itemId}
         order by changed_at desc
       `;
       expect(history).toHaveLength(1);
-      expect(history[0]!.previousPrice).toBe(0);
-      expect(history[0]!.newPrice).toBe(0);
+      expect(Number(history[0]!.previousPrice)).toBe(0);
+      expect(Number(history[0]!.newPrice)).toBe(0);
       expect(history[0]!.previousPricingBasis).toBe('Market');
       expect(history[0]!.newPricingBasis).toBe('Free (GoU/donor)');
       expect(history[0]!.facilityId).toBeNull();
@@ -174,9 +179,9 @@ describe("catalog_price_history", () => {
     const globalItemId = crypto.randomUUID();
     const facilityItemId = crypto.randomUUID();
     await migrationSql`
-      insert into catalog_item (id, scope, item_type, item_code, name, category,
+      insert into catalog_item (id, scope, facility_id, item_type, item_code, name, category,
         selling_price, pricing_basis, is_active, catalog_version_id, created_at, updated_at)
-      values (${globalItemId}, 'GLOBAL', 'MEDICINE'::catalog_type, 'HIST-SCOPE-001',
+      values (${globalItemId}, 'GLOBAL', null, 'MEDICINE'::catalog_type, 'HIST-SCOPE-001',
         'Global scope item', 'test', 1000, 'Market', true,
         (select id from catalog_version where is_current), now(), now()),
       (${facilityItemId}, 'FACILITY', ${facilityA}, 'MEDICINE'::catalog_type, 'HIST-SCOPE-002',
@@ -185,10 +190,8 @@ describe("catalog_price_history", () => {
     `;
 
     try {
-      await migrationSql`
-        update catalog_item set selling_price = 1500 where id = ${globalItemId};
-        update catalog_item set selling_price = 2500 where id = ${facilityItemId};
-      `;
+      await migrationSql`update catalog_item set selling_price = 1500 where id = ${globalItemId}`;
+      await migrationSql`update catalog_item set selling_price = 2500 where id = ${facilityItemId}`;
 
       const globalHist = await migrationSql`
         select facility_id from catalog_price_history where catalog_item_id = ${globalItemId} order by changed_at desc limit 1

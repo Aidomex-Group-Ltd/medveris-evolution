@@ -10,6 +10,7 @@ const sql = createSql(url, { max: 1 });
 const migrationSql = createSql(migrationUrl, { max: 1 });
 
 const facilityA = crypto.randomUUID();
+const adminA = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
 afterAll(async () => {
   await sql.end({ timeout: 5 });
@@ -19,12 +20,17 @@ afterAll(async () => {
 beforeAll(async () => {
   await migrationSql.begin(async (tx) => {
     await tx`
+      insert into catalog_version (version, is_current, notes)
+      values ('MVR-UG-2026.11.0', true, 'Synthetic test version')
+      on conflict (version) do update set is_current = true
+    `;
+    await tx`
       insert into tenants (id, name, slug, facility_type, city, country, email,
         workspace_kind, service_category, ownership, level_status,
         enabled_modules, created_by)
       values (${facilityA}, 'Effective Date Facility A', ${crypto.randomUUID()}, 'hospital',
         'Kampala', 'UG', null, 'facility', 'hospital', 'public', 'not-yet-assigned',
-        ARRAY[]::text[], ${crypto.randomUUID()})
+        ARRAY[]::text[], ${adminA})
     `;
   });
 });

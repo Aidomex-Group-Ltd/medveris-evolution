@@ -10,7 +10,7 @@ const sql = createSql(url, { max: 1 });
 const migrationSql = createSql(migrationUrl, { max: 1 });
 
 const facilityA = crypto.randomUUID();
-const adminA = crypto.randomUUID();
+const adminA = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
 afterAll(async () => {
   await sql.end({ timeout: 5 });
@@ -19,6 +19,11 @@ afterAll(async () => {
 
 beforeAll(async () => {
   await migrationSql.begin(async (tx) => {
+    await tx`
+      insert into catalog_version (version, is_current, notes)
+      values ('MVR-UG-2026.11.0', true, 'Synthetic test version')
+      on conflict (version) do update set is_current = true
+    `;
     await tx`
       insert into tenants (id, name, slug, facility_type, city, country, email,
         workspace_kind, service_category, ownership, level_status,
@@ -60,9 +65,7 @@ describe("catalogue billing link", () => {
       expect(rows[0]!.catalogItemId).toBe(itemId);
     } finally {
       await migrationSql`delete from catalog_item where scope = 'GLOBAL' and item_code = 'BILL-LINK-001'`;
-      await withContext(sql, { tenantId: facilityA, userId: adminA, actorKind: "staff", roles: ["facility_admin"] }, async (tx) =>
-        tx`delete from service_catalog where code = 'BILL-SVC-001'`
-      );
+      await migrationSql`delete from service_catalog where code = 'BILL-SVC-001'`;
     }
   });
 
@@ -93,12 +96,12 @@ describe("catalogue billing link", () => {
 
     await withContext(sql, { tenantId: facilityA, userId: adminA, actorKind: "staff", roles: ["facility_admin"] }, async (tx) => {
       await tx`
-        insert into patients (id, public_id, given_name, family_name, tenant_id, created_at)
-        values (${patientId}, ${crypto.randomUUID()}, 'Billing', 'Link', ${facilityA}, now())
+        insert into patients (id, public_id, given_name, family_name, date_of_birth, sex, created_tenant_id)
+        values (${patientId}, ${crypto.randomUUID()}, 'Billing', 'Link', ${new Date('1990-01-01')}, 'unknown', ${facilityA})
       `;
       await tx`
-        insert into encounters (id, tenant_id, patient_id, state, opened_at, created_by)
-        values (${encounterId}, ${facilityA}, ${patientId}, 'open', now(), ${adminA})
+        insert into encounters (id, tenant_id, patient_id, state, reason, opened_at, created_by)
+        values (${encounterId}, ${facilityA}, ${patientId}, 'in-progress', 'synthetic billing link test', now(), ${adminA})
       `;
       await tx`
         insert into invoices (id, tenant_id, patient_id, encounter_id, number, currency, issued_by)
@@ -117,12 +120,10 @@ describe("catalogue billing link", () => {
       expect(rows).toHaveLength(1);
       expect(rows[0]!.catalogItemId).toBeNull();
     } finally {
-      await withContext(sql, { tenantId: facilityA, userId: adminA, actorKind: "staff", roles: ["facility_admin"] }, async (tx) => {
-        await tx`delete from invoice_items where id = ${itemId}`;
-        await tx`delete from invoices where id = ${invoiceId}`;
-        await tx`delete from encounters where id = ${encounterId}`;
-        await tx`delete from patients where id = ${patientId}`;
-      });
+      await migrationSql`delete from invoice_items where id = ${itemId}`;
+      await migrationSql`delete from invoices where id = ${invoiceId}`;
+      await migrationSql`delete from encounters where id = ${encounterId}`;
+      await migrationSql`delete from patients where id = ${patientId}`;
     }
   });
 
@@ -143,12 +144,12 @@ describe("catalogue billing link", () => {
 
     await withContext(sql, { tenantId: facilityA, userId: adminA, actorKind: "staff", roles: ["facility_admin"] }, async (tx) => {
       await tx`
-        insert into patients (id, public_id, given_name, family_name, tenant_id, created_at)
-        values (${patientId}, ${crypto.randomUUID()}, 'Billing', 'Inv', ${facilityA}, now())
+        insert into patients (id, public_id, given_name, family_name, date_of_birth, sex, created_tenant_id)
+        values (${patientId}, ${crypto.randomUUID()}, 'Billing', 'Inv', ${new Date('1990-01-01')}, 'unknown', ${facilityA})
       `;
       await tx`
-        insert into encounters (id, tenant_id, patient_id, state, opened_at, created_by)
-        values (${encounterId}, ${facilityA}, ${patientId}, 'open', now(), ${adminA})
+        insert into encounters (id, tenant_id, patient_id, state, reason, opened_at, created_by)
+        values (${encounterId}, ${facilityA}, ${patientId}, 'in-progress', 'synthetic billing link test', now(), ${adminA})
       `;
       await tx`
         insert into invoices (id, tenant_id, patient_id, encounter_id, number, currency, issued_by)
@@ -167,12 +168,10 @@ describe("catalogue billing link", () => {
       expect(rows).toHaveLength(1);
       expect(rows[0]!.catalogItemId).toBe(itemId);
     } finally {
-      await withContext(sql, { tenantId: facilityA, userId: adminA, actorKind: "staff", roles: ["facility_admin"] }, async (tx) => {
-        await tx`delete from invoice_items where id = ${lineId}`;
-        await tx`delete from invoices where id = ${invoiceId}`;
-        await tx`delete from encounters where id = ${encounterId}`;
-        await tx`delete from patients where id = ${patientId}`;
-      });
+      await migrationSql`delete from invoice_items where id = ${lineId}`;
+      await migrationSql`delete from invoices where id = ${invoiceId}`;
+      await migrationSql`delete from encounters where id = ${encounterId}`;
+      await migrationSql`delete from patients where id = ${patientId}`;
       await migrationSql`delete from catalog_item where scope = 'FACILITY' and item_code = 'BILL-INV-001'`;
     }
   });
