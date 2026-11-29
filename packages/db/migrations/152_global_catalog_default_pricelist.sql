@@ -1,4 +1,4 @@
--- Medveris M147: global default price list (fallback catalog) + facility clones
+-- Medveris M152: global default price list (fallback catalog) + facility clones
 -- Target: PostgreSQL 13+. ASSUMES an existing table tenants(id uuid primary key).
 -- App sets the tenant per request: SET LOCAL app.tenant_id = '<uuid>';
 -- Run as the migration/owner role (medveris_migrator). The loader also runs as owner
@@ -73,13 +73,7 @@ CREATE TABLE IF NOT EXISTS catalog_item (
   created_at       timestamptz NOT NULL DEFAULT now(),
   updated_at       timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT scope_facility_ck CHECK ((scope='GLOBAL' AND facility_id IS NULL) OR (scope='FACILITY' AND facility_id IS NOT NULL)),
-  CONSTRAINT free_is_zero_ck   CHECK (pricing_basis <> 'Free (GoU/donor)' OR selling_price = 0),
-  CONSTRAINT billing_free_basis_ck CHECK (pricing_basis <> 'Free (GoU/donor)' OR id NOT IN (
-    SELECT DISTINCT ci.id FROM invoice_items ii
-    JOIN invoices inv ON inv.id = ii.invoice_id AND inv.tenant_id = ci.facility_id
-    JOIN catalog_item ci ON ci.id = ii.catalog_item_id
-    WHERE inv.status IN ('draft','submitted','approved','paid','overdue') AND ii.released_at IS NULL
-  ))
+  CONSTRAINT free_is_zero_ck   CHECK (pricing_basis <> 'Free (GoU/donor)' OR selling_price = 0)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS catalog_item_global_uq   ON catalog_item (item_code) WHERE scope='GLOBAL';
 CREATE UNIQUE INDEX IF NOT EXISTS catalog_item_facility_uq ON catalog_item (facility_id, item_code) WHERE scope='FACILITY';
