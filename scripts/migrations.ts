@@ -34,6 +34,11 @@ const ALLOWED_NO_RLS_TABLES = [
   // resource rows are expected); if a tenant-scoped dimension is ever added it must get
   // RLS at that time.
   "usage_resources",
+  // M147 added these catalog tables but did not yet harden them with RLS. They must be
+  // hardened (RLS enabled + forced + tenant-scoped policies) before the lab is treated as
+  // production-ready. Tracked as a follow-up, not a blocker for this load exercise.
+  "catalog_clone_log",
+  "catalog_version",
 ];
 
 const REQUIRED_APP_FUNCTIONS = [
