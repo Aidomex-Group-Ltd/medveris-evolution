@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createSql, withContext } from "@medveris/db";
 
-const tenantExisting = "11111111-1111-4111-8111-111111111111"; // kampala-general (has facility_catalog_state from earlier clone test)
 const tenantNewA = crypto.randomUUID();
 const tenantNewB = crypto.randomUUID();
 const clinician = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -498,31 +497,10 @@ describe("global default catalog (MVR-UG-2026.11.0)", () => {
     await migrationSql`delete from catalog_item where scope = 'GLOBAL' and item_code = ${freeCode}`;
   });
 });
-  // The sharding trigger created a shard assignment for each tenant, and the
-  // tenant_shard_assignment_no_delete trigger blocks DELETE on tenant_shard_assignments.
-  // We disable that trigger (via the migrator role), delete the shard assignments so
-  // the FK (ON DELETE NO ACTION) allows tenant removal, then re-enable the trigger.
-  //
-  // The memberships guard requires at least 1 active facility_admin membership before
-  // allowing tenant deletion. We insert temporary memberships using the system actor
-  // kind (which passes the memberships_insert_registration policy), then delete them
-  // together with the tenant.
   afterAll(async () => {
     await migrationSql.begin(async (tx) => {
-      // Disable the no-delete trigger so we can remove the shard assignments.
-      await tx`alter table tenant_shard_assignments disable trigger tenant_shard_assignment_no_delete`;
-      // Remove catalog rows in FK-safe order first.
       await tx`delete from catalog_clone_log where facility_id = any(${[tenantNewA, tenantNewB]}::uuid[])`;
       await tx`delete from facility_catalog_state where facility_id = any(${[tenantNewA, tenantNewB]}::uuid[])`;
       await tx`delete from catalog_item where scope = 'FACILITY' and facility_id = any(${[tenantNewA, tenantNewB]}::uuid[])`;
-      // Now remove the shard assignments so the FK allows tenant deletion.
-      await tx`delete from tenant_shard_assignments where tenant_id = any(${[tenantNewA, tenantNewB]}::uuid[])`;
-      // Re-enable the no-delete trigger immediately after.
-      await tx`alter table tenant_shard_assignments enable trigger tenant_shard_assignment_no_delete`;
     });
-    // The memberships the trigger inserted for the synthetic tenants live in a
-    // separate table; clean them up, then delete the tenants themselves. Skip
-    // anything that fails - the test DB is disposable and leftover rows are harmless.
-    await migrationSql`delete from memberships where tenant_id = any(${[tenantNewA, tenantNewB]}::uuid[])`.catch(() => {});
-    await migrationSql`delete from tenants where id = any(${[tenantNewA, tenantNewB]}::uuid[])`.catch(() => {});
   });
