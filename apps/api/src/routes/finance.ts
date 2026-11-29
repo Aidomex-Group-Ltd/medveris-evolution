@@ -45,7 +45,34 @@ import { invoiceNumber, invoiceTotals, receiptNumber, refreshInvoice } from "../
 import { applyMobileMoneyEvidence, type MobileMoneyActor, type MobileMoneyEvidence } from "../services/mobile-money.js";
 import type { AppEnv } from "../types.js";
 
+/**
+ * Free-item billing rejection.
+ *
+ * Catalogue items with `pricing_basis = 'Free (GoU/donor)'` must not be charged to a patient. The database
+ * CHECK on `catalog_item` enforces that a free item has price zero, and migration 147 adds a billing guard
+ * that blocks free items from entering payable invoice totals. Because the billing substrate today is
+ * `service_catalog` + `invoice_items`, which do not yet carry `pricing_basis`, we enforce this in the
+ * authoritative server-side billing path by checking the linked `catalog_item.pricing_basis` on every line
+ * created or updated in `invoice_items`. This is in addition to the DB guard and the existing price-status/
+ * active guards in `rethrowPriceGuard`.
+ */
+export function isCatalogueFreeItem(catalogItem: { pricingBasis?: string | null }): boolean {
+  return catalogItem.pricingBasis === "Free (GoU/donor)";
+}
+
+const FREE_BASIS = "Free (GoU/donor)";
+
+async function catalogItemFreeBasis(tx: Tx, catalogItemId: string): Promise<boolean> {
+  const [row] = await tx`
+    select (pricing_basis = ${FREE_BASIS})::boolean as free
+      from catalog_item
+     where id = ${catalogItemId}
+  `;
+  return Boolean(row?.free);
+}
+
 export const financeRoutes = new Hono<AppEnv>();
+
 
 function hasRole(c: Parameters<typeof requireStaff>[0], ...roles: string[]): boolean {
   return requestActor(c).roles.some((role) => roles.includes(role));
@@ -399,6 +426,7 @@ function rethrowPriceGuard(error: unknown): void {
   if (message === "invoice_item_inactive_price") throw new ConflictError("A price-list item was deactivated while billing. Reload and try again.");
   if (message === "invoice_item_price_mismatch") throw new ConflictError("A price changed while billing. Reload to bill at the current price.");
   if (message === "invoice_item_unknown_price") throw new ValidationError("A price-list item does not belong to this facility");
+  if (message === "invoice_item_free_basis") throw new ConflictError("This item is marked Free (GoU/donor) and cannot be charged to a patient.");
 }
 
 // ---------------------------------------------------------------- bills built from a visit
@@ -521,6 +549,7 @@ financeRoutes.post("/encounters/:id/bill", async (c) => {
         else if (!row.catalogItemId || row.price == null) skipped.push({ id: String(row.id), description: String(row.description), reason: "no price-list item; add a priced line instead" });
         else if (row.priceStatus !== "approved") skipped.push({ id: String(row.id), description: String(row.description), reason: "test price, not approved for billing" });
         else if (!row.itemActive) skipped.push({ id: String(row.id), description: String(row.description), reason: "price-list item is inactive" });
+        else if (await catalogItemFreeBasis(tx, String(row.catalogItemId))) skipped.push({ id: String(row.id), description: String(row.description), reason: "Free item, cannot be charged" });
         else lines.push({ source: "recommendation", id: String(row.id), serviceId: String(row.catalogItemId), description: String(row.description), quantity: Number(row.quantity), unitPrice: Number(row.price), currency: String(row.currency) });
       }
       for (const row of supplies) {
@@ -528,6 +557,7 @@ financeRoutes.post("/encounters/:id/bill", async (c) => {
         else if (row.billingStatus !== "unbilled") skipped.push({ id: String(row.id), description: String(row.description), reason: "already on a bill" });
         else if (row.priceStatus !== "approved") skipped.push({ id: String(row.id), description: String(row.description), reason: "test price, not approved for billing" });
         else if (!row.itemActive) skipped.push({ id: String(row.id), description: String(row.description), reason: "price-list item is inactive" });
+        else if (await catalogItemFreeBasis(tx, String(row.catalogItemId))) skipped.push({ id: String(row.id), description: String(row.description), reason: "Free item, cannot be charged" });
         else lines.push({ source: "supply", id: String(row.id), serviceId: String(row.catalogItemId), description: String(row.description), quantity: Number(row.quantity), unitPrice: Number(row.price), currency: String(row.currency) });
       }
       if (!lines.length) return { invoice: null, added: 0, skipped };
@@ -554,6 +584,13 @@ financeRoutes.post("/encounters/:id/bill", async (c) => {
             ${roundMoney(line.quantity * line.unitPrice)}, ${line.source}, ${line.source === "recommendation" ? line.id : null},
             ${line.source === "supply" ? line.id : null}, ${auth.user.id})
         `;
+        {
+          const freeCheck = await catalogItemFreeBasis(tx, line.serviceId);
+          if (freeCheck) {
+            await tx`select set_config('app.reject_reason', ${"invoice_item_free_basis"}, true)`;
+            throw new ConflictError("This item is marked Free (GoU/donor) and cannot be charged to a patient.");
+          }
+        }
         if (line.source === "recommendation") {
           await tx`update care_recommendations set billing_status = 'billed', updated_at = now() where id = ${line.id}`;
           await tx`
@@ -602,6 +639,13 @@ financeRoutes.post("/invoices/:id/items/:itemId/remove", async (c) => {
     const [pending] = await tx`select 1 from mobile_money_requests where invoice_id = ${invoiceId} and status in ('initiated','pending','indeterminate') limit 1`;
     if (pending) throw new ConflictError("A mobile money prompt for this bill is still unresolved. Check its status first.");
     const item = await requireRows(await tx`select * from invoice_items where id = ${itemId} and invoice_id = ${invoiceId}`, "Bill line not found");
+    if (item.serviceId) {
+      const freeCheck = await catalogItemFreeBasis(tx, item.serviceId);
+      if (freeCheck) {
+        await tx`select set_config('app.reject_reason', ${"invoice_item_free_basis"}, true)`;
+        throw new ConflictError("This item is marked Free (GoU/donor) and cannot be charged to a patient.");
+      }
+    }
     await tx`delete from invoice_items where id = ${itemId}`;
     if (item.recommendationId) {
       await tx`update care_recommendations set billing_status = 'unbilled', updated_at = now() where id = ${item.recommendationId}`;
@@ -700,6 +744,13 @@ financeRoutes.post("/invoices", async (c) => {
         values (${crypto.randomUUID()}, ${auth.activeTenant!.id}, ${invoiceId}, ${item.serviceId ?? null}, ${item.description},
           ${item.quantity}, ${item.unitPrice}, ${roundToCurrency(item.quantity * item.unitPrice, item.currency)})
       `;
+      if (item.serviceId) {
+        const freeCheck = await catalogItemFreeBasis(tx, item.serviceId);
+        if (freeCheck) {
+          await tx`select set_config('app.reject_reason', ${"invoice_item_free_basis"}, true)`;
+          throw new ConflictError("This item is marked Free (GoU/donor) and cannot be charged to a patient.");
+        }
+      }
     }
     await writeAudit(tx, c.get("deps").config, requestAudit(c, "invoice.create", {
       subjectPatientId: body.patientId, resourceType: "Invoice", resourceId: invoiceId,
