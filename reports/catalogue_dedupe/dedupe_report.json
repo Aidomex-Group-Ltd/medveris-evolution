@@ -1,0 +1,68 @@
+{
+  "generated_at": "2026-11-30T13:20:00Z",
+  "scope": "staging medveris_staging master_prices/price_lists/price_list_prices",
+  "duplicate_fields_identified": [],
+  "duplicate_records_identified": [
+    {
+      "type": "HSP source-context overlap, NOT merged",
+      "natural_key": "adult circumcision|General surgery|General Surgery|300000|UGX",
+      "codes": [
+        "HSP-PROC-GENERAL-SURGERY-ADULT-CIRCUMCISION-GENERA",
+        "HSP-PROC-GENERAL-SURGERY-ADULT-CIRCUMCISION-SPECIA"
+      ],
+      "reason": "Distinct workbook rows (General Doctor vs Specialist) with same reference max price; preserved for traceability",
+      "action": "preserved"
+    },
+    {
+      "type": "HSP source-context overlap, NOT merged",
+      "natural_key": "large joint|Orthopaedic surgery|Orthopaedic Surgery|4000000|UGX",
+      "codes": [
+        "HSP-PROC-ORTHOPAEDIC-SURGERY-LARGE-JOINT-NOT--78",
+        "HSP-PROC-ORTHOPAEDIC-SURGERY-LARGE-JOINT-NOT-SPECI"
+      ],
+      "reason": "Distinct workbook rows (Arthrodesis vs Arthrotomy) same max; preserved",
+      "action": "preserved"
+    },
+    {
+      "type": "HSP source-context overlap, NOT merged",
+      "natural_key": "small joint|Orthopaedic surgery|Orthopaedic Surgery|2500000|UGX",
+      "codes": [
+        "HSP-PROC-ORTHOPAEDIC-SURGERY-SMALL-JOINT-NOT--77",
+        "HSP-PROC-ORTHOPAEDIC-SURGERY-SMALL-JOINT-NOT-SPECI"
+      ],
+      "reason": "Distinct workbook rows (Arthrodesis vs Arthrotomy) same max; preserved",
+      "action": "preserved"
+    }
+  ],
+  "exact_duplicate_codes": [],
+  "emhslu_name_duplicates_note": "EMHSLU rows share names across different forms/strengths/categories (e.g. Diazepam appears in different categories/forms) - legitimate distinct catalogue entries, not duplicates.",
+  "fields_audit": [
+    {
+      "table": "master_prices",
+      "canonical": "code",
+      "aliases/related": [
+        "master_price_code in price_list_prices"
+      ],
+      "action": "keep - different tables, FK-like reference by code"
+    },
+    {
+      "table": "master_prices",
+      "canonical": "category",
+      "related": [
+        "subcategory",
+        "service_category/procedure_category in loader"
+      ],
+      "action": "keep - different granularity"
+    },
+    {
+      "table": "catalog_item",
+      "canonical": "item_code",
+      "related": [
+        "code in master_prices"
+      ],
+      "action": "keep - separate catalogue systems (catalog_item vs master_prices)"
+    }
+  ],
+  "actions_taken": "No destructive deletes. Preserved all source rows, codes, prices, currencies, audit trails. Generated report only.",
+  "unsafe_delete_blockers": "price_list_prices references master_price_code; billing/audit dependencies not fully mapped for HSP rows; no facility override conflicts observed."
+}

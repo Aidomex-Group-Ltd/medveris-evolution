@@ -1,0 +1,44 @@
+{
+  "source_workbook": "Medveris_Hospital_Procedure_Price_List.xlsx",
+  "sha256": "d2895e10cbe1629ddc73df1707afb7ed5c3af647a5ea24fdaf707d53a2a07c75",
+  "worksheets": [
+    {
+      "name": "ReadMe",
+      "rows": 18,
+      "populated_data_rows": 13
+    },
+    {
+      "name": "Procedure Price List",
+      "rows": 379,
+      "populated_data_rows": 378
+    },
+    {
+      "name": "Fill-in Services",
+      "rows": 41,
+      "populated_data_rows": 40
+    }
+  ],
+  "counts": {
+    "source_rows": 417,
+    "valid_records": 417,
+    "duplicates": 0,
+    "missing_price": 39,
+    "invalid": 0,
+    "departments": 13
+  },
+  "departments": [
+    "Dental and oral surgery",
+    "General surgery",
+    "Laboratory and pathology",
+    "Maternity and delivery",
+    "Mental health",
+    "Nursing and inpatient services",
+    "Obstetrics and gynaecology",
+    "Orthopaedic surgery",
+    "Other specialist services",
+    "Outpatient and general consultation",
+    "Paediatrics and neonatal care",
+    "Physiotherapy and rehabilitation",
+    "Radiology and imaging"
+  ]
+}
