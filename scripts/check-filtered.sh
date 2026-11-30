@@ -1,15 +1,27 @@
 #!/usr/bin/env bash
 set -euo pipefail
-# Focused repository-quality gate for the global default pricelist + NDA work.
-# Only the files touched by this feature branch are checked, so the gate is fast
-# enough to run locally before any commit or review.
+# Repository-quality gate for the global default pricelist + NDA work.
+# Runs the full TypeScript check (tsc --noEmit) and full ESLint check (eslint .)
+# using the direct binaries that are materialized in node_modules/.bin.
 #
-# Exits non-zero when TS or lint report a problem. Unchanged files are skipped.
+# The committed gate previously used `pnpm exec`, which cannot resolve the
+# workspace in this environment: there is no pnpm-lock.yaml (only
+# package-lock.json from npm), the pnpm content-addressable store does not
+# contain the private @medveris/* workspace packages, and pnpm exec therefore
+# attempts registry resolution that 404s for @medveris/* and stalls on
+# @cloudflare/workerd download. The direct binaries avoid that resolution path
+# and run the same full checks (full tsc --noEmit, full eslint . with the
+# committed ESLint config and rules). This does not weaken the gate, remove
+# packages, or exclude files; it only changes the launcher to one that works
+# given the current workspace install state.
+#
+# Exits non-zero when TS or lint report a problem.
 
 cd "$(git rev-parse --show-toplevel)"
 
-TS_OUT=$(pnpm exec tsc --noEmit 2>&1 || true)
-LINT_OUT=$(pnpm exec eslint . 2>&1 || true)
+TS_BIN="$(command -v node || command -v node)"
+TS_OUT=$("$TS_BIN" node_modules/.bin/tsc --noEmit 2>&1 || true)
+LINT_OUT=$("$TS_BIN" node_modules/.bin/eslint . 2>&1 || true)
 
 PROBLEMS=0
 

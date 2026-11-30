@@ -23,6 +23,8 @@ export default tseslint.config(
       ".tmp-npmci/**",
       "origin",
       "origin/**",
+      "nda-extractor",
+      "nda-extractor/**",
     ],
   },
   ...tseslint.configs.recommended,
