@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { withStaffActor } from "../auth/middleware.js";
+import { requireStaff, withStaffActor } from "../auth/middleware.js";
 import { requireRows } from "../lib/actor.js";
 import { ValidationError } from "../lib/errors.js";
 import { parseQuery } from "../lib/http.js";
@@ -29,6 +29,7 @@ const searchSchema = z.object({
  * catalogue never has to be loaded into the browser. Categories filter the same rows.
  */
 globalMedicinesRoutes.get("/global-medicines/search", async (c) => {
+  requireStaff(c);
   const query = parseQuery(c, searchSchema);
   const limit = query.limit ?? 20;
   const offset = query.offset ?? 0;
@@ -82,6 +83,7 @@ globalMedicinesRoutes.get("/global-medicines/search", async (c) => {
 
 /** Therapeutic categories present in the catalogue, with counts, for the picker's filter. */
 globalMedicinesRoutes.get("/global-medicines/categories", async (c) => {
+  requireStaff(c);
   const categories = await withStaffActor(c, async (tx) => tx`
     select mp.category, count(*)::int as count
       from master_prices mp
@@ -94,6 +96,7 @@ globalMedicinesRoutes.get("/global-medicines/categories", async (c) => {
 
 /** Global price-catalogue entries. Accessible to authenticated staff only. */
 globalMedicinesRoutes.get("/global-medicines", async (c) => {
+  requireStaff(c);
   const medicines = await withStaffActor(c, async (tx) => tx`
     select mp.id, mp.code, mp.name, mp.description, mp.category, mp.subcategory,
            mp.unit_type, mp.is_service, mp.base_price, mp.currency,
@@ -107,6 +110,7 @@ globalMedicinesRoutes.get("/global-medicines", async (c) => {
 
 /** One catalogue entry by code, for dropdown lookup. */
 globalMedicinesRoutes.get("/global-medicines/code/:code", async (c) => {
+  requireStaff(c);
   const code = c.req.param("code");
   if (!code || code.length > 50) throw new ValidationError("A medicine code is required");
   const medicine = await withStaffActor(c, async (tx) => {
@@ -126,6 +130,7 @@ globalMedicinesRoutes.get("/global-medicines/code/:code", async (c) => {
 
 /** Catalogue entries filtered by category. */
 globalMedicinesRoutes.get("/global-medicines/category/:category", async (c) => {
+  requireStaff(c);
   const category = c.req.param("category");
   const medicines = await withStaffActor(c, async (tx) => tx`
     select mp.id, mp.code, mp.name, mp.description, mp.category, mp.subcategory,

@@ -3,10 +3,10 @@ import { Badge, Button, Notice, Select } from "@medveris/ui";
 import { api, errorMessage } from "../../lib/api";
 
 /**
- * Medicine picker backed by the global price catalogue (`/global-medicines/search`).
+ * Provider medicine picker backed by the global provider reference catalogue (`/global-medicines/search`).
  *
  * Search runs on the server, one page at a time, so a large catalogue is never loaded into the
- * browser. Rows are pricing records: the catalogue carries no NDA registration number or approval
+ * browser. Rows are provider reference records: not patient-facing; catalogue carries no NDA registration number or approval
  * classification, and this component never implies one — each result is marked unverified.
  *
  * `onSelect` receives the whole record, not just a label, so the calling workflow can persist the

@@ -44,7 +44,7 @@ function useDebounced<T>(value: T, delay = 300): T {
 }
 
 /**
- * The platform's canonical price catalogue (`master_prices`).
+ * Provider-only global reference catalogue (master prices). Not patient-facing; indicative reference pricing only.
  *
  * Only a platform operator may change it; every staff member may read active rows. The catalogue
  * is priced items, not a regulatory register: it carries no approval classification or
@@ -82,7 +82,7 @@ export function GlobalCataloguePage() {
     <div className="mv-stack">
       <PageHeader
         eyebrow="Platform"
-        title="Global price catalogue"
+        title="Global Provider Reference Catalogue"
         description="Canonical prices every facility can adopt. A catalogue row is a priced item; it is not a regulatory approval and carries no registration number."
       />
       {action.error ? <ErrorState message={action.error} /> : null}
@@ -135,7 +135,7 @@ export function GlobalCataloguePage() {
             description={items.data?.total ? "Change the search or filter." : canManage ? "Add the first priced item, or import an approved list through the governed workflow." : "A platform operator curates this catalogue."}
           />
         ) : (
-          <Table head={["Item", "Category", "Price", "Effective", "Status", canManage ? "Actions" : ""]} caption="Global price catalogue">
+          <Table head={["Item", "Category", "Price", "Effective", "Status", canManage ? "Actions" : ""]} caption="Global Provider Reference Catalogue">
             {rows.map((item) => (
               <tr key={item.id}>
                 <td>

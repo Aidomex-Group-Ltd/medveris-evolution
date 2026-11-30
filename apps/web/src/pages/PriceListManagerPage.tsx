@@ -111,7 +111,7 @@ export function PriceListManagerPage() {
     <div className="mv-stack">
       <PageHeader
         eyebrow="Billing"
-        title="Price lists"
+        title="Facility Price Management"
         description="Draft, validate, approve and publish this facility's prices. Each step is recorded; publishing is a deliberate, separate action."
       />
       {action.error ? <ErrorState message={action.error} /> : null}
