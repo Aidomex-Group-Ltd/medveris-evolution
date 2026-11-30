@@ -436,6 +436,8 @@ describe("production smoke rules", () => {
       .toBe("synthetic terminology is active");
     expect(checkSmokeResponses({ ...ok, config: { status: 200, body: JSON.stringify({ appEnv: "production", terminology: { synthetic: false }, features: { lab: true } }) } }))
       .toBe("integration lab reports available");
+    expect(checkSmokeResponses({ ...ok, config: { status: 200, body: JSON.stringify({ appEnv: "production", terminology: { synthetic: false }, features: { payments: true } }) } }))
+      .toBeNull();
     expect(checkSmokeResponses({ ...ok, me: { status: 200, body: "{}" } })).toBe("protected route /api/v1/me answered 200 without a session");
     expect(checkSmokeResponses({ ...ok, missing: { status: 500, body: "Error: at handler (worker.js:1)" } }))
       .toBe("unknown API route answered 500 instead of a JSON 404");

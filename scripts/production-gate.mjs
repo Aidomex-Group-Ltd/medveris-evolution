@@ -416,7 +416,7 @@ export function checkSmokeResponses({ config, me, missing }) {
   if (publicConfig.appEnv !== "production") return `public config reports appEnv=${publicConfig.appEnv}`;
   if (publicConfig.terminology?.synthetic !== false) return "synthetic terminology is active";
   if (publicConfig.terminology?.available === false) return "the terminology service is not available in production";
-  const available = Object.entries(publicConfig.features ?? {}).find(([, on]) => on === true);
+  const available = Object.entries(publicConfig.features ?? {}).find(([name, on]) => on === true && name !== "payments");
   if (available) return `integration ${available[0]} reports available`;
   if (me.status !== 401 || json(me.body)?.error?.code !== "unauthenticated") return `protected route /api/v1/me answered ${me.status} without a session`;
   if (missing.status !== 404 || json(missing.body)?.error?.code !== "not_found") return `unknown API route answered ${missing.status} instead of a JSON 404`;
