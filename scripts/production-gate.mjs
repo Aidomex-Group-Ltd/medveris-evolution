@@ -405,18 +405,47 @@ function json(/** @type {string} */ body) {
   }
 }
 
+const FEATURE_FLAGS = {
+  dicomweb: "FEATURE_DICOMWEB",
+  erpnext: "FEATURE_ERPNEXT",
+  lab: "FEATURE_LAB",
+  pharmacy: "FEATURE_PHARMACY",
+  telemedicine: "FEATURE_TELEMEDICINE",
+  devices: "FEATURE_DEVICES",
+  ai: "FEATURE_AI",
+  payments: "FEATURE_PAYMENTS",
+  publicHealth: "FEATURE_PUBLIC_HEALTH",
+  ledgerAnchoring: "FEATURE_LEDGER_ANCHORING",
+  ehmis: "FEATURE_EHMIS",
+  nhfr: "FEATURE_NHFR",
+};
+
+/**
+ * Integration ids this production release intentionally enables. The smoke check must accept these and
+ * still reject any integration that became available without being declared in the production config.
+ * @param {any} production the env.production config section
+ * @returns {string[]}
+ */
+export function expectedAvailableIntegrations(production) {
+  const vars = production?.vars ?? {};
+  return Object.entries(FEATURE_FLAGS)
+    .filter(([, flag]) => String(vars[flag] ?? "false").trim() === "true")
+    .map(([id]) => id);
+}
+
 /**
  * Safe production smoke checks: they read public state and unauthenticated responses only.
- * @param {{ config: { status: number, body: string }, me: { status: number, body: string }, missing: { status: number, body: string } }} responses
+ * @param {{ config: { status: number, body: string }, me: { status: number, body: string }, missing: { status: number, body: string }, expectedFeatures?: string[] }} responses
  * @returns {string | null} the first failure, or null
  */
-export function checkSmokeResponses({ config, me, missing }) {
+export function checkSmokeResponses({ config, me, missing, expectedFeatures = [] }) {
   const publicConfig = json(config.body);
   if (config.status !== 200 || !publicConfig) return `public config answered ${config.status}`;
   if (publicConfig.appEnv !== "production") return `public config reports appEnv=${publicConfig.appEnv}`;
   if (publicConfig.terminology?.synthetic !== false) return "synthetic terminology is active";
   if (publicConfig.terminology?.available === false) return "the terminology service is not available in production";
-  const available = Object.entries(publicConfig.features ?? {}).find(([, on]) => on === true);
+  const expected = new Set(expectedFeatures);
+  const available = Object.entries(publicConfig.features ?? {}).find(([name, on]) => on === true && !expected.has(name));
   if (available) return `integration ${available[0]} reports available`;
   if (me.status !== 401 || json(me.body)?.error?.code !== "unauthenticated") return `protected route /api/v1/me answered ${me.status} without a session`;
   if (missing.status !== 404 || json(missing.body)?.error?.code !== "not_found") return `unknown API route answered ${missing.status} instead of a JSON 404`;

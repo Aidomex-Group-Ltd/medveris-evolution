@@ -10,6 +10,7 @@ import {
   checkProductionHyperdrive,
   checkProductionIsolation,
   checkSmokeResponses,
+  expectedAvailableIntegrations,
   migrationSetDigest,
   requiredProductionSecrets,
   verificationOrigin,
@@ -427,6 +428,13 @@ describe("production smoke rules", () => {
 
   it("passes a production deployment that reports its limits truthfully", () => {
     expect(checkSmokeResponses(ok)).toBeNull();
+  });
+
+  it("accepts integrations the production config explicitly enables but not undeclared ones", () => {
+    expect(expectedAvailableIntegrations({ vars: { FEATURE_PAYMENTS: "true", FEATURE_LAB: "false" } })).toEqual(["payments"]);
+    const payments = { ...ok, config: { status: 200, body: JSON.stringify({ appEnv: "production", terminology: { synthetic: false }, features: { payments: true, lab: true } }) } };
+    expect(checkSmokeResponses({ ...payments, expectedFeatures: ["payments"] })).toBe("integration lab reports available");
+    expect(checkSmokeResponses({ ...payments, expectedFeatures: ["payments", "lab"] })).toBeNull();
   });
 
   it("detects staging, synthetic terminology, open protected routes and leaky errors", () => {

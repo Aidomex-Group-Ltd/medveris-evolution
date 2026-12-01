@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { Resolver } from "node:dns/promises";
 import { readFileSync } from "node:fs";
 import { blueVersion, parseJsonOutput, parseWranglerConfig } from "./staging-gate.mjs";
-import { PRODUCTION, checkSmokeResponses, declaredDomains, verificationOrigin } from "./production-gate.mjs";
+import { PRODUCTION, checkSmokeResponses, declaredDomains, expectedAvailableIntegrations, verificationOrigin } from "./production-gate.mjs";
 import { ACCOUNT_ID, attachedDomains, cloudflare } from "./cloudflare-api.mjs";
 import { createRelease } from "./release.mjs";
 
@@ -30,9 +30,10 @@ async function records(name, type) {
   }
 }
 
+let expectedFeatures = [];
 async function smoke(get) {
   const [config, me, missing] = await Promise.all([get("/api/v1/public/config"), get("/api/v1/me"), get("/api/v1/production-gate-unknown")]);
-  return checkSmokeResponses({ config, me, missing });
+  return checkSmokeResponses({ config, me, missing, expectedFeatures });
 }
 
 function fail(message) {
@@ -53,6 +54,7 @@ const status = spawnSync("npx", ["wrangler", "deployments", "status", "--env", P
 const live = blueVersion(parseJsonOutput(status.stdout ?? ""), PRODUCTION.env);
 if (!live.blue) fail(`production is not deployed with a single live version (${live.problems.join("; ")})`);
 const config = parseWranglerConfig(readFileSync("wrangler.jsonc", "utf8"));
+expectedFeatures = expectedAvailableIntegrations(config.env?.production);
 const declared = declaredDomains(config.env?.production);
 const attached = await attachedDomains(PRODUCTION.worker);
 if (!attached) fail("Worker custom domains could not be listed");

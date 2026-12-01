@@ -17,6 +17,7 @@ import {
   checkProductionHyperdrive,
   checkProductionIsolation,
   checkSmokeResponses,
+  expectedAvailableIntegrations,
   declaredDomains,
   migrationSetDigest,
   verificationOrigin,
@@ -238,9 +239,10 @@ if (dryRun) {
 }
 
 const release = createRelease({ env: PRODUCTION.env, worker: PRODUCTION.worker, origin });
+const expectedFeatures = expectedAvailableIntegrations(production);
 async function smoke(get) {
   const [publicConfig, me, missing] = await Promise.all([get("/api/v1/public/config"), get("/api/v1/me"), get("/api/v1/production-gate-unknown")]);
-  return checkSmokeResponses({ config: publicConfig, me, missing });
+  return checkSmokeResponses({ config: publicConfig, me, missing, expectedFeatures });
 }
 
 /** Runs `fn` with a private 0600 file holding only the secrets the Worker lacks; the file is always removed. */
