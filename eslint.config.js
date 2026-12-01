@@ -23,6 +23,9 @@ export default tseslint.config(
       ".tmp-npmci/**",
       "origin",
       "origin/**",
+      // Local Python scratch workspace with a venv; not application source.
+      "nda-extractor",
+      "nda-extractor/**",
     ],
   },
   ...tseslint.configs.recommended,

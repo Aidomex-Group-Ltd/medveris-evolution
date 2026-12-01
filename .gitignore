@@ -35,6 +35,9 @@ data/
 .tmp-npmci/
 origin/
 
+# Local NDA extraction scratch workspace (Python venv, exports); not application source.
+nda-extractor/
+
 .env.test
 
 # Background command logs (scripts/dev/bg.sh)

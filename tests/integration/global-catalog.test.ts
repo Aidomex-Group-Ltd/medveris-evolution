@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createSql, withContext } from "@medveris/db";
 
-const tenantExisting = "11111111-1111-4111-8111-111111111111"; // kampala-general (has facility_catalog_state from earlier clone test)
 const tenantNewA = crypto.randomUUID();
 const tenantNewB = crypto.randomUUID();
 const clinician = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";

@@ -189,36 +189,6 @@ const itemQuery = z.object({
   offset: z.coerce.number().int().min(0).max(10_000).optional(),
 });
 
-const globalCatalogueItemSchema = z.object({
-  scope: z.enum(["GLOBAL", "FACILITY"]),
-  facilityId: z.string().uuid().nullish(),
-  level: z.string().nullish(),
-  type: z.string().nullish(),
-  code: z.string().nullish(),
-  genericName: z.string().nullish(),
-  brandName: z.string().nullish(),
-  manufacturer: z.string().nullish(),
-  manufacturerName: z.string().nullish(),
-  dosageForm: z.string().nullish(),
-  dosageFormName: z.string().nullish(),
-  strength: z.string().nullish(),
-  strengthName: z.string().nullish(),
-  route: z.string().nullish(),
-  routeName: z.string().nullish(),
-  packPresentation: z.string().nullish(),
-  price: z.number().nullish(),
-  sellingPrice: z.number().nullish(),
-  pricingBasis: z.string().nullish(),
-  isFreeItem: z.boolean(),
-  ndaRegNo: z.string().nullish(),
-  ndaStatus: z.string().nullish(),
-  ndaRegistrationDate: z.string().nullish(),
-  active: z.boolean(),
-  createdAt: z.string().nullish(),
-  updatedAt: z.string().nullish(),
-  versionCreatedAt: z.string().nullish(),
-});
-
 const globalCatalogueQuerySchema = z.object({
   q: z.string().trim().max(120).optional(),
   category: z.string().trim().max(50).optional(),
