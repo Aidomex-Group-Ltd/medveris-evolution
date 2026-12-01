@@ -524,4 +524,14 @@ describe("global default catalog (MVR-UG-2026.11.0)", () => {
     // anything that fails - the test DB is disposable and leftover rows are harmless.
     await migrationSql`delete from memberships where tenant_id = any(${[tenantNewA, tenantNewB]}::uuid[])`.catch(() => {});
     await migrationSql`delete from tenants where id = any(${[tenantNewA, tenantNewB]}::uuid[])`.catch(() => {});
+    // A tenant can have dependants the cleanup above does not enumerate, so removal may
+    // leave it behind. Restore the shard assignment for any surviving synthetic tenant so
+    // the "every facility is assigned" invariant holds for later suites.
+    await migrationSql`
+      insert into tenant_shard_assignments (tenant_id, shard_id, reason)
+      select id, 'primary', 'synthetic-catalog-fixture-cleanup'
+        from tenants
+       where id = any(${[tenantNewA, tenantNewB]}::uuid[])
+      on conflict (tenant_id) do nothing
+    `.catch(() => {});
   });
