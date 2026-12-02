@@ -608,6 +608,11 @@ authRoutes.post("/login/mfa", async (c) => {
 });
 
 authRoutes.post("/logout", async (c) => {
+  const auth = c.get("auth");
+  if (!auth) {
+    deleteCookie(c, SESSION_COOKIE, { path: "/" });
+    return c.json({ ok: true });
+  }
   await revokeCurrentSession(c);
   return c.json({ ok: true });
 });
