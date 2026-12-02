@@ -65,7 +65,7 @@ pharmacyRoutes.get("/medication-orders", async (c) => {
   const auth = c.get("auth")!;
   const status = c.req.query("status");
   const rows = await withStaffActor(c, async (tx) => tx`
-    select mo.*, p.public_id, p.given_name, p.family_name, m.name as medicine_name, m.strength, m.form,
+    select mo.*, p.public_id, p.patient_number, p.given_name, p.family_name, m.name as medicine_name, m.strength, m.form,
            u.display_name as ordered_by_name,
            (select row_to_json(r) from medication_order_reviews r where r.order_id = mo.id order by r.created_at desc limit 1) as latest_review
       from medication_orders mo join patients p on p.id = mo.patient_id join medicines m on m.id = mo.medicine_id

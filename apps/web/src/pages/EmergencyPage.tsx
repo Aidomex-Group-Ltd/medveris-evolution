@@ -6,6 +6,7 @@ import { formatDateTime } from "../lib/format";
 import { useAction } from "../lib/useAction";
 import { useQuery } from "../lib/useQuery";
 import { MemberPicker, PatientPicker } from "../components/Pickers";
+import { PatientIdentifier } from "../components/PatientIdentifier";
 
 interface EmergencyCase {
   id: string;
@@ -16,7 +17,7 @@ interface EmergencyCase {
   status: string;
   disposition: string | null;
   createdAt: string;
-  publicId: string;
+  publicId: string; patientNumber?: string | null;
   givenName: string;
   familyName: string;
   identityConfidence: string;
@@ -53,7 +54,7 @@ export function EmergencyPage() {
               <tr key={row.id}>
                 <td>
                   <strong>{row.givenName} {row.familyName}</strong>
-                  <div className="mv-small mv-muted mv-id">{row.publicId}</div>
+                  <div className="mv-small mv-muted"><PatientIdentifier patient={row} /></div>
                   <div className="mv-small mv-muted">{row.reason}</div>
                   {row.identityConfidence === "temporary" ? <Badge tone="warning">Temporary identity</Badge> : null}
                 </td>

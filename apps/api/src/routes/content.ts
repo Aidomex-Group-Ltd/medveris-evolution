@@ -242,14 +242,14 @@ contentRoutes.get("/dashboards/clinician", async (c) => {
     const feed = await feedRows(c, tx, { limit: 8, offset: 0 });
     const opportunities = await opportunityRows(c, tx, { limit: 4, offset: 0 });
     const appointments = await tx`
-      select a.id, a.start_at, a.duration_minutes, a.reason, a.status, p.public_id, p.given_name, p.family_name
+      select a.id, a.start_at, a.duration_minutes, a.reason, a.status, p.public_id, p.patient_number, p.given_name, p.family_name
         from appointments a join patients p on p.id = a.patient_id
        where a.tenant_id = ${auth.activeTenant!.id} and a.clinician_user_id = ${auth.user.id}
          and a.start_at >= now() - interval '2 hours' and a.start_at < now() + interval '1 day'
        order by a.start_at limit 20
     `;
     const worklist = await tx`
-      select e.id, e.state, e.type, e.opened_at, p.public_id, p.given_name, p.family_name
+      select e.id, e.state, e.type, e.opened_at, p.public_id, p.patient_number, p.given_name, p.family_name
         from encounters e join patients p on p.id = e.patient_id
        where e.tenant_id = ${auth.activeTenant!.id} and e.state in ('arrived','triaged','in-progress')
        order by e.opened_at limit 20
@@ -292,7 +292,7 @@ contentRoutes.get("/dashboards/specialist", async (c) => {
     const opportunities = await opportunityRows(c, tx, { limit: 4, offset: 0 });
     const worklist = await tx`
       select i.id, i.name, i.status, i.created_at, o.priority, o.order_type,
-             p.public_id, p.given_name, p.family_name
+             p.public_id, p.patient_number, p.given_name, p.family_name
         from service_order_items i join service_orders o on o.id = i.order_id
         join patients p on p.id = o.patient_id
        where i.tenant_id = ${auth.activeTenant!.id} and i.status in ('collected','in-progress')
@@ -300,7 +300,7 @@ contentRoutes.get("/dashboards/specialist", async (c) => {
        limit 20
     `;
     const referrals = await tx`
-      select r.id, r.reason, r.priority, r.status, r.to_facility, r.created_at, p.public_id, p.given_name, p.family_name
+      select r.id, r.reason, r.priority, r.status, r.to_facility, r.created_at, p.public_id, p.patient_number, p.given_name, p.family_name
         from referrals r join patients p on p.id = r.patient_id
        where r.tenant_id = ${auth.activeTenant!.id} and r.status = 'pending'
        order by r.created_at limit 20
@@ -953,7 +953,7 @@ contentRoutes.get("/admin/care-team", async (c) => {
   const auth = c.get("auth")!;
   const patientId = c.req.query("patientId");
   const rows = await withActor(c, async (tx) => tx`
-    select m.id, m.patient_id, p.public_id, p.given_name, p.family_name, m.user_id, u.display_name as user_name,
+    select m.id, m.patient_id, p.public_id, p.patient_number, p.given_name, p.family_name, m.user_id, u.display_name as user_name,
            m.relationship, m.department_id, d.name as department_name, m.status, m.starts_at, m.ends_at, m.created_at
       from care_team_members m join patients p on p.id = m.patient_id
       left join users u on u.id = m.user_id left join departments d on d.id = m.department_id

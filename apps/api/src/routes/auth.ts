@@ -131,7 +131,7 @@ authRoutes.post("/register/patient", async (c) => {
       resourceType: "Patient",
       resourceId: patientId,
       ...meta,
-      metadata: { publicId },
+      metadata: { publicId, patientNumber: null, patientNumberAssignedAt: null },
     });
     return token;
   });
@@ -145,7 +145,7 @@ authRoutes.post("/register/patient", async (c) => {
   );
   return c.json({
     ok: true,
-    patient: { publicId },
+    patient: { publicId, patientNumber: null },
     legal: { termsVersion: legal[0]!.version, privacyVersion: legal[1]!.version },
     verificationEmail: { delivered: delivery.delivered, detail: delivery.detail },
   }, 201);

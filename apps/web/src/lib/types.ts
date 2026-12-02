@@ -123,7 +123,7 @@ export interface PublicConfig {
 
 export interface PatientSummary {
   id: string;
-  publicId: string;
+  publicId: string; patientNumber?: string | null;
   givenName: string;
   familyName: string;
   dateOfBirth: string;
@@ -143,7 +143,7 @@ export interface Queue {
 export interface QueueEntryDetail {
   id: string;
   patientId: string;
-  publicId: string;
+  publicId: string; patientNumber?: string | null;
   givenName: string;
   familyName: string;
   priority: string;
@@ -161,7 +161,7 @@ export interface Appointment {
   reason: string;
   status: string;
   patientId: string;
-  publicId: string;
+  publicId: string; patientNumber?: string | null;
   givenName: string;
   familyName: string;
   clinicianUserId: string | null;
@@ -176,7 +176,7 @@ export interface WorklistEncounter {
   openedAt: string;
   version: number;
   patientId: string;
-  publicId: string;
+  publicId: string; patientNumber?: string | null;
   givenName: string;
   familyName: string;
   dateOfBirth: string;
@@ -204,7 +204,7 @@ export interface EncounterDetail {
     closedAt: string | null;
     version: number;
     patientId: string;
-    publicId: string;
+    publicId: string; patientNumber?: string | null;
     givenName: string;
     familyName: string;
     dateOfBirth: string;
@@ -296,7 +296,7 @@ export interface EmergencyOverrideRow {
   reviewDueAt: string;
   reviewedAt: string | null;
   reviewNote: string | null;
-  publicId: string;
+  publicId: string; patientNumber?: string | null;
   givenName: string;
   familyName: string;
   clinicianName: string;
@@ -321,7 +321,7 @@ export interface EmergencyOverrideRecord {
 export interface ExchangeGrant {
   id: string;
   patientId: string;
-  publicId: string;
+  publicId: string; patientNumber?: string | null;
   givenName: string;
   familyName: string;
   categories: string[];
@@ -394,7 +394,7 @@ export interface SupplyUsage {
 
 export interface VisitPatient {
   id: string;
-  publicId: string;
+  publicId: string; patientNumber?: string | null;
   givenName: string;
   familyName: string;
   dateOfBirth: string;

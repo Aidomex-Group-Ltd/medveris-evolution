@@ -8,7 +8,7 @@ import { useQuery } from "../lib/useQuery";
 
 interface ProviderFacility {
   id: string;
-  publicId: string;
+  publicId: string; patientNumber?: string | null;
   name: string;
   facilityType: string;
   publicationStatus: string;

@@ -9,6 +9,7 @@ import { useAction } from "../lib/useAction";
 import { useQuery } from "../lib/useQuery";
 import { departmentLabel } from "../lib/workspace";
 import type { QueueItem, RecommendationStatus, WorkflowDepartment } from "../lib/types";
+import { PatientIdentifier } from "../components/PatientIdentifier";
 
 type Filter = "open" | "completed" | "closed";
 
@@ -85,7 +86,7 @@ export function WorkQueuePage() {
               <div className="mv-spread">
                 <div>
                   <strong>{item.patient.givenName} {item.patient.familyName}</strong>
-                  <div className="mv-small mv-muted"><span className="mv-id">{item.patient.publicId}</span> · {item.patient.sex} · {age(item.patient.dateOfBirth)}</div>
+                  <div className="mv-small mv-muted"><PatientIdentifier patient={item.patient} /> · {item.patient.sex} · {age(item.patient.dateOfBirth)}</div>
                 </div>
                 <div className="mv-row"><PriorityBadge priority={item.priority} /><RequestStatusBadge status={item.status} /></div>
               </div>

@@ -11,6 +11,7 @@ import { ClinicalNotePanel } from "../components/ClinicalNotePanel";
 import { CodingPicker } from "../components/CodingPicker";
 import { TriagePanel } from "../components/TriagePanel";
 import { VisitWorkflowPanel } from "../components/VisitWorkflowPanel";
+import { PatientIdentifier } from "../components/PatientIdentifier";
 
 const UNITS = ["mm[Hg]", "/min", "Cel", "%", "kg", "cm", "mg/dL"];
 
@@ -120,7 +121,7 @@ export function EncounterPage() {
       />
       <div className="mv-patient-banner">
         <div>
-          <strong className="mv-id">{encounter.publicId}</strong>
+          <PatientIdentifier patient={encounter} />
           <div className="mv-patient-banner__meta">
             <span>DOB {encounter.dateOfBirth}</span><span>{encounter.sex}</span><span>Identity: {encounter.identityConfidence}</span>
           </div>

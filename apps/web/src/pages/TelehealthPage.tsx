@@ -6,7 +6,7 @@ import { useAction } from "../lib/useAction";
 import { useQuery } from "../lib/useQuery";
 import { MemberPicker, PatientPicker } from "../components/Pickers";
 
-interface Session { id: string; patientId: string; appointmentId: string | null; clinicianUserId: string; scheduledAt: string; status: string; version: number; connectionStatus: string | null; notes: string | null; publicId: string; givenName: string; familyName: string; clinicianName: string; latestConsent: boolean | null }
+interface Session { id: string; patientId: string; appointmentId: string | null; clinicianUserId: string; scheduledAt: string; status: string; version: number; connectionStatus: string | null; notes: string | null; publicId: string; patientNumber?: string | null; givenName: string; familyName: string; clinicianName: string; latestConsent: boolean | null }
 
 export function TelehealthPage() {
   const sessions = useQuery<{ sessions: Session[] }>("/telehealth/sessions");

@@ -144,10 +144,10 @@ fhirRoutes.get("/fhir/r4/Patient", async (c) => {
   }
   return runFhir(c, async (tx) => {
     const rows = await tx`
-      select p.id, p.public_id, p.given_name, p.family_name, p.date_of_birth, p.sex, p.email, p.phone,
+      select p.id, p.public_id, p.patient_number, p.given_name, p.family_name, p.date_of_birth, p.sex, p.email, p.phone,
              p.merged_into, p.updated_at
         from patients p
-       where p.public_id = ${lookup}
+       where (p.public_id = ${lookup} or p.patient_number = upper(btrim(${lookup})))
          and (
            (${auth.patientId}::uuid is not null and p.id = ${auth.patientId})
            or (${auth.activeTenant?.id ?? null}::uuid is not null and exists (
@@ -159,7 +159,7 @@ fhirRoutes.get("/fhir/r4/Patient", async (c) => {
     `;
     const totalRows = await tx`
       select count(*)::int as count from patients p
-       where p.public_id = ${lookup}
+       where (p.public_id = ${lookup} or p.patient_number = upper(btrim(${lookup})))
          and (
            (${auth.patientId}::uuid is not null and p.id = ${auth.patientId})
            or (${auth.activeTenant?.id ?? null}::uuid is not null and exists (
@@ -178,10 +178,10 @@ fhirRoutes.get("/fhir/r4/Patient/:id", async (c) => {
   const id = c.req.param("id");
   return runFhir(c, async (tx) => {
     const rows = await tx`
-      select p.id, p.public_id, p.given_name, p.family_name, p.date_of_birth, p.sex, p.email, p.phone,
+      select p.id, p.public_id, p.patient_number, p.given_name, p.family_name, p.date_of_birth, p.sex, p.email, p.phone,
              p.merged_into, p.updated_at
         from patients p
-       where p.public_id = ${id}
+       where (p.public_id = ${id} or p.patient_number = upper(btrim(${id})))
          and (
            (${c.get("auth")?.patientId ?? null}::uuid is not null and p.id = ${c.get("auth")?.patientId ?? null})
            or (${c.get("auth")?.activeTenant?.id ?? null}::uuid is not null and exists (
@@ -311,7 +311,7 @@ fhirRoutes.get("/fhir/r4/DocumentReference", async (c) => {
   return runFhir(c, async (tx, actor) => {
     const internal = await patientInternalId(tx, reference, actor);
     const rows = await tx`
-      select v.*, p.public_id, p.given_name, p.family_name, u.display_name as author_name
+      select v.*, p.public_id, p.patient_number, p.given_name, p.family_name, u.display_name as author_name
         from clinical_entry_versions v
         join clinical_entries ce on ce.id = v.entry_id and ce.current_version = v.version
         join patients p on p.id = v.patient_id join users u on u.id = v.author_id
@@ -330,7 +330,7 @@ fhirRoutes.get("/fhir/r4/DocumentReference/:id", async (c) => {
   const id = c.req.param("id");
   return runFhir(c, async (tx) => {
     const rows = await tx`
-      select v.*, p.public_id, p.given_name, p.family_name, u.display_name as author_name
+      select v.*, p.public_id, p.patient_number, p.given_name, p.family_name, u.display_name as author_name
         from clinical_entry_versions v join patients p on p.id = v.patient_id join users u on u.id = v.author_id
        where v.id = ${id} limit 1
     `;
@@ -347,7 +347,7 @@ fhirRoutes.get("/fhir/r4/Provenance", async (c) => {
   return runFhir(c, async (tx, actor) => {
     const internal = await patientInternalId(tx, reference, actor);
     const rows = await tx`
-      select v.*, p.public_id, p.given_name, p.family_name, u.display_name as author_name
+      select v.*, p.public_id, p.patient_number, p.given_name, p.family_name, u.display_name as author_name
         from clinical_entry_versions v join patients p on p.id = v.patient_id join users u on u.id = v.author_id
        where v.patient_id = ${internal} and v.status in ('signed','amended','entered-in-error')
        order by v.recorded_at desc limit ${count} offset ${offset}
@@ -360,7 +360,7 @@ fhirRoutes.get("/fhir/r4/Provenance/:id", async (c) => {
   const id = c.req.param("id");
   return runFhir(c, async (tx) => {
     const rows = await tx`
-      select v.*, p.public_id, p.given_name, p.family_name, u.display_name as author_name
+      select v.*, p.public_id, p.patient_number, p.given_name, p.family_name, u.display_name as author_name
         from clinical_entry_versions v join patients p on p.id = v.patient_id join users u on u.id = v.author_id
        where v.id = ${id} limit 1
     `;

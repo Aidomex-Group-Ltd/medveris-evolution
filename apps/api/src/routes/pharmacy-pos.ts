@@ -94,7 +94,7 @@ async function nextSaleNumber(tx: Parameters<Parameters<typeof withStaffActor>[1
 
 async function linkedPatient(tx: Parameters<Parameters<typeof withStaffActor>[1]>[0], tenantId: string, patientId: string): Promise<{ id: string; publicId: string; givenName: string; familyName: string }> {
   const rows = await tx`
-    select p.id, p.public_id, p.given_name, p.family_name
+    select p.id, p.public_id, p.patient_number, p.given_name, p.family_name
       from tenant_patient_links l join patients p on p.id = l.patient_id
      where l.tenant_id = ${tenantId} and l.patient_id = ${patientId} and p.merged_into is null
   `;
@@ -208,7 +208,7 @@ pharmacyPosRoutes.get("/pharmacy/pos/patients", async (c) => {
   const q = (c.req.query("q") ?? "").trim().toLowerCase();
   const term = `${q.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
   const patients = await withStaffActor(c, async (tx) => tx`
-    select p.id, p.public_id, p.given_name, p.family_name, to_char(p.date_of_birth, 'YYYY-MM-DD') as date_of_birth,
+    select p.id, p.public_id, p.patient_number, p.given_name, p.family_name, to_char(p.date_of_birth, 'YYYY-MM-DD') as date_of_birth,
            p.sex, l.local_mrn
       from tenant_patient_links l join patients p on p.id = l.patient_id
      where l.tenant_id = ${auth.activeTenant!.id} and p.merged_into is null
@@ -286,7 +286,7 @@ pharmacyPosRoutes.get("/pharmacy/prescriptions", async (c) => {
   const q = c.req.query("q")?.trim().toLowerCase();
   const prescriptions = await withStaffActor(c, async (tx) => tx`
     select pr.id, pr.reference, pr.status, pr.issued_on, pr.expires_on, pr.notes, pr.version, pr.created_at,
-           p.id as patient_id, p.public_id, p.given_name, p.family_name,
+           p.id as patient_id, p.public_id, p.patient_number, p.given_name, p.family_name,
            u.display_name as prescriber_name,
            (select json_agg(json_build_object(
               'id', pi.id, 'itemId', pi.item_id, 'name', i.name, 'doseText', pi.dose_text,
@@ -315,7 +315,7 @@ pharmacyPosRoutes.get("/pharmacy/prescriptions/:id", async (c) => {
   const id = uuidSchema.parse(c.req.param("id"));
   const prescription = await withStaffActor(c, async (tx) => {
     const rows = await tx`
-      select pr.*, p.public_id, p.given_name, p.family_name, u.display_name as prescriber_name
+      select pr.*, p.public_id, p.patient_number, p.given_name, p.family_name, u.display_name as prescriber_name
         from pharmacy_prescriptions pr join patients p on p.id = pr.patient_id join users u on u.id = pr.prescriber_id
        where pr.id = ${id} and pr.tenant_id = ${auth.activeTenant!.id}
     `;
@@ -705,7 +705,7 @@ pharmacyPosRoutes.get("/pharmacy/sales", async (c) => {
   const sales = await withStaffActor(c, async (tx) => tx`
     select s.id, s.sale_number, s.status, s.currency, s.subtotal::float8 as subtotal, s.discount::float8 as discount,
            s.tax::float8 as tax, s.total::float8 as total, s.payment_method, s.payment_reference, s.created_at,
-           s.voided_at, s.void_reason, p.id as patient_id, p.public_id, p.given_name, p.family_name,
+           s.voided_at, s.void_reason, p.id as patient_id, p.public_id, p.patient_number, p.given_name, p.family_name,
            u.display_name as cashier_name, l.name as location_name,
            (select count(*)::int from pharmacy_sale_lines line where line.sale_id = s.id) as line_count
       from pharmacy_sales s
@@ -729,7 +729,7 @@ pharmacyPosRoutes.get("/pharmacy/sales/:id", async (c) => {
   const id = uuidSchema.parse(c.req.param("id"));
   const sale = await withStaffActor(c, async (tx) => {
     const rows = await tx`
-      select s.*, p.public_id, p.given_name, p.family_name, u.display_name as cashier_name, l.name as location_name
+      select s.*, p.public_id, p.patient_number, p.given_name, p.family_name, u.display_name as cashier_name, l.name as location_name
         from pharmacy_sales s left join patients p on p.id = s.patient_id
         join users u on u.id = s.cashier_id join inventory_locations l on l.id = s.location_id
        where s.id = ${id} and s.tenant_id = ${auth.activeTenant!.id}

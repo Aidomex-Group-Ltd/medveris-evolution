@@ -33,7 +33,7 @@ aiRoutes.get("/ai/jobs", async (c) => {
   requireStaff(c);
   const auth = c.get("auth")!;
   const rows = await withStaffActor(c, async (tx) => tx`
-    select j.*, p.public_id, p.given_name, p.family_name, u.display_name as created_by_name
+    select j.*, p.public_id, p.patient_number, p.given_name, p.family_name, u.display_name as created_by_name
       from ai_jobs j join patients p on p.id = j.patient_id join users u on u.id = j.created_by
      where j.tenant_id = ${auth.activeTenant!.id} order by j.created_at desc limit 100
   `);

@@ -121,7 +121,7 @@ meRoutes.delete("/me/sessions/:id", async (c) => {
 meRoutes.get("/me/patient", async (c) => {
   const auth = requirePatient(c);
   const rows = await withActor(c, async (tx) => tx`
-    select p.id, p.public_id, p.given_name, p.family_name, p.date_of_birth, p.sex, p.email, p.phone,
+    select p.id, p.public_id, p.patient_number, p.given_name, p.family_name, p.date_of_birth, p.sex, p.email, p.phone,
            p.identity_confidence, p.created_at
       from patients p where p.id = ${auth.patientId}
   `);

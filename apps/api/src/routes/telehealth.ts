@@ -21,7 +21,7 @@ telehealthRoutes.get("/telehealth/sessions", async (c) => {
   assertWardAccess(requestActor(c));
   const auth = c.get("auth")!;
   const rows = await withStaffActor(c, async (tx) => tx`
-    select s.*, p.public_id, p.given_name, p.family_name, u.display_name as clinician_name,
+    select s.*, p.public_id, p.patient_number, p.given_name, p.family_name, u.display_name as clinician_name,
            (select tc.consent from telehealth_consents tc where tc.session_id = s.id order by tc.created_at desc limit 1) as latest_consent
       from telehealth_sessions s join patients p on p.id = s.patient_id join users u on u.id = s.clinician_user_id
      where s.tenant_id = ${auth.activeTenant!.id} order by s.scheduled_at desc limit 200
@@ -69,7 +69,7 @@ telehealthRoutes.get("/telehealth/sessions/:id", async (c) => {
   const id = uuidSchema.parse(c.req.param("id"));
   const data = await withStaffActor(c, async (tx) => {
     const session = await requireRows(await tx`
-      select s.*, p.public_id, p.given_name, p.family_name, u.display_name as clinician_name
+      select s.*, p.public_id, p.patient_number, p.given_name, p.family_name, u.display_name as clinician_name
         from telehealth_sessions s join patients p on p.id = s.patient_id join users u on u.id = s.clinician_user_id
        where s.id = ${id} and s.tenant_id = ${auth.activeTenant!.id}
     `, "Telehealth session not found");

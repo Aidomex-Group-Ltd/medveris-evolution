@@ -19,7 +19,7 @@ interface PatientProxy {
   decisionReason: string | null; createdAt: string;
 }
 interface QueueProxy {
-  id: string; patientId: string; publicId: string; givenName: string; familyName: string;
+  id: string; patientId: string; publicId: string; patientNumber?: string | null; givenName: string; familyName: string;
   proxyName: string; proxyEmail: string; relationship: string; scopes: string[];
   expiresAt: string | null; createdAt: string;
 }

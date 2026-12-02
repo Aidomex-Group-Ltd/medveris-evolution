@@ -10,7 +10,7 @@ import { MedicineDropdown, type MedicineSelection } from "../components/medicine
 
 interface Medicine { id: string; name: string; strength: string; form: string; route: string; stockQuantity: number }
 interface Review { decision: string; note: string }
-interface Order { id: string; patientId: string; encounterId: string; medicineId: string; doseText: string; route: string; frequency: string; durationDays: number | null; status: string; version: number; publicId: string; givenName: string; familyName: string; medicineName: string; strength: string; form: string; orderedByName: string; createdAt: string; latestReview: Review | null }
+interface Order { id: string; patientId: string; encounterId: string; medicineId: string; doseText: string; route: string; frequency: string; durationDays: number | null; status: string; version: number; publicId: string; patientNumber?: string | null; givenName: string; familyName: string; medicineName: string; strength: string; form: string; orderedByName: string; createdAt: string; latestReview: Review | null }
 interface Lot { id: string; medicineId: string; lotNumber: string; expiresOn: string; quantity: number; location: string; version: number; medicineName: string; strength: string; form: string; expired: boolean }
 interface Administration { id: string; orderId: string; doseText: string; administeredAt: string; site: string | null; notes: string | null; status: string; administeredByName: string }
 interface MedicationHistory { orders: Order[]; administrations: Administration[] }

@@ -12,6 +12,9 @@ export function patientResource(p: Record<string, unknown>) {
     },
     identifier: [
       { system: "https://medveris.example/patient-id", value: p.publicId },
+      ...(p.patientNumber
+        ? [{ system: "https://medveris.example/patient-number", type: { coding: [{ system: "http://terminology.hl7.org/CodeSystem/v2-0203", code: "MR" }] }, value: p.patientNumber }]
+        : []),
       ...(p.email ? [{ system: "urn:ietf:rfc:3986", value: p.email }] : []),
     ],
     active: p.mergedInto == null,

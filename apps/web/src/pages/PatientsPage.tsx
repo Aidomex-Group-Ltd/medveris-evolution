@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, LoadingState, Notice, PageHeader, Select, Table } from "@medveris/ui";
-import { api, errorMessage } from "../lib/api";
+import { api, ApiError, errorMessage } from "../lib/api";
+import { PatientIdentifier } from "../components/PatientIdentifier";
 import { useAuth } from "../lib/auth";
 import { useQuery } from "../lib/useQuery";
 import { departmentLabel, workspaceProfile } from "../lib/workspace";
@@ -15,7 +16,7 @@ interface RegistrationBilling {
   currency?: string;
   reason?: string;
 }
-interface RegisterResponse { patient: { patientId: string; publicId: string; duplicateReviewQueued: number; registrationBilling?: RegistrationBilling } }
+interface RegisterResponse { patient: { patientId: string; publicId: string; patientNumber?: string | null; duplicateReviewQueued: number; registrationBilling?: RegistrationBilling } }
 interface ResolveResponse { matched: boolean; patient: PatientSummary | null; message?: string }
 interface SearchResponse { patients: Array<PatientSummary & { localMrn: string | null }>; hasMore: boolean; offset: number; limit: number }
 
@@ -40,6 +41,8 @@ export function PatientsPage() {
   }, [resolved?.id, reason]);
   const [search, setSearch] = useState<{ q: string; dateOfBirth: string; offset: number } | null>(null);
   const [searchResult, setSearchResult] = useState<SearchResponse | null>(null);
+  const [duplicateReview, setDuplicateReview] = useState<{ form: HTMLFormElement; candidates: DuplicateCandidate[] } | null>(null);
+  const [duplicateReason, setDuplicateReason] = useState("");
 
   async function runSearch(next: { q: string; dateOfBirth: string; offset: number }) {
     setBusy("search");
@@ -64,10 +67,13 @@ export function PatientsPage() {
 
   async function register(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    await submitRegistration(event.currentTarget, false);
+  }
+
+  async function submitRegistration(form: HTMLFormElement, confirmDuplicate: boolean) {
     setBusy("register");
     setError(null);
     setMessage(null);
-    const form = event.currentTarget;
     const data = new FormData(form);
     try {
       const response = await api<RegisterResponse>("/reception/patients", {
@@ -81,15 +87,26 @@ export function PatientsPage() {
           email: String(data.get("email") ?? ""),
           identityConfidence: String(data.get("identityConfidence") ?? "confirmed-verbal"),
           assistedWithoutContactDetails: data.get("assisted") === "on",
+          confirmDuplicate,
+          ...(confirmDuplicate ? { duplicateReason: duplicateReason.trim() } : {}),
         },
       });
       const billing = response.patient.registrationBilling;
       const billingNote = billing?.status === "billed" ? ` Initial registration charge created (${billing.amount ?? ""} ${billing.currency ?? ""}) and added to billing radar.` : billing?.status === "already_billed" ? " Initial registration charge already exists for this patient at this facility." : billing?.status === "unavailable" || billing?.status === "not_configured" ? ` Initial registration charge not created: ${billing.reason ?? "configuration unavailable"}.` : "";
-      setMessage(`Registered ${response.patient.publicId}.${response.patient.duplicateReviewQueued ? ` ${response.patient.duplicateReviewQueued} duplicate candidate(s) queued for manual review; no automatic merge occurred.` : ""}${billingNote}`);
-      setResolved({ id: response.patient.patientId, publicId: response.patient.publicId, givenName: String(data.get("givenName")), familyName: String(data.get("familyName")), dateOfBirth: String(data.get("dateOfBirth")), sex: String(data.get("sex")) });
+      const displayId = response.patient.patientNumber ?? response.patient.publicId;
+      setMessage(`Registered ${displayId}.${response.patient.duplicateReviewQueued ? ` ${response.patient.duplicateReviewQueued} duplicate candidate(s) queued for manual review; no automatic merge occurred.` : ""}${billingNote}`);
+      setResolved({ id: response.patient.patientId, publicId: response.patient.publicId, patientNumber: response.patient.patientNumber, givenName: String(data.get("givenName")), familyName: String(data.get("familyName")), dateOfBirth: String(data.get("dateOfBirth")), sex: String(data.get("sex")) });
+      setDuplicateReview(null);
+      setDuplicateReason("");
       form.reset();
       recent.reload();
     } catch (cause) {
+      if (cause instanceof ApiError && cause.code === "possible_duplicate_patient") {
+        const details = cause.details as { candidates?: DuplicateCandidate[] } | undefined;
+        setDuplicateReview({ form, candidates: details?.candidates ?? [] });
+        setError(cause.message);
+        return;
+      }
       setError(errorMessage(cause));
     } finally {
       setBusy(null);
@@ -124,14 +141,15 @@ export function PatientsPage() {
     setError(null);
     setMessage(null);
     try {
-      const response = await api<{ ok: boolean; patient: { id: string; publicId: string }; alreadyLinked: boolean; registrationBilling?: RegistrationBilling }>("/patients/enroll", {
+      const response = await api<{ ok: boolean; patient: { id: string; publicId: string; patientNumber?: string | null }; alreadyLinked: boolean; registrationBilling?: RegistrationBilling }>("/patients/enroll", {
         method: "POST",
         body: { publicId: resolved.publicId, familyName: resolved.familyName, dateOfBirth: resolved.dateOfBirth },
       });
       const billing = response.registrationBilling;
       const billingNote = billing?.status === "billed" ? ` Initial registration charge created (${billing.amount ?? ""} ${billing.currency ?? ""}).` : billing?.status === "already_billed" ? " Initial registration charge already recorded." : billing?.status === "unavailable" || billing?.status === "not_configured" ? ` Initial registration charge not created: ${billing.reason ?? "configuration unavailable"}.` : "";
-      setMessage(`${response.alreadyLinked ? "This patient is already registered here" : `${response.patient.publicId} is now registered at this facility`}. You can start the visit.${billingNote}`);
-      setResolved({ ...resolved, linked: true });
+      const displayId = response.patient.patientNumber ?? response.patient.publicId;
+      setMessage(`${response.alreadyLinked ? "This patient is already registered here" : `${displayId} is now registered at this facility`}. You can start the visit.${billingNote}`);
+      setResolved({ ...resolved, publicId: response.patient.publicId, patientNumber: response.patient.patientNumber, linked: true });
       recent.reload();
     } catch (cause) {
       setError(errorMessage(cause));
@@ -169,11 +187,25 @@ export function PatientsPage() {
       <PageHeader
         eyebrow="Reception"
         title="Patients"
-        description="Register or find a patient, then record the visit. Exact lookup requires the public ID plus identity confirmation; lists show minimum reception data only."
+        description="Register or find a patient, then record the visit. Exact lookup accepts a PT ID or legacy public ID plus identity confirmation; lists show minimum reception data only."
         actions={<Link className="mv-button mv-button--secondary mv-button--md" to="/visits">Today's visits</Link>}
       />
       {error ? <ErrorState message={error} /> : null}
       {message ? <Notice tone="success" title="Patient registered">{message}</Notice> : null}
+      {duplicateReview ? (
+        <Notice tone="warning" title="Possible duplicate patient">
+          <p>This facility already has a patient with matching identity details. Enrol that patient instead, or record why this registration is a different person.</p>
+          <ul className="mv-small">
+            {duplicateReview.candidates.map((candidate) => (
+              <li key={candidate.id}>
+                <strong>{candidate.givenName} {candidate.familyName}</strong> · PT ID {candidate.patientNumber ?? "pending"} · DOB {candidate.dateOfBirth}
+              </li>
+            ))}
+          </ul>
+          <Field label="Reason this is a different person" htmlFor="duplicate-reason"><Input id="duplicate-reason" value={duplicateReason} onChange={(event) => setDuplicateReason(event.target.value)} placeholder="For example: verified different national ID and address" /></Field>
+          <Button variant="secondary" disabled={busy === "register" || duplicateReason.trim().length < 3} onClick={() => void submitRegistration(duplicateReview.form, true)}>{busy === "register" ? "Registering…" : "Register as a distinct patient"}</Button>
+        </Notice>
+      ) : null}
       {noMatch ? (
         <Notice tone="warning" title="No matching patient">
           {noMatch}. Check the ID on the patient's card, the spelling of the family name and the date of birth, or search this facility's patients below. Register a new patient only if they have never been registered.
@@ -184,7 +216,7 @@ export function PatientsPage() {
           <div className="mv-spread">
             <div>
               <strong>{resolved.givenName} {resolved.familyName}</strong>
-              <div className="mv-small mv-muted"><span className="mv-id">{resolved.publicId}</span> · DOB {resolved.dateOfBirth} · {resolved.sex}</div>
+              <div className="mv-small mv-muted"><PatientIdentifier patient={resolved} /> · DOB {resolved.dateOfBirth} · {resolved.sex}</div>
               {resolved.mergedFrom ? <div className="mv-small"><Badge tone="warning">{`ID ${resolved.mergedFrom} was merged into this record`}</Badge></div> : null}
             </div>
             {resolved.linked === false ? (
@@ -204,7 +236,7 @@ export function PatientsPage() {
       <div className="mv-grid mv-grid--2">
         <Card title="Find or confirm a patient" description="Rate-limited and audited exact lookup.">
           <form className="mv-stack" onSubmit={resolve}>
-            <Field label="Public patient ID" htmlFor="resolve-id" hint="Format: MV-XXXX-XXXX-XXXX-XXXX"><Input id="resolve-id" name="publicId" required placeholder="MV-…" autoComplete="off" /></Field>
+            <Field label="PT ID or legacy public ID" htmlFor="resolve-id" hint="Formats: MVS-FMC-001 or MV-XXXX-XXXX-XXXX-XXXX"><Input id="resolve-id" name="publicId" required placeholder="MVS-FMC-001" autoComplete="off" /></Field>
             <div className="mv-form-grid">
               <Field label="Family name" htmlFor="resolve-family"><Input id="resolve-family" name="familyName" required /></Field>
               <Field label="Date of birth" htmlFor="resolve-dob"><Input id="resolve-dob" name="dateOfBirth" type="date" required placeholder="Select date of birth" /></Field>
@@ -233,20 +265,20 @@ export function PatientsPage() {
         </Card>
       </div>
 
-      <Card title="Search this facility's patients" description="Name, public ID or local MRN prefix. Only patients already linked to this facility are searched; searches are audited.">
+              <Card title="Search this facility's patients" description="Name, PT ID, legacy public ID or local MRN prefix. Only patients already linked to this facility are searched; searches are audited.">
         <form className="mv-form-grid" onSubmit={submitSearch}>
-          <Field label="Name, ID or MRN" htmlFor="search-q" hint="At least 2 characters."><Input id="search-q" name="q" minLength={2} maxLength={120} required autoComplete="off" placeholder="Search" /></Field>
+          <Field label="Name, PT ID, legacy ID or MRN" htmlFor="search-q" hint="At least 2 characters."><Input id="search-q" name="q" minLength={2} maxLength={120} required autoComplete="off" placeholder="Search" /></Field>
           <Field label="Date of birth (optional)" htmlFor="search-dob"><Input id="search-dob" name="searchDob" type="date" placeholder="Search" /></Field>
           <div className="mv-row"><Button type="submit" disabled={busy === "search"}>{busy === "search" ? "Searching…" : "Search"}</Button></div>
         </form>
         {searchResult && search ? (
           !searchResult.patients.length ? <EmptyState title="No patients found" description="No patient linked to this facility matches. Use exact lookup for patients registered elsewhere." /> : (
             <div className="mv-stack" style={{ marginTop: 12 }}>
-              <Table head={["Patient", "Public ID", "MRN", "DOB", "Sex", ""]} caption="Facility patient search results">
+              <Table head={["Patient", "PT ID", "MRN", "DOB", "Sex", ""]} caption="Facility patient search results">
                 {searchResult.patients.map((patient) => (
                   <tr key={patient.id}>
                     <td><strong>{patient.givenName} {patient.familyName}</strong></td>
-                    <td><span className="mv-id">{patient.publicId}</span></td>
+                    <td><PatientIdentifier patient={patient} /></td>
                     <td>{patient.localMrn ?? "—"}</td>
                     <td>{patient.dateOfBirth}</td>
                     <td>{patient.sex}</td>
@@ -266,11 +298,11 @@ export function PatientsPage() {
 
       <Card title="Recently linked patients" description="This facility's local patient links only.">
         {recent.loading ? <LoadingState /> : recent.error ? <ErrorState message={recent.error} onRetry={recent.reload} /> : !recent.data?.patients.length ? <EmptyState title="No linked patients" description="Register a patient or resolve an existing public ID." /> : (
-          <Table head={["Patient", "Public ID", "DOB", "Sex", "Release signed records"]} caption="Recent patient links">
+          <Table head={["Patient", "PT ID", "DOB", "Sex", "Release signed records"]} caption="Recent patient links">
             {recent.data.patients.map((patient) => (
               <tr key={patient.id}>
                 <td><strong>{patient.givenName} {patient.familyName}</strong></td>
-                <td><span className="mv-id">{patient.publicId}</span></td>
+                <td><PatientIdentifier patient={patient} /></td>
                 <td>{patient.dateOfBirth}</td>
                 <td>{patient.sex}</td>
                 <td><Badge tone={patient.releaseSignedRecords ? "success" : "warning"}>{patient.releaseSignedRecords ? "released" : "not released"}</Badge></td>

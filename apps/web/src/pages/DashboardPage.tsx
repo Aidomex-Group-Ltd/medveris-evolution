@@ -9,6 +9,7 @@ import { CASHIER_ROLES, DEPARTMENT_QUEUE_ROLES, VISIT_ROLES } from "../lib/roles
 import { useQuery } from "../lib/useQuery";
 import { departmentLabel, workspaceProfile } from "../lib/workspace";
 import type { Queue, QueueItem, QueueSummary, VisitBoardEntry, WorkflowDepartment, WorklistEncounter } from "../lib/types";
+import { PatientIdentifier } from "../components/PatientIdentifier";
 
 interface FeedItem { id: string; title: string; summary: string; contentType: string; publicationDate: string | null; sourceOrganization: string | null }
 
@@ -24,16 +25,16 @@ interface PatientDashboard {
 interface ClinicianDashboard {
   content: FeedItem[];
   contentTotal: number;
-  appointments: Array<{ id: string; startAt: string; durationMinutes: number; reason: string; status: string; publicId: string; givenName: string; familyName: string }>;
-  worklist: Array<{ id: string; state: string; type: string; openedAt: string; publicId: string; givenName: string; familyName: string }>;
+  appointments: Array<{ id: string; startAt: string; durationMinutes: number; reason: string; status: string; publicId: string; patientNumber?: string | null; givenName: string; familyName: string }>;
+  worklist: Array<{ id: string; state: string; type: string; openedAt: string; publicId: string; patientNumber?: string | null; givenName: string; familyName: string }>;
   counts: { resultsAwaitingReview: number; pendingFollowUps: number; outstandingReferrals: number };
 }
 
 interface SpecialistDashboard {
   content: FeedItem[];
   contentTotal: number;
-  diagnosticWorklist: Array<{ id: string; name: string; status: string; priority: string; orderType: string; publicId: string; givenName: string; familyName: string }>;
-  specialtyReferrals: Array<{ id: string; reason: string; priority: string; status: string; toFacility: string | null; publicId: string; givenName: string; familyName: string }>;
+  diagnosticWorklist: Array<{ id: string; name: string; status: string; priority: string; orderType: string; publicId: string; patientNumber?: string | null; givenName: string; familyName: string }>;
+  specialtyReferrals: Array<{ id: string; reason: string; priority: string; status: string; toFacility: string | null; publicId: string; patientNumber?: string | null; givenName: string; familyName: string }>;
   specialties: string[];
 }
 
@@ -343,7 +344,7 @@ function FacilityOverview() {
             <ul className="mv-stack" style={{ listStyle: "none", padding: 0, margin: 0 }}>
               {worklist.data.encounters.slice(0, 4).map((encounter) => (
                 <li key={encounter.id} className="mv-spread">
-                  <div><strong>{encounter.givenName} {encounter.familyName}</strong><div className="mv-small mv-muted"><span className="mv-id">{encounter.publicId}</span> · {encounter.state}</div></div>
+                  <div><strong>{encounter.givenName} {encounter.familyName}</strong><div className="mv-small mv-muted"><PatientIdentifier patient={encounter} /> · {encounter.state}</div></div>
                   <Link className="mv-button mv-button--secondary mv-button--sm" to={`/encounters/${encounter.id}`}>Open chart</Link>
                 </li>
               ))}
@@ -386,7 +387,7 @@ function FacilityOverview() {
             {specialistDashboard.loading ? <LoadingState /> : specialistDashboard.error ? <ErrorState message={specialistDashboard.error} onRetry={specialistDashboard.reload} /> : !specialistDashboard.data?.diagnosticWorklist.length ? <EmptyState title="Worklist is clear" description="No diagnostic items are awaiting specialty handling." /> : (
               <ul className="mv-stack" style={{ listStyle: "none", padding: 0, margin: 0 }}>
                 {specialistDashboard.data.diagnosticWorklist.slice(0, 6).map((item) => (
-                  <li key={item.id} className="mv-spread"><span>{item.name}<div className="mv-small mv-muted">{item.givenName} {item.familyName} · <span className="mv-id">{item.publicId}</span></div></span><Badge tone={item.priority === "emergency" ? "danger" : item.priority === "urgent" ? "warning" : "neutral"}>{item.priority}</Badge></li>
+                  <li key={item.id} className="mv-spread"><span>{item.name}<div className="mv-small mv-muted">{item.givenName} {item.familyName} · <PatientIdentifier patient={item} /></div></span><Badge tone={item.priority === "emergency" ? "danger" : item.priority === "urgent" ? "warning" : "neutral"}>{item.priority}</Badge></li>
                 ))}
               </ul>
             )}

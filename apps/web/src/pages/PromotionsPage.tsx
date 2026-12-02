@@ -7,7 +7,7 @@ import { useAction } from "../lib/useAction";
 import { useQuery } from "../lib/useQuery";
 import { ExternalOpportunitiesCard } from "../components/ExternalContent";
 
-interface ProviderFacility { id: string; publicId: string; name: string; publicationStatus: string }
+interface ProviderFacility { id: string; publicId: string; patientNumber?: string | null; name: string; publicationStatus: string }
 
 interface Package {
   id: string;
@@ -30,7 +30,7 @@ interface Campaign {
   id: string;
   packageNameSnapshot: string;
   facilityName: string;
-  publicId: string;
+  publicId: string; patientNumber?: string | null;
   placementSurface: string;
   amountSnapshot: string | number;
   currencySnapshot: string;

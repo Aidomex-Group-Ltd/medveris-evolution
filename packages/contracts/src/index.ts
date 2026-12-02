@@ -16,6 +16,7 @@ import {
   SERVICE_CATEGORY_CODES,
   WORKFLOW_DEPARTMENTS,
   WORKSPACE_KINDS,
+  normalizePatientNumber,
 } from "@medveris/domain";
 
 export const uuidSchema = z.string().uuid();
@@ -42,6 +43,25 @@ export function normalizePatientPublicId(input: string): string {
 export const publicPatientIdSchema = z.preprocess(
   (value) => (typeof value === "string" ? normalizePatientPublicId(value) : value),
   z.string().regex(/^MV-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/),
+);
+
+/** The canonical MVS-XXX-NNN patient number. */
+export const patientNumberSchema = z.preprocess(
+  (value) => (typeof value === "string" ? normalizePatientNumber(value) : value),
+  z.string().regex(/^MVS-[A-Z]{3}-[0-9]{3,}$/, "Use the patient identifier format MVS-FMC-001"),
+);
+
+/**
+ * A lookup accepts either the human-readable PT ID or the permanent legacy public ID. The API keeps
+ * resolving the latter so old cards, integrations and links remain valid.
+ */
+export const patientIdentifierSchema = z.preprocess(
+  (value) => {
+    if (typeof value !== "string") return value;
+    const patientNumber = normalizePatientNumber(value);
+    return patientNumber !== value.trim() || /^\s*MVS/i.test(value) ? patientNumber : normalizePatientPublicId(value);
+  },
+  z.string().regex(/^(MVS-[A-Z]{3}-[0-9]{3,}|MV-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4})$/, "Use the patient identifier format MVS-FMC-001"),
 );
 
 export const roleSchema = z.enum([
@@ -192,17 +212,20 @@ export const createPatientByStaffSchema = z.object({
   email: z.string().email().max(254).optional().or(z.literal("")),
   identityConfidence: z.enum(["confirmed-document", "confirmed-verbal", "temporary", "uncertain"]).default("confirmed-verbal"),
   assistedWithoutContactDetails: z.boolean().default(false),
+  /** Set only after staff reviewed the duplicate candidates and confirmed this is a distinct person. */
+  confirmDuplicate: z.boolean().default(false),
+  duplicateReason: z.string().trim().min(3).max(500).optional(),
 });
 
 export const resolvePatientSchema = z.object({
-  publicId: publicPatientIdSchema,
+  publicId: patientIdentifierSchema,
   familyName: z.string().trim().min(1).max(120),
   dateOfBirth: z.string().date(),
 });
 
 /** Enrol an existing global patient at this facility after identity is confirmed (same proof as resolve). */
 export const enrollPatientSchema = z.object({
-  publicId: publicPatientIdSchema,
+  publicId: patientIdentifierSchema,
   familyName: z.string().trim().min(1).max(120),
   dateOfBirth: z.string().date(),
 });

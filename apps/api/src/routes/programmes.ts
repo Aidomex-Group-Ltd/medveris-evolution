@@ -61,7 +61,7 @@ programmeRoutes.get("/programmes/:id/enrolments", async (c) => {
   const auth = c.get("auth")!;
   const id = uuidSchema.parse(c.req.param("id"));
   const rows = await withStaffActor(c, async (tx) => tx`
-    select e.*, p.public_id, p.given_name, p.family_name,
+    select e.*, p.public_id, p.patient_number, p.given_name, p.family_name,
            (select cp.version from care_plans cp where cp.enrolment_id = e.id order by cp.version desc limit 1) as latest_care_plan_version
       from programme_enrolments e join patients p on p.id = e.patient_id
      where e.programme_id = ${id} and e.tenant_id = ${auth.activeTenant!.id}

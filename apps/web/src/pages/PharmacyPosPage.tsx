@@ -12,12 +12,12 @@ interface CatalogItem {
   prescriptionOnly: boolean; lotTracked: boolean; expiryTracked: boolean; availableQuantity: number;
 }
 interface Location { id: string; name: string; locationType: string; status: string }
-interface PatientRow { id: string; publicId: string; givenName: string; familyName: string; dateOfBirth: string | null; sex: string; localMrn: string | null }
+interface PatientRow { id: string; publicId: string; patientNumber?: string | null; givenName: string; familyName: string; dateOfBirth: string | null; sex: string; localMrn: string | null }
 interface PrescriptionItem { id: string; itemId: string; name: string; doseText: string; route: string; frequency: string; quantity: number; repeatsAllowed: number; repeatsUsed: number; dispensedQuantity: number; directions: string | null; prescriptionOnly: boolean }
 interface Prescription {
   id: string; reference: string; status: string; issuedOn: string; expiresOn: string | null; notes: string | null; version: number;
   createdAt: string;
-  patientId: string; publicId: string; givenName: string; familyName: string; prescriberName: string; items: PrescriptionItem[] | null;
+  patientId: string; publicId: string; patientNumber?: string | null; givenName: string; familyName: string; prescriberName: string; items: PrescriptionItem[] | null;
 }
 interface SaleRow {
   id: string; saleNumber: string; status: string; currency: string; subtotal: number; discount: number; tax: number; total: number;

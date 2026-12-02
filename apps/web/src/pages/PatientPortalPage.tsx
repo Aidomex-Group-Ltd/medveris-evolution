@@ -2,6 +2,7 @@ import { Badge, Card, DataList, EmptyState, ErrorState, LoadingState, PageHeader
 import { useState } from "react";
 import { useQuery } from "../lib/useQuery";
 import type { AuditEventRow, PatientPortalProfile, PatientRecords } from "../lib/types";
+import { PatientIdentifier } from "../components/PatientIdentifier";
 
 type View = "released" | "observations" | "conditions" | "allergies" | "appointments";
 
@@ -20,7 +21,7 @@ export function PatientPortalPage() {
     <div className="mv-stack">
       <PageHeader eyebrow="Patient portal" title={`${patient.givenName} ${patient.familyName}`} description="This view contains only records released by their source facility. Source and author remain visible." />
       <div className="mv-patient-banner">
-        <div><strong className="mv-id">{patient.publicId}</strong><div className="mv-patient-banner__meta"><span>DOB {patient.dateOfBirth}</span><span>{patient.sex}</span><span>Identity confidence: {patient.identityConfidence}</span></div></div>
+        <div><PatientIdentifier patient={patient} /><div className="mv-patient-banner__meta"><span>DOB {patient.dateOfBirth}</span><span>{patient.sex}</span><span>Identity confidence: {patient.identityConfidence}</span></div></div>
         <Badge tone="info">Identity locator — not a password</Badge>
       </div>
       <div className="mv-grid mv-grid--2">

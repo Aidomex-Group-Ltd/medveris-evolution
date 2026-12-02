@@ -184,7 +184,7 @@ deviceRoutes.get("/device-alerts", async (c) => {
   assertWardAccess(requestActor(c));
   const auth = c.get("auth")!;
   const rows = await withStaffActor(c, async (tx) => tx`
-    select da.*, devobs.measured_at, devobs.native_code, devobs.value_num, devobs.unit_code, p.public_id, p.given_name, p.family_name,
+    select da.*, devobs.measured_at, devobs.native_code, devobs.value_num, devobs.unit_code, p.public_id, p.patient_number, p.given_name, p.family_name,
            d.serial, d.manufacturer, d.model
       from device_alerts da join device_observations devobs on devobs.id = da.device_observation_id
       join patients p on p.id = devobs.patient_id join devices d on d.id = devobs.device_id

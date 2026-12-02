@@ -196,7 +196,7 @@ workflowRoutes.get("/encounters/:id/workflow", async (c) => {
   const scoped = departmentOnly(actor);
   const data = await withStaffActor(c, async (tx) => {
     const encounter = await requireRows(await tx`
-      select e.id, e.state, e.type, e.opened_at, e.closed_at, e.patient_id, p.public_id, p.given_name, p.family_name, p.date_of_birth, p.sex
+      select e.id, e.state, e.type, e.opened_at, e.closed_at, e.patient_id, p.public_id, p.patient_number, p.given_name, p.family_name, p.date_of_birth, p.sex
         from encounters e join patients p on p.id = e.patient_id
        where e.id = ${id} and e.tenant_id = ${tenantId}
        ${scoped ? tx`and exists (select 1 from care_recommendations r where r.encounter_id = e.id and r.target_department = any(${scoped}::text[]))` : tx``}
@@ -490,7 +490,7 @@ workflowRoutes.get("/work-queues/:department", async (c) => {
   const rows = await withStaffActor(c, async (tx) => {
     const found = await tx`
       select ${RECOMMENDATION_SELECT(tx)},
-             p.public_id, p.given_name, p.family_name, p.date_of_birth, p.sex,
+             p.public_id, p.patient_number, p.given_name, p.family_name, p.date_of_birth, p.sex,
              e.state as encounter_state, e.reason as encounter_reason, e.opened_at as encounter_opened_at
         from care_recommendations r
         join users cu on cu.id = r.created_by
@@ -599,7 +599,7 @@ workflowRoutes.get("/visits/board", async (c) => {
   const cashier = canTakePayments(actor);
   const scoped = departmentOnly(actor);
   const rows = await withStaffActor(c, async (tx) => tx`
-    select e.id, e.state, e.type, e.opened_at, e.closed_at, e.patient_id, p.public_id, p.given_name, p.family_name, p.date_of_birth, p.sex,
+    select e.id, e.state, e.type, e.opened_at, e.closed_at, e.patient_id, p.public_id, p.patient_number, p.given_name, p.family_name, p.date_of_birth, p.sex,
            coalesce(r.requested, 0) as requested, coalesce(r.active, 0) as active, coalesce(r.completed, 0) as completed,
            coalesce(r.closed, 0) as closed, coalesce(r.unbilled, 0) as unbilled_requests, coalesce(r.unpaid, 0) as unpaid_requests,
            coalesce(r.paid, 0) as paid_requests, coalesce(su.unbilled, 0) as unbilled_supplies,

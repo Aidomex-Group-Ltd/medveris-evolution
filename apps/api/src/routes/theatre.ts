@@ -61,7 +61,7 @@ theatreRoutes.get("/theatre-cases", async (c) => {
   const rows = await withStaffActor(c, async (tx) => tx`
     select tc.id, tc.patient_id, tc.encounter_id, tc.admission_id, tc.procedure_name, tc.procedure_coding,
            tc.laterality, tc.site, tc.urgency, tc.scheduled_at, tc.theatre_id, tc.surgeon_user_id,
-           tc.anesthetist_user_id, tc.status, tc.version, p.public_id, p.given_name, p.family_name,
+           tc.anesthetist_user_id, tc.status, tc.version, p.public_id, p.patient_number, p.given_name, p.family_name,
            t.name as theatre_name, u.display_name as surgeon_name
       from theatre_cases tc join patients p on p.id = tc.patient_id
       left join theatres t on t.id = tc.theatre_id left join users u on u.id = tc.surgeon_user_id
@@ -113,7 +113,7 @@ theatreRoutes.get("/theatre-cases/:id", async (c) => {
   const id = uuidSchema.parse(c.req.param("id"));
   const data = await withStaffActor(c, async (tx) => {
     const tc = await requireRows(await tx`
-      select tc.*, p.public_id, p.given_name, p.family_name, p.date_of_birth, p.sex, t.name as theatre_name
+      select tc.*, p.public_id, p.patient_number, p.given_name, p.family_name, p.date_of_birth, p.sex, t.name as theatre_name
         from theatre_cases tc join patients p on p.id = tc.patient_id left join theatres t on t.id = tc.theatre_id
        where tc.id = ${id} and tc.tenant_id = ${auth.activeTenant!.id}
     `, "Theatre case not found");

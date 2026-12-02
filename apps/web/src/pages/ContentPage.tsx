@@ -6,6 +6,7 @@ import { useAction } from "../lib/useAction";
 import { useQuery } from "../lib/useQuery";
 import type { Role } from "../lib/types";
 import { ExternalSourcesCard, promptNote, useContentFeeds } from "../components/ExternalContent";
+import { PatientIdentifier } from "../components/PatientIdentifier";
 
 type Tab = "feed" | "saved" | "opportunities" | "editorial" | "governance";
 
@@ -69,7 +70,7 @@ interface EditorialItem { id: string; contentType: string; slug: string; title: 
 
 interface RoleGrant { id: string; userId: string; userName: string; email: string; role: string; departmentName: string | null; status: string; scopeNote: string | null; startsAt: string; expiresAt: string | null; requestedByName: string | null; approvedByName: string | null }
 
-interface CareTeamMember { id: string; patientId: string; publicId: string; givenName: string; familyName: string; userName: string | null; relationship: string; departmentName: string | null; status: string; startsAt: string; endsAt: string | null }
+interface CareTeamMember { id: string; patientId: string; publicId: string; patientNumber?: string | null; givenName: string; familyName: string; userName: string | null; relationship: string; departmentName: string | null; status: string; startsAt: string; endsAt: string | null }
 
 const CONTENT_TYPES = [
   ["public-health-advisory", "Public-health advisory"],
@@ -604,7 +605,7 @@ function GovernanceWorkspace({ can, roles }: { can: (permission: string) => bool
               <Table head={["Patient", "Member", "Status", "Actions"]}>
                 {careTeam.data.assignments.map((row) => (
                   <tr key={row.id}>
-                    <td><strong>{row.givenName} {row.familyName}</strong><div className="mv-small mv-muted"><span className="mv-id">{row.publicId}</span> · {human(row.relationship)}</div></td>
+                    <td><strong>{row.givenName} {row.familyName}</strong><div className="mv-small mv-muted"><PatientIdentifier patient={row} /> · {human(row.relationship)}</div></td>
                     <td>{row.userName ?? "—"}{row.departmentName ? <div className="mv-small mv-muted">{row.departmentName}</div> : null}</td>
                     <td><Badge tone={row.status === "active" ? "success" : "neutral"}>{human(row.status)}</Badge></td>
                     <td>{canManageTeam && row.status === "active" ? <Button size="sm" variant="ghost" onClick={() => void revokeTeam(row.id)} disabled={action.busy !== null}>Revoke</Button> : <span className="mv-small mv-muted">—</span>}</td>

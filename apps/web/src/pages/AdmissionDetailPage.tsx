@@ -10,7 +10,7 @@ import { MemberPicker } from "../components/Pickers";
 interface Admission {
   id: string; patientId: string; encounterId: string; wardType: string; status: string; version: number;
   reason: string; summary: string | null; dispositionReason: string | null; admittedAt: string; dischargedAt: string | null;
-  publicId: string; givenName: string; familyName: string; dateOfBirth: string; sex: string;
+  publicId: string; patientNumber?: string | null; givenName: string; familyName: string; dateOfBirth: string; sex: string;
 }
 interface Bed { id: string; wardId: string; label: string; status: string; version: number; wardName: string }
 interface BedAssignment { id: string; bedId: string; assignedAt: string; releasedAt: string | null; label: string; wardName: string }

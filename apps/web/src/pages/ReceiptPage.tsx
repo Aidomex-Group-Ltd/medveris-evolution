@@ -2,13 +2,14 @@ import { Link, useParams } from "react-router-dom";
 import { Badge, Button, Card, ErrorState, LoadingState, Notice } from "@medveris/ui";
 import { formatDateTime, formatMoney } from "../lib/format";
 import { useQuery } from "../lib/useQuery";
+import { PatientIdentifier } from "../components/PatientIdentifier";
 
 interface Receipt {
   number: string;
   facility: { name: string; city: string | null; district: string | null };
   invoiceNumber: string;
   currency: string;
-  patient: { publicId: string; name: string };
+  patient: { publicId: string; patientNumber?: string | null; name: string };
   items: Array<{ description: string; quantity: number; unitPrice: number; amount: number }>;
   total: number;
   amount: number;
@@ -49,7 +50,7 @@ export function ReceiptPage() {
           <tbody>
             <tr><td>Receipt</td><td className="mv-id">{r.number}</td></tr>
             <tr><td>Bill</td><td>{r.invoiceNumber}</td></tr>
-            <tr><td>Patient</td><td>{r.patient.name}<div className="mv-small mv-muted mv-id">{r.patient.publicId}</div></td></tr>
+            <tr><td>Patient</td><td>{r.patient.name}<div className="mv-small mv-muted"><PatientIdentifier patient={r.patient} /></div></td></tr>
             <tr><td>Date</td><td>{formatDateTime(r.receivedAt)}</td></tr>
             <tr><td>Cashier</td><td>{r.cashier}</td></tr>
           </tbody>

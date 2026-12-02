@@ -3,6 +3,7 @@ import {
   createGrantSchema,
   emergencyOverrideSchema,
   emergencyOverrideRevokeSchema,
+  patientIdentifierSchema,
   publicPatientIdSchema,
   revokeGrantSchema,
   uuidSchema,
@@ -126,7 +127,7 @@ consentRoutes.get("/exchange/grants", async (c) => {
   const auth = c.get("auth")!;
   if (!canReadClinical(actor(c))) throw new ForbiddenError("Clinical access is required");
   const rows = await withStaffActor(c, async (tx) => tx`
-    select g.id, g.patient_id, p.public_id, p.given_name, p.family_name, g.categories, g.purpose, g.legal_basis,
+    select g.id, g.patient_id, p.public_id, p.patient_number, p.given_name, p.family_name, g.categories, g.purpose, g.legal_basis,
            g.starts_at, g.expires_at, g.revoked_at, g.version, g.created_at
       from exchange_grants g join patients p on p.id = g.patient_id
      where g.recipient_tenant_id = ${auth.activeTenant!.id}
@@ -141,10 +142,10 @@ consentRoutes.get("/exchange/patients/:publicId/records", async (c) => {
   assertClinicalRead(a);
   const deps = c.get("deps");
   const auth = c.get("auth")!;
-  const publicId = publicPatientIdSchema.parse(c.req.param("publicId"));
+  const publicId = patientIdentifierSchema.parse(c.req.param("publicId"));
   const grantId = uuidSchema.parse(c.req.query("grantId") ?? "");
   const data = await withStaffActor(c, async (tx) => {
-    const patientRows = await tx`select id, public_id, given_name, family_name from patients where public_id = ${publicId} and merged_into is null limit 1`;
+    const patientRows = await tx`select id, public_id, patient_number, given_name, family_name from patients where (public_id = ${publicId} or patient_number = upper(btrim(${publicId}))) and merged_into is null limit 1`;
     const patient = patientRows[0];
     if (!patient) throw new NotFoundError("Exchange records are not available");
     const grantRows = await tx`
@@ -308,7 +309,7 @@ consentRoutes.get("/emergency-overrides", async (c) => {
   const auth = c.get("auth")!;
   const rows = await withStaffActor(c, async (tx) => tx`
     select eo.id, eo.reason, eo.started_at, eo.expires_at, eo.review_status, eo.review_due_at, eo.reviewed_at, eo.review_note,
-           p.public_id, p.given_name, p.family_name, u.display_name as clinician_name
+           p.public_id, p.patient_number, p.given_name, p.family_name, u.display_name as clinician_name
       from emergency_overrides eo join patients p on p.id = eo.patient_id join users u on u.id = eo.user_id
      where eo.tenant_id = ${auth.activeTenant!.id}
      order by eo.created_at desc limit 100

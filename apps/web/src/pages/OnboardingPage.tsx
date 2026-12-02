@@ -10,7 +10,7 @@ interface OnboardingStep { key: string; label: string; done: boolean; optional?:
 interface OnboardingMe {
   path: string;
   identity: { userId: string; displayName: string; email: string };
-  patient?: { publicId: string; activeProxies: number; requestedProxies: number };
+  patient?: { publicId: string; patientNumber?: string | null; activeProxies: number; requestedProxies: number };
   staff?: {
     staffRef: string; caseId: string | null; caseStatus: string | null; path: string | null;
     catalogueTitleCode: string | null; catalogueCadreCode: string | null; regulatorCodes: string[];
