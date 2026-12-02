@@ -22,30 +22,18 @@ export async function loadE2eEnv(cwd = process.cwd(), env: NodeJS.ProcessEnv = p
   const testEnv = resolve(cwd, ".env.test");
   const loadedEnvFile = existsSync(testEnv) ? testEnv : null;
   if (loadedEnvFile) {
-    try {
-      process.loadEnvFile(loadedEnvFile, { processEnv: env });
-    } catch {
-      // Fallback for runtimes without processEnv option: parse simple KEY=VALUE lines.
-      const { readFileSync } = await import("node:fs");
-      for (const line of readFileSync(loadedEnvFile, "utf8").split(/\r?\n/)) {
-        const m = /^(\w+)=(.*)$/.exec(line);
-        if (m && env[m[1]] === undefined) env[m[1]] = m[2];
-      }
+    const { readFileSync } = await import("node:fs");
+    for (const line of readFileSync(loadedEnvFile, "utf8").split(/\r?\n/)) {
+      const m = /^(\w+)=(.*)$/.exec(line);
+      if (!m) continue;
+      const [, key, value] = m;
+      if (env[key] === undefined || String(env[key]).trim() === "") env[key] = value;
     }
   }
 
   env.APP_ENV = "test";
   env.DEV_SHOW_TOTP_SECRETS = env.DEV_SHOW_TOTP_SECRETS ?? "true";
   if (!env.API_PORT) env.API_PORT = "18787";
-
-  // process.loadEnvFile may not populate a custom processEnv in some runtimes; merge manually.
-  if (loadedEnvFile) {
-    const { readFileSync } = await import("node:fs");
-    for (const line of readFileSync(loadedEnvFile, "utf8").split(/\r?\n/)) {
-      const m = /^(\w+)=(.*)$/.exec(line);
-      if (m && (env[m[1]] === undefined || String(env[m[1]]).trim() === "")) env[m[1]] = m[2];
-    }
-  }
 
   const missing = REQUIRED_E2E_ENV.filter((name) => !env[name] || String(env[name]).trim() === "");
   if (missing.length > 0) {
