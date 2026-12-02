@@ -112,7 +112,7 @@ export function AdmissionDetailPage() {
 
   return (
     <div className="mv-stack">
-      <PageHeader eyebrow="Inpatient" title={`${admission.givenName} ${admission.familyName}`} description={`${admission.publicId} · ${admission.reason}`} actions={<Link className="mv-button mv-button--ghost mv-button--sm" to="/wards">Back to wards</Link>} />
+      <PageHeader eyebrow="Inpatient" title={`${admission.givenName} ${admission.familyName}`} description={`PT ID: ${admission.patientNumber ?? admission.publicId} · ${admission.reason}`} actions={<Link className="mv-button mv-button--ghost mv-button--sm" to="/wards">Back to wards</Link>} />
       {action.error ? <ErrorState message={action.error} /> : null}
       {action.message ? <Notice tone="success">{action.message}</Notice> : null}
       <div className="mv-grid mv-grid--2">

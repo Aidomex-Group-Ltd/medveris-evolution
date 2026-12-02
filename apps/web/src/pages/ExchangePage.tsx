@@ -51,7 +51,7 @@ export function ExchangePage() {
       <div className="mv-grid mv-grid--2">
         <Card title="Open permitted records" description="Provide the exact public ID and select an active grant.">
           <div className="mv-stack">
-            <Field label="Public patient ID" htmlFor="exchange-id"><Input id="exchange-id" value={publicId} onChange={(e) => setPublicId(e.target.value)} placeholder="MV-…" /></Field>
+            <Field label="PT ID or legacy public ID" htmlFor="exchange-id"><Input id="exchange-id" value={publicId} onChange={(e) => setPublicId(e.target.value)} placeholder="MVS-FMC-001" /></Field>
             <Field label="Consent grant">
               <select className="mv-input mv-select" value={grantId} onChange={(e) => setGrantId(e.target.value)}>
                 <option value="">Select an active grant…</option>

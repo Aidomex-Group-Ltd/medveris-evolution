@@ -129,7 +129,7 @@ export function TheatreCasePage() {
 
   return (
     <div className="mv-stack">
-      <PageHeader eyebrow="Theatre" title={record.procedureName} description={`${record.givenName} ${record.familyName} · ${record.publicId}`} actions={<Link className="mv-button mv-button--ghost mv-button--sm" to="/theatre">Back to theatre</Link>} />
+      <PageHeader eyebrow="Theatre" title={record.procedureName} description={`${record.givenName} ${record.familyName} · PT ID: ${record.patientNumber ?? record.publicId}`} actions={<Link className="mv-button mv-button--ghost mv-button--sm" to="/theatre">Back to theatre</Link>} />
       {action.error ? <ErrorState message={action.error} /> : null}
       {action.message ? <Notice tone="success">{action.message}</Notice> : null}
       <Card title="Case">

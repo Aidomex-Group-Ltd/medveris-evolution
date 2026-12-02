@@ -121,7 +121,7 @@ export function InvoiceDetailPage() {
       <PageHeader
         eyebrow="Point of sale"
         title={`Bill ${invoice.number}`}
-        description={`${invoice.givenName} ${invoice.familyName} · ${invoice.publicId}`}
+        description={`${invoice.givenName} ${invoice.familyName} · PT ID: ${invoice.patientNumber ?? invoice.publicId}`}
         actions={<div className="mv-row">
           {invoice.encounterId ? <Link className="mv-button mv-button--secondary mv-button--sm" to={`/pos?encounter=${invoice.encounterId}`}>Visit charges</Link> : null}
           <Link className="mv-button mv-button--ghost mv-button--sm" to="/pos">Back to till</Link>

@@ -30,7 +30,7 @@ export function OrderDetailPage() {
   const { order, items } = detail.data;
   return (
     <div className="mv-stack">
-      <PageHeader eyebrow="Diagnostics" title={`${order.givenName} ${order.familyName}`} description={`${order.publicId} · ${order.orderType} order · ${order.priority}`} actions={<Link className="mv-button mv-button--ghost mv-button--sm" to="/diagnostics">Back to orders</Link>} />
+      <PageHeader eyebrow="Diagnostics" title={`${order.givenName} ${order.familyName}`} description={`PT ID: ${order.patientNumber ?? order.publicId} · ${order.orderType} order · ${order.priority}`} actions={<Link className="mv-button mv-button--ghost mv-button--sm" to="/diagnostics">Back to orders</Link>} />
       <Card title="Order">
         <DataList items={[
           { label: "Status", value: <Badge tone={order.status === "resulted" ? "success" : order.status === "cancelled" ? "neutral" : "info"}>{order.status}</Badge> },
