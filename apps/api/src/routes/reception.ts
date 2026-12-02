@@ -76,6 +76,9 @@ receptionRoutes.post("/reception/patients", async (c) => {
       `;
       if (saved) return { payload: saved.responseBody as { patientId: string; publicId: string; patientNumber: string; duplicateReviewQueued: number }, replayed: true };
     }
+    // Serialise the same identity at this facility so two simultaneous submissions cannot both pass
+    // the duplicate check and create two identities. The lock is transaction-scoped.
+    await tx`select pg_advisory_xact_lock(hashtext(${`patient:register:${auth.activeTenant!.id}:${body.familyName.toLowerCase()}:${body.givenName.toLowerCase()}:${body.dateOfBirth}`}))`;
     // Duplicate detection happens before the identity or number is created. A match is a hard stop
     // unless staff explicitly reviewed it and recorded why this is a different person.
     const duplicates = await findPossibleDuplicates(tx, auth.activeTenant!.id, body);
