@@ -103,7 +103,7 @@ test("an existing account signs in from the invitation and returns to it to acce
     data: { email, password, givenName: "Synthetic", familyName: "Existing", dateOfBirth: "1990-01-01", legal: await legalAcceptance(page.request) },
   })).status()).toBe(201);
 
-  const admin = await playwright.request.newContext({ baseURL: "http://localhost:5173" });
+  const admin = await playwright.request.newContext({ baseURL: process.env.E2E_BASE_URL ?? "http://127.0.0.1:5174" });
   const challenge = await (await admin.post("/api/v1/auth/login", { data: { email: "admin@medveris.local", password: SEED_PASSWORD } })).json();
   const { code } = await (await admin.get("/api/v1/auth/totp/dev?email=admin%40medveris.local")).json();
   const { csrfToken } = await (await admin.post("/api/v1/auth/login/mfa", { data: { challengeId: challenge.challengeId, code } })).json();

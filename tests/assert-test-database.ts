@@ -1,5 +1,5 @@
-export function assertTestDatabase(urlName = "DATABASE_URL"): void {
-  const url = process.env[urlName];
+export function assertTestDatabase(urlName = "DATABASE_URL", env: NodeJS.ProcessEnv = process.env): void {
+  const url = env[urlName];
   if (!url) throw new Error(`${urlName} is required for tests`);
   const parsed = new URL(url);
   const host = parsed.hostname;

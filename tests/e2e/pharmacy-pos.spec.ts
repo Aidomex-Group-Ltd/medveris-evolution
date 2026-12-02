@@ -26,7 +26,7 @@ async function signInStaff(page: Page, email: string): Promise<void> {
 }
 
 async function session(browser: Browser, email: string, tenantId?: string): Promise<Session> {
-  const context = await browser.newContext({ baseURL: "http://localhost:5173" });
+  const context = await browser.newContext({ baseURL: process.env.E2E_BASE_URL ?? "http://127.0.0.1:5174" });
   const page = await context.newPage();
   await signInStaff(page, email);
   let csrf = (await (await page.request.get("/api/v1/me")).json()).csrfToken as string;

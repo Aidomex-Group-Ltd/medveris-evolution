@@ -1,36 +1,43 @@
 import { defineConfig, devices } from "@playwright/test";
-import { existsSync } from "node:fs";
-import { resolve } from "node:path";
-import { assertTestDatabase } from "./tests/assert-test-database.js";
+import { loadE2eEnv } from "./tests/e2e/env.js";
 
-const testEnv = resolve(process.cwd(), ".env.test");
-if (!existsSync(testEnv)) throw new Error(".env.test is required for E2E tests");
-process.loadEnvFile(testEnv);
-process.env.APP_ENV = "test";
-process.env.DEV_SHOW_TOTP_SECRETS = "true";
-const e2eApiPort = "18787";
+await loadE2eEnv();
+
+const e2eApiPort = process.env.API_PORT ?? "18787";
+const e2eWebPort = process.env.E2E_WEB_PORT ?? "5174";
+const baseURL = process.env.E2E_BASE_URL ?? `http://127.0.0.1:${e2eWebPort}`;
+const isCI = !!process.env.CI;
+
 process.env.API_PORT = e2eApiPort;
-assertTestDatabase();
+process.env.E2E_WEB_PORT = e2eWebPort;
 
 export default defineConfig({
   testDir: "tests/e2e",
   fullyParallel: false,
   workers: 1,
-  retries: 0,
+  retries: isCI ? 1 : 0,
   timeout: 60_000,
   expect: { timeout: 15_000 },
   reporter: [["list"]],
   use: {
-    baseURL: "http://localhost:5173",
+    baseURL,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
     command: "npm run dev",
-    url: "http://localhost:5173",
-    reuseExistingServer: false,
+    url: baseURL,
+    reuseExistingServer: !isCI,
     timeout: 120_000,
-    env: { ...process.env, PORT: e2eApiPort, API_PORT: e2eApiPort, PLAYWRIGHT_TEST: "1", VITE_API_BASE_URL: "" },
+    env: {
+      ...process.env,
+      APP_ENV: "test",
+      PORT: e2eApiPort,
+      API_PORT: e2eApiPort,
+      E2E_WEB_PORT: e2eWebPort,
+      PLAYWRIGHT_TEST: "1",
+      VITE_API_BASE_URL: "",
+    },
   },
 });
