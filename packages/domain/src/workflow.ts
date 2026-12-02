@@ -136,3 +136,17 @@ export function maskMsisdn(msisdn: string): string {
   if (msisdn.length < 7) return "•••";
   return `${msisdn.slice(0, 4)}${"•".repeat(msisdn.length - 7)}${msisdn.slice(-3)}`;
 }
+
+/**
+ * The mobile-money network a Ugandan number belongs to, used to label the prompt and to reject a
+ * number that does not match the network the payer chose. Only the MTN/Airtel ranges accepted by
+ * `normalizeUgandaMsisdn` are recognised.
+ */
+export function ugandaMobileNetwork(msisdn: string): "mtn" | "airtel" | null {
+  const normalized = normalizeUgandaMsisdn(msisdn);
+  if (!normalized) return null;
+  const prefix = normalized.slice(3, 5);
+  if (["76", "77", "78"].includes(prefix)) return "mtn";
+  if (["70", "74", "75"].includes(prefix)) return "airtel";
+  return null;
+}

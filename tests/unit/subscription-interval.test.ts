@@ -5,8 +5,10 @@ import {
   billingIntervalPeriod,
   checkoutDisclosure,
   exchangeRateIsStaleHours,
+  roundUgx,
   SEAT_PRICE_USD_MINOR,
   seatAmountUsdMinor,
+  ugxRoundingLabel,
   usdMinorToUgx,
 } from "@medveris/domain";
 
@@ -39,12 +41,22 @@ describe("subscription billing intervals", () => {
     expect(() => seatAmountUsdMinor(2.5)).toThrow();
   });
 
-  it("converts to whole shillings by rounding up, never down (single rounding)", () => {
+  it("converts to payable shillings, rounding up to the nearest UGX 100 by default", () => {
     expect(usdMinorToUgx(300, 3800)).toBe(11_400);
-    expect(usdMinorToUgx(50, 3811.37)).toBe(1906);
+    expect(usdMinorToUgx(50, 3811.37)).toBe(2_000);
     expect(() => usdMinorToUgx(50, 0)).toThrow();
     expect(() => usdMinorToUgx(0, 3800)).toThrow();
     expect(() => usdMinorToUgx(-50, 3800)).toThrow();
+  });
+
+  it("supports whole-shilling and nearest-step rounding", () => {
+    expect(usdMinorToUgx(50, 3811.37, { mode: "up", step: 1 })).toBe(1_906);
+    expect(usdMinorToUgx(50, 3811.37, { mode: "nearest", step: 100 })).toBe(1_900);
+    expect(roundUgx(1_901, { mode: "up", step: 100 })).toBe(2_000);
+    expect(roundUgx(1_949, { mode: "nearest", step: 100 })).toBe(1_900);
+    expect(roundUgx(1_950, { mode: "nearest", step: 100 })).toBe(2_000);
+    expect(ugxRoundingLabel({ mode: "up", step: 100 })).toBe("rounded up to the nearest UGX 100");
+    expect(ugxRoundingLabel({ mode: "nearest", step: 1 })).toBe("rounded to the nearest shilling");
   });
 
   it("treats a rate older than FX_MAX_AGE_HOURS as stale at the boundary", () => {

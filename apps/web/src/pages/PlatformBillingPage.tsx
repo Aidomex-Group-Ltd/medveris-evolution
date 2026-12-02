@@ -64,6 +64,7 @@ export function PlatformBillingPage() {
         </Card>
       )}
       <PlansCard />
+      <PricingCard />
     </div>
   );
 }
@@ -270,6 +271,226 @@ function PlansCard() {
           ))}
         </Table>
       )}
+    </Card>
+  );
+}
+
+
+interface PricingSettings { automaticConversionEnabled: boolean; cacheValidityHours: number; updatedAt: string | null; note: string | null }
+interface CachedRate { base: string; quote: string; rate: number; provider: string; providerTimestamp: string | null; fetchedAt: string }
+interface ManualRate { id: string; rate: number; setAt: string; expiresAt: string; note: string | null }
+interface LocalPrice {
+  id: string; planId: string; code: string; name: string; billingInterval: string;
+  baseCurrency: string; basePriceMinor: number; currency: string; localPriceMinor: number;
+  pricingSource: string; effectiveFrom: string; effectiveTo: string | null; active: boolean; note: string | null; createdAt: string;
+}
+interface FxFailure { id: string; outcome: string; reason: string; provider: string | null; planId: string | null; correlationId: string | null; occurredAt: string }
+interface FailedCheckout {
+  id: string; externalReference: string; provider: string; status: string; amountUgx: number; pricingSource: string;
+  providerReference: string | null; failureReason: string | null; statusDetail: string | null; createdAt: string;
+}
+interface PricingData {
+  settings: PricingSettings; cachedRate: CachedRate | null; manualRates: ManualRate[]; localPrices: LocalPrice[];
+  failures: FxFailure[]; failedCheckouts: FailedCheckout[];
+}
+
+const INTERVAL_OPTIONS = ["daily", "weekly", "monthly", "quarterly", "annually"] as const;
+const ugx = (minor: number) => `UGX ${minor.toLocaleString("en-UG")}`;
+
+function PricingCard() {
+  const pricing = useQuery<PricingData>("/platform/billing/pricing");
+  const plans = useQuery<{ plans: Plan[] }>("/platform/billing/plans");
+  const action = useAction();
+  const [automatic, setAutomatic] = useState("true");
+  const [hours, setHours] = useState("24");
+  const [settingsReady, setSettingsReady] = useState(false);
+  const [rate, setRate] = useState("");
+  const [rateExpiry, setRateExpiry] = useState("");
+  const [rateNote, setRateNote] = useState("");
+  const [planId, setPlanId] = useState("");
+  const [interval, setInterval] = useState<(typeof INTERVAL_OPTIONS)[number]>("monthly");
+  const [localPrice, setLocalPrice] = useState("");
+
+  if (pricing.data && !settingsReady) {
+    setAutomatic(pricing.data.settings.automaticConversionEnabled ? "true" : "false");
+    setHours(String(pricing.data.settings.cacheValidityHours));
+    setSettingsReady(true);
+  }
+
+  async function saveSettings(event: FormEvent) {
+    event.preventDefault();
+    const parsed = Number(hours);
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 720) {
+      action.setError("Cache validity must be a whole number of hours between 1 and 720.");
+      return;
+    }
+    await action.run("settings", async () => {
+      await api("/platform/billing/pricing/settings", {
+        method: "POST", body: { automaticConversionEnabled: automatic === "true", cacheValidityHours: parsed },
+      });
+      pricing.reload();
+      return "Pricing settings saved.";
+    });
+  }
+
+  async function saveRate(event: FormEvent) {
+    event.preventDefault();
+    const parsed = Number(rate);
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      action.setError("Enter a positive UGX per USD rate.");
+      return;
+    }
+    if (!rateExpiry) {
+      action.setError("Choose when the fallback rate expires.");
+      return;
+    }
+    await action.run("rate", async () => {
+      await api("/platform/billing/pricing/fx/manual-rate", {
+        method: "POST",
+        body: { rate: parsed, expiresAt: new Date(rateExpiry).toISOString(), ...(rateNote.trim() ? { note: rateNote.trim() } : {}) },
+      });
+      setRate(""); setRateExpiry(""); setRateNote("");
+      pricing.reload();
+      return "Fallback rate recorded.";
+    });
+  }
+
+  async function saveLocalPrice(event: FormEvent) {
+    event.preventDefault();
+    const parsed = Number(localPrice);
+    if (!planId) {
+      action.setError("Choose a plan.");
+      return;
+    }
+    if (!Number.isInteger(parsed) || parsed <= 0) {
+      action.setError("Enter a positive whole-shilling price.");
+      return;
+    }
+    await action.run("local-price", async () => {
+      await api(`/platform/billing/plans/${planId}/local-price`, {
+        method: "POST", body: { billingInterval: interval, currency: "UGX", localPriceUgx: parsed },
+      });
+      setLocalPrice("");
+      pricing.reload();
+      return "Local price activated for new checkouts.";
+    });
+  }
+
+  async function deactivate(price: LocalPrice) {
+    if (!window.confirm(`Retire the ${price.name} ${price.billingInterval} local price?`)) return;
+    await action.run(price.id, async () => {
+      await api(`/platform/billing/plans/${price.planId}/local-price/${price.id}/deactivate`, { method: "POST" });
+      pricing.reload();
+      return "Local price retired.";
+    });
+  }
+
+  if (pricing.loading && !pricing.data) return <LoadingState />;
+  if (pricing.error) return <ErrorState message={pricing.error} onRetry={pricing.reload} />;
+  if (!pricing.data) return null;
+  const data = pricing.data;
+  const approvedPlans = (plans.data?.plans ?? []).filter((plan) => plan.status === "approved" && plan.monthlyPriceMinor != null);
+
+  return (
+    <Card title="Currency and local pricing" description="Automatic USD→UGX conversion uses a cached provider rate. Administrator local prices take precedence for the matching plan and interval.">
+      {action.error ? <ErrorState message={action.error} /> : null}
+      {action.message ? <Notice tone="success">{action.message}</Notice> : null}
+
+      <div className="mv-note">
+        <div className="mv-spread">
+          <strong>Current provider rate</strong>
+          <span className="mv-small mv-muted">{data.cachedRate ? `${data.cachedRate.rate.toLocaleString("en-US", { maximumFractionDigits: 4 })} UGX per USD` : "No cached rate"}</span>
+        </div>
+        <p className="mv-small mv-muted">
+          {data.cachedRate
+            ? `${data.cachedRate.provider} · fetched ${formatDateTime(data.cachedRate.fetchedAt)}${data.cachedRate.providerTimestamp ? ` · published ${formatDateTime(data.cachedRate.providerTimestamp)}` : ""}`
+            : "Checkout fails closed until a provider, cached or fallback rate is available."}
+        </p>
+      </div>
+
+      <form className="mv-stack mv-note" onSubmit={saveSettings}>
+        <strong>Automatic conversion</strong>
+        <div className="mv-form-grid">
+          <Field label="Enabled" htmlFor="pricing-auto"><Select id="pricing-auto" value={automatic} onChange={(event) => setAutomatic(event.target.value)}>
+            <option value="true">Yes — convert automatically</option><option value="false">No — require a local or fallback rate</option>
+          </Select></Field>
+          <Field label="Cached rate validity (hours)" htmlFor="pricing-hours"><Input id="pricing-hours" value={hours} onChange={(event) => setHours(event.target.value)} inputMode="numeric" /></Field>
+        </div>
+        <div><Button type="submit" size="sm" disabled={action.busy !== null}>Save settings</Button></div>
+      </form>
+
+      <form className="mv-stack mv-note" onSubmit={saveRate}>
+        <strong>Operator fallback rate</strong>
+        <p className="mv-small mv-muted">Used only when no fresh provider or cached rate exists. It never overrides automatic conversion.</p>
+        <div className="mv-form-grid">
+          <Field label="UGX per USD" htmlFor="pricing-rate"><Input id="pricing-rate" value={rate} onChange={(event) => setRate(event.target.value)} inputMode="decimal" placeholder="3800" /></Field>
+          <Field label="Expires at" htmlFor="pricing-rate-expiry"><Input id="pricing-rate-expiry" type="datetime-local" value={rateExpiry} onChange={(event) => setRateExpiry(event.target.value)} /></Field>
+          <Field label="Note (optional)" htmlFor="pricing-rate-note"><Input id="pricing-rate-note" value={rateNote} onChange={(event) => setRateNote(event.target.value)} maxLength={500} /></Field>
+        </div>
+        <div><Button type="submit" size="sm" variant="secondary" disabled={action.busy !== null}>Record fallback rate</Button></div>
+      </form>
+
+      <form className="mv-stack mv-note" onSubmit={saveLocalPrice}>
+        <strong>Plan local price</strong>
+        <div className="mv-form-grid">
+          <Field label="Plan" htmlFor="pricing-plan"><Select id="pricing-plan" value={planId} onChange={(event) => setPlanId(event.target.value)}>
+            <option value="">Choose a plan</option>
+            {approvedPlans.map((plan) => <option key={plan.id} value={plan.id}>{plan.name} ({plan.code})</option>)}
+          </Select></Field>
+          <Field label="Interval" htmlFor="pricing-interval"><Select id="pricing-interval" value={interval} onChange={(event) => setInterval(event.target.value as typeof interval)}>
+            {INTERVAL_OPTIONS.map((value) => <option key={value} value={value}>{value}</option>)}
+          </Select></Field>
+          <Field label="UGX price" htmlFor="pricing-local"><Input id="pricing-local" value={localPrice} onChange={(event) => setLocalPrice(event.target.value)} inputMode="numeric" placeholder="45000" /></Field>
+        </div>
+        <div><Button type="submit" size="sm" disabled={action.busy !== null}>Activate local price</Button></div>
+      </form>
+
+      <Table head={["Plan", "Interval", "Local price", "USD base", "Effective", "Status", ""]} caption="Plan local prices">
+        {data.localPrices.map((price) => (
+          <tr key={price.id}>
+            <td>{price.name}<div className="mv-small mv-muted mv-id">{price.code}</div></td>
+            <td>{price.billingInterval}</td>
+            <td className="mv-money">{ugx(price.localPriceMinor)}</td>
+            <td className="mv-money">{cents(price.basePriceMinor)}</td>
+            <td className="mv-small">{formatDate(price.effectiveFrom)} – {price.effectiveTo ? formatDate(price.effectiveTo) : "open"}</td>
+            <td><Badge tone={price.active ? "success" : "neutral"}>{price.active ? "active" : "retired"}</Badge></td>
+            <td>{price.active ? <Button size="sm" variant="ghost" onClick={() => void deactivate(price)} disabled={action.busy !== null}>Retire</Button> : null}</td>
+          </tr>
+        ))}
+      </Table>
+
+      <Card title="Recent FX failures">
+        {!data.failures.length ? <EmptyState title="No failures" description="Provider, cache and fallback failures are recorded here." /> : (
+          <Table head={["When", "Outcome", "Provider", "Reason", "Plan"]} caption="FX failures">
+            {data.failures.map((failure) => (
+              <tr key={failure.id}>
+                <td className="mv-small">{formatDateTime(failure.occurredAt)}</td>
+                <td><Badge tone="danger">{failure.outcome}</Badge></td>
+                <td>{failure.provider ?? "—"}</td>
+                <td className="mv-small">{failure.reason}</td>
+                <td className="mv-small mv-id">{failure.planId ?? "—"}</td>
+              </tr>
+            ))}
+          </Table>
+        )}
+      </Card>
+
+      <Card title="Failed payment requests">
+        {!data.failedCheckouts.length ? <EmptyState title="No failed requests" description="Failed, expired and indeterminate checkouts appear here." /> : (
+          <Table head={["Created", "Status", "Amount", "Source", "Reason", "Reference"]} caption="Failed checkout requests">
+            {data.failedCheckouts.map((checkout) => (
+              <tr key={checkout.id}>
+                <td className="mv-small">{formatDateTime(checkout.createdAt)}</td>
+                <td><Badge tone={checkout.status === "indeterminate" ? "warning" : "danger"}>{checkout.status}</Badge></td>
+                <td className="mv-money">{ugx(checkout.amountUgx)}</td>
+                <td className="mv-small">{checkout.pricingSource}</td>
+                <td className="mv-small">{checkout.failureReason ?? checkout.statusDetail ?? "—"}</td>
+                <td className="mv-small mv-id">{checkout.providerReference ?? checkout.externalReference}</td>
+              </tr>
+            ))}
+          </Table>
+        )}
+      </Card>
     </Card>
   );
 }

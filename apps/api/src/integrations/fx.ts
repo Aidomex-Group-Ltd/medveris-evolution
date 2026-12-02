@@ -30,10 +30,16 @@ export class FxUnavailableError extends Error {
 }
 
 export interface FxConfig {
-  provider: "none" | "openexchangerates";
+  /**
+   * `auto` uses Open Exchange Rates when a key is configured and the keyless ExchangeRate-API
+   * endpoint otherwise. `none` disables provider fetches entirely (cached/manual rates still work).
+   */
+  provider: "none" | "openexchangerates" | "exchangerate-api" | "auto";
   apiKey: string | null;
   /** How long a fetched rate stays locked for the administrator to confirm. */
   lockMinutes: number;
+  /** Reject a provider rate that moves more than this percentage from the last accepted rate. */
+  maxDeviationPct: number;
   timeoutMs: number;
 }
 
@@ -89,7 +95,51 @@ export function openExchangeRates(apiKey: string, timeoutMs: number, transport: 
   };
 }
 
+/**
+ * ExchangeRate-API's keyless open endpoint (https://www.exchangerate-api.com/docs/free). It is
+ * used when no Open Exchange Rates key is configured, so USD/UGX pricing keeps working without a
+ * secret. The response is still validated and the market timestamp is required: an unparseable or
+ * stale payload is a provider failure, never a silently invented rate.
+ */
+export function exchangeRateApi(timeoutMs: number, transport: FetchLike = fetch): FxProvider {
+  return {
+    name: "exchangerate-api",
+    async rate(base, quote) {
+      if (!/^[A-Z]{3}$/.test(base) || !/^[A-Z]{3}$/.test(quote)) throw new FxUnavailableError("The exchange rate pair is invalid");
+      const url = new URL(`https://open.er-api.com/v6/latest/${encodeURIComponent(base)}`);
+      try {
+        return await withRetries(async () => {
+          let response: Response;
+          try {
+            response = await transport(url.toString(), { method: "GET", headers: { accept: "application/json" }, signal: AbortSignal.timeout(timeoutMs) });
+          } catch {
+            throw new FxUnavailableError("The exchange rate provider could not be reached");
+          }
+          if (!response.ok) throw new FxUnavailableError(`The exchange rate provider answered ${response.status}`);
+          const body = await response.json().catch(() => null) as {
+            result?: string; base_code?: string; time_last_update_unix?: number; rates?: Record<string, number>;
+          } | null;
+          const rate = body?.rates?.[quote];
+          if (body?.result !== "success" || body.base_code !== base || !body.time_last_update_unix || !rate || rate <= 0) {
+            throw new FxUnavailableError(`The exchange rate provider has no ${base}/${quote} rate`);
+          }
+          return {
+            base, quote, rate: Number(rate.toPrecision(12)), provider: "exchangerate-api",
+            providerTimestamp: new Date(body.time_last_update_unix * 1000),
+          };
+        });
+      } catch (error) {
+        if (error instanceof FxUnavailableError) throw error;
+        throw new FxUnavailableError((error as Error)?.message || "The exchange rate provider is unavailable");
+      }
+    },
+  };
+}
+
 export function createFxProvider(config: FxConfig, transport?: FetchLike): FxProvider | null {
-  if (config.provider === "openexchangerates" && config.apiKey) return openExchangeRates(config.apiKey, config.timeoutMs, transport);
-  return null;
+  if (config.provider === "none") return null;
+  if (config.provider === "openexchangerates") return config.apiKey ? openExchangeRates(config.apiKey, config.timeoutMs, transport) : null;
+  if (config.provider === "exchangerate-api") return exchangeRateApi(config.timeoutMs, transport);
+  // auto: prefer the keyed provider when available, otherwise the keyless endpoint.
+  return config.apiKey ? openExchangeRates(config.apiKey, config.timeoutMs, transport) : exchangeRateApi(config.timeoutMs, transport);
 }

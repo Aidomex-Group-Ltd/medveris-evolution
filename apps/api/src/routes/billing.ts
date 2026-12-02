@@ -5,7 +5,10 @@ import {
   planDraftSchema,
   planQuoteSchema,
   subscriptionCancelSchema,
+  subscriptionFxManualRateSchema,
   subscriptionPaymentSchema,
+  subscriptionPlanLocalPriceSchema,
+  subscriptionPricingSettingsSchema,
   subscriptionRefundSchema,
   subscriptionStatusActionSchema,
   usageCorrectionSchema,
@@ -16,6 +19,7 @@ import {
   accessModeFor,
   estimatePlan,
   parseMajorToMinor,
+  planAmountUsdMinor,
   RESTRICTED_CAPABILITIES,
   trialWindow,
   type SubscriptionStatus,
@@ -551,6 +555,145 @@ billingRoutes.post("/platform/billing/plans/:id/approve", async (c) => {
         effective_from = now() where id = ${id}`;
     await writeAudit(tx, c.get("deps").config, requestAudit(c, "subscription.plan.approve", {
       resourceType: "SubscriptionPlan", resourceId: id, metadata: { code: plan.code, version: Number(plan.version), monthlyPriceMinor: Number(plan.monthlyPriceMinor), approvalReference: body.approvalReference },
+    }));
+  });
+  return c.json({ ok: true });
+});
+
+// ---------------------------------------------------------------- currency and local pricing controls
+
+/** Current FX cache, operator fallback rates, per-plan local prices and recent failures. */
+billingRoutes.get("/platform/billing/pricing", async (c) => {
+  requireOperator(c);
+  const data = await withPlatformActor(c, async (tx) => {
+    const [settings] = await tx`
+      select automatic_conversion_enabled, cache_validity_hours, updated_at, note
+        from subscription_pricing_settings where id = 'default'`;
+    const [cached] = await tx`
+      select base, quote, rate, provider, provider_timestamp, fetched_at
+        from subscription_fx_rates where base = 'USD' and quote = 'UGX' limit 1`;
+    const manual = await tx`
+      select id, base, quote, rate, set_at, expires_at, note
+        from subscription_fx_manual_rates where base = 'USD' and quote = 'UGX'
+       order by set_at desc limit 20`;
+    const localPrices = await tx`
+      select l.id, l.plan_id, p.code, p.name, l.billing_interval, l.base_currency, l.base_price_minor,
+             l.currency, l.local_price_minor, l.pricing_source, l.effective_from, l.effective_to, l.active, l.note, l.created_at
+        from subscription_plan_local_prices l join subscription_plans p on p.id = l.plan_id
+       order by p.code, l.billing_interval, l.created_at desc limit 200`;
+    const failures = await tx`
+      select id, base, quote, outcome, reason, provider, correlation_id, billing_account_id, plan_id, occurred_at
+        from subscription_fx_failures order by occurred_at desc limit 50`;
+    const failedCheckouts = await tx`
+      select id, external_reference, provider, provider_mode, status, amount_ugx, fx_quote, fx_rate, pricing_source,
+             provider_reference, failure_reason, status_detail, created_at, completed_at
+        from subscription_checkouts where status in ('failed','indeterminate','expired')
+       order by created_at desc limit 50`;
+    return {
+      settings: settings ? {
+        automaticConversionEnabled: Boolean(settings.automaticConversionEnabled),
+        cacheValidityHours: Number(settings.cacheValidityHours),
+        updatedAt: settings.updatedAt, note: settings.note,
+      } : { automaticConversionEnabled: true, cacheValidityHours: 24, updatedAt: null, note: null },
+      cachedRate: cached ? {
+        base: String(cached.base), quote: String(cached.quote), rate: Number(cached.rate), provider: String(cached.provider),
+        providerTimestamp: cached.providerTimestamp, fetchedAt: cached.fetchedAt,
+      } : null,
+      manualRates: manual.map((row) => ({ ...row, rate: Number(row.rate) })),
+      localPrices: localPrices.map((row) => ({ ...row, basePriceMinor: Number(row.basePriceMinor), localPriceMinor: Number(row.localPriceMinor) })),
+      failures,
+      failedCheckouts: failedCheckouts.map((row) => ({ ...row, amountUgx: Number(row.amountUgx), fxRate: Number(row.fxRate) })),
+    };
+  });
+  return c.json(data);
+});
+
+/** Enables/disables automatic conversion and changes how long a cached rate may be used. */
+billingRoutes.post("/platform/billing/pricing/settings", async (c) => {
+  requireOperator(c);
+  const auth = requireAuth(c);
+  const body = await parseJson(c, subscriptionPricingSettingsSchema);
+  await withPlatformActor(c, async (tx) => {
+    await tx`
+      insert into subscription_pricing_settings (id, automatic_conversion_enabled, cache_validity_hours, updated_by, updated_at, note)
+      values ('default', ${body.automaticConversionEnabled}, ${body.cacheValidityHours}, ${auth.user.id}, now(), ${body.note ?? null})
+      on conflict (id) do update set
+        automatic_conversion_enabled = excluded.automatic_conversion_enabled,
+        cache_validity_hours = excluded.cache_validity_hours,
+        updated_by = excluded.updated_by,
+        updated_at = now(),
+        note = excluded.note`;
+    await writeAudit(tx, c.get("deps").config, requestAudit(c, "subscription.pricing.settings", {
+      resourceType: "SubscriptionPricingSettings",
+      metadata: { settingsId: "default", automaticConversionEnabled: body.automaticConversionEnabled, cacheValidityHours: body.cacheValidityHours, note: body.note ?? null },
+    }));
+  });
+  return c.json({ ok: true });
+});
+
+/** Records an operator fallback rate. It is only used when no fresh provider/cached rate exists. */
+billingRoutes.post("/platform/billing/pricing/fx/manual-rate", async (c) => {
+  requireOperator(c);
+  const auth = requireAuth(c);
+  const body = await parseJson(c, subscriptionFxManualRateSchema);
+  const expiresAt = new Date(body.expiresAt);
+  if (!(expiresAt > new Date())) throw new ValidationError("The fallback rate must expire in the future");
+  const id = crypto.randomUUID();
+  await withPlatformActor(c, async (tx) => {
+    await tx`
+      insert into subscription_fx_manual_rates (id, base, quote, rate, set_by, set_at, expires_at, note)
+      values (${id}, ${body.base}, ${body.quote}, ${body.rate}, ${auth.user.id}, now(), ${expiresAt}, ${body.note ?? null})`;
+    await writeAudit(tx, c.get("deps").config, requestAudit(c, "subscription.pricing.fx-manual-rate", {
+      resourceType: "SubscriptionFxManualRate", resourceId: id,
+      metadata: { base: body.base, quote: body.quote, rate: body.rate, expiresAt: expiresAt.toISOString(), note: body.note ?? null },
+    }));
+  });
+  return c.json({ ok: true, id }, 201);
+});
+
+/** Sets an administrator-configured local price for one plan, interval and currency. */
+billingRoutes.post("/platform/billing/plans/:id/local-price", async (c) => {
+  requireOperator(c);
+  const auth = requireAuth(c);
+  const planId = uuidSchema.parse(c.req.param("id"));
+  const body = await parseJson(c, subscriptionPlanLocalPriceSchema);
+  const id = crypto.randomUUID();
+  await withPlatformActor(c, async (tx) => {
+    const plan = await requireRows(await tx`select id, name, monthly_price_minor from subscription_plans where id = ${planId}`, "Plan not found");
+    if (plan.monthlyPriceMinor == null) throw new ValidationError("Set the plan's USD price before configuring a local price");
+    const basePriceMinor = planAmountUsdMinor(Number(plan.monthlyPriceMinor), body.billingInterval);
+    const effectiveFrom = body.effectiveFrom ? new Date(body.effectiveFrom) : new Date();
+    const effectiveTo = body.effectiveTo ? new Date(body.effectiveTo) : null;
+    if (effectiveTo && !(effectiveTo > effectiveFrom)) throw new ValidationError("The effective end must be after the start");
+    await tx`
+      update subscription_plan_local_prices set active = false, updated_at = now()
+       where plan_id = ${planId} and billing_interval = ${body.billingInterval} and currency = ${body.currency} and active = true`;
+    await tx`
+      insert into subscription_plan_local_prices (
+        id, plan_id, billing_interval, base_currency, base_price_minor, currency, local_price_minor,
+        pricing_source, effective_from, effective_to, active, note, created_by)
+      values (${id}, ${planId}, ${body.billingInterval}, 'USD', ${basePriceMinor}, ${body.currency}, ${body.localPriceUgx},
+        'manual', ${effectiveFrom}, ${effectiveTo}, true, ${body.note ?? null}, ${auth.user.id})`;
+    await writeAudit(tx, c.get("deps").config, requestAudit(c, "subscription.pricing.local-price", {
+      resourceType: "SubscriptionPlanLocalPrice", resourceId: id,
+      metadata: { planId, planName: plan.name, interval: body.billingInterval, currency: body.currency, localPriceUgx: body.localPriceUgx, basePriceMinor, effectiveFrom: effectiveFrom.toISOString(), effectiveTo: effectiveTo?.toISOString() ?? null, note: body.note ?? null },
+    }));
+  });
+  return c.json({ ok: true, id }, 201);
+});
+
+/** Retires a local price so checkout returns to automatic conversion for that plan/interval. */
+billingRoutes.post("/platform/billing/plans/:id/local-price/:priceId/deactivate", async (c) => {
+  requireOperator(c);
+  const planId = uuidSchema.parse(c.req.param("id"));
+  const priceId = uuidSchema.parse(c.req.param("priceId"));
+  await withPlatformActor(c, async (tx) => {
+    const row = await requireRows(await tx`
+      update subscription_plan_local_prices set active = false, updated_at = now()
+       where id = ${priceId} and plan_id = ${planId} and active = true
+       returning id`, "Active local price not found");
+    await writeAudit(tx, c.get("deps").config, requestAudit(c, "subscription.pricing.local-price.deactivate", {
+      resourceType: "SubscriptionPlanLocalPrice", resourceId: String(row.id), metadata: { planId },
     }));
   });
   return c.json({ ok: true });

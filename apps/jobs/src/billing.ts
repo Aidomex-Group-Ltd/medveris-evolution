@@ -278,6 +278,8 @@ export interface BillingCycleResult {
   snapshots: number;
   thresholdNotices: number;
   evaluations: number;
+  staleCheckouts: number;
+  checkoutNotices: number;
 }
 
 export interface BillingCycleOptions {
@@ -296,7 +298,7 @@ const ACTIVE_FOR_USAGE: SubscriptionStatus[] = ["trialing", "pending_payment", "
 export async function runBillingCycle(sql: Sql, options: BillingCycleOptions = {}): Promise<BillingCycleResult> {
   const now = options.now ?? new Date();
   const scope = options.accountIds ?? null;
-  const result: BillingCycleResult = { trialsExpired: 0, trialsConverted: 0, remindersSent: 0, renewals: 0, cancellations: 0, pastDue: 0, restricted: 0, snapshots: 0, thresholdNotices: 0, evaluations: 0 };
+  const result: BillingCycleResult = { trialsExpired: 0, trialsConverted: 0, remindersSent: 0, renewals: 0, cancellations: 0, pastDue: 0, restricted: 0, snapshots: 0, thresholdNotices: 0, evaluations: 0, staleCheckouts: 0, checkoutNotices: 0 };
   const subscriptions = await sql`
     select id from subscriptions where status <> 'cancelled' ${scope ? sql`and billing_account_id = any(${scope}::uuid[])` : sql``} order by id`;
   for (const { id } of subscriptions) {
@@ -318,7 +320,38 @@ export async function runBillingCycle(sql: Sql, options: BillingCycleOptions = {
       if (await evaluateTier(tx, subscription, now)) result.evaluations += 1;
     });
   }
+  await reconcileStuckCheckouts(sql, now, result);
   return result;
+}
+
+const STUCK_CHECKOUT_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * A prompt the payer never resolved blocks a new checkout for that account (the one-pending index).
+ * This never moves money state: a late provider confirmation is still applied by the normal
+ * evidence path. It raises one in-app notice per stale checkout so the payer can check the status
+ * or cancel the prompt and start again.
+ */
+export async function reconcileStuckCheckouts(sql: Sql, now: Date, result: BillingCycleResult): Promise<void> {
+  const stale = await sql`
+    select id, billing_account_id, amount_ugx, interval, provider
+      from subscription_checkouts
+     where status in ('pending', 'indeterminate')
+       and updated_at < ${new Date(now.getTime() - STUCK_CHECKOUT_MS)}
+     order by updated_at
+     limit 100`;
+  result.staleCheckouts = stale.length;
+  for (const row of stale) {
+    const provider = String(row.provider) === "livepay" ? "LivePay" : "Yo!";
+    const sent = await sql.begin((tx) => notifyAccount(tx, {
+      billingAccountId: String(row.billingAccountId),
+      kind: "checkout-unresolved",
+      title: "A mobile money payment is still unresolved",
+      body: `A ${provider} prompt for UGX ${Number(row.amountUgx).toLocaleString("en-UG")} (${String(row.interval)}) has not settled. Open the subscription page to check its status or cancel the prompt before starting another payment.`,
+      dedupeKey: `checkout-unresolved:${String(row.id)}`,
+    }));
+    if (sent) result.checkoutNotices += 1;
+  }
 }
 
 async function lifecycleStep(tx: Tx, subscription: SubscriptionRow, now: Date, result: BillingCycleResult): Promise<void> {

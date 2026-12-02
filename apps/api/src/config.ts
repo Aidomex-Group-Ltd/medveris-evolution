@@ -1,4 +1,5 @@
 import { parseShardTopology, type ShardTopology } from "@medveris/db";
+import type { UgxRounding } from "@medveris/domain";
 import type { FxConfig } from "./integrations/fx.js";
 import type { AiModelConfig } from "@medveris/ai";
 
@@ -234,6 +235,8 @@ export interface SubscriptionConfig {
   minUgx: number;
   /** A rate older than this is refused rather than priced. */
   fxMaxAgeHours: number;
+  /** How a converted UGX amount is rounded before it is disclosed and collected. */
+  rounding: UgxRounding;
 }
 
 export interface AiConfig {
@@ -798,6 +801,13 @@ export function loadConfig(env: EnvLike = process.env): AppConfig {
     subscription: {
       productDescription: (env.SUBSCRIPTION_PRODUCT_DESCRIPTION ?? "").trim() || "Medveris workspace access for all modules enabled in the workspace",
       minUgx: Math.max(0, integer(env.SUBSCRIPTION_MIN_UGX, 500)),
+      rounding: (() => {
+        const raw = (env.SUBSCRIPTION_UGX_ROUNDING ?? "").trim().toLowerCase();
+        if (!raw) return { mode: "up", step: 100 } as const;
+        const match = /^(up|nearest)-(1|100|1000)$/.exec(raw);
+        if (!match) throw new Error("SUBSCRIPTION_UGX_ROUNDING must be up-1, up-100, up-1000, nearest-1, nearest-100 or nearest-1000");
+        return { mode: match[1] as UgxRounding["mode"], step: Number(match[2]) };
+      })(),
       fxMaxAgeHours: (() => {
         const rawHours = (env.FX_MAX_AGE_HOURS ?? "").trim();
         if (rawHours) {
@@ -810,9 +820,15 @@ export function loadConfig(env: EnvLike = process.env): AppConfig {
       })(),
     },
     fx: {
-      provider: env.FX_PROVIDER === "openexchangerates" ? "openexchangerates" : "none",
+      provider: (() => {
+        const raw = (env.FX_PROVIDER ?? "").trim().toLowerCase();
+        if (!raw) return "auto";
+        if (raw === "none" || raw === "openexchangerates" || raw === "exchangerate-api" || raw === "auto") return raw;
+        throw new Error("FX_PROVIDER must be none, auto, openexchangerates or exchangerate-api");
+      })(),
       apiKey: env.FX_API_KEY?.trim() || null,
       lockMinutes: Math.max(1, Math.min(integer(env.FX_LOCK_MINUTES, 15), 60)),
+      maxDeviationPct: Math.max(1, Math.min(integer(env.FX_MAX_DEVIATION_PCT, 25), 100)),
       timeoutMs: Math.max(1_000, Math.min(integer(env.FX_TIMEOUT_MS, 8_000), 30_000)),
     },
     erpnext: {

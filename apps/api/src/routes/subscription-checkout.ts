@@ -1,6 +1,6 @@
 import { Hono } from "hono";
-import { billingIntervalSchema, subscriptionCheckoutCancelSchema, subscriptionCheckoutSchema } from "@medveris/contracts";
-import { maskMsisdn, normalizeUgandaMsisdn } from "@medveris/domain";
+import { subscriptionCheckoutCancelSchema, subscriptionCheckoutQuoteSchema, subscriptionCheckoutSchema } from "@medveris/contracts";
+import { maskMsisdn, normalizeUgandaMsisdn, ugandaMobileNetwork } from "@medveris/domain";
 import { requireStaff, withStaffActor } from "../auth/middleware.js";
 import { assertIntegrationAvailable } from "../integrations/registry.js";
 import { createLivePayClient, LivePayTransportError } from "../integrations/livepay.js";
@@ -23,6 +23,8 @@ function checkoutView(row: Record<string, unknown>) {
     id: String(row.id),
     status,
     interval: String(row.interval),
+    planId: row.planId ? String(row.planId) : null,
+    pricingSource: String(row.pricingSource ?? "automatic"),
     seats: Number(row.seats),
     unitPriceUsdMinor: Number(row.unitPriceUsdMinor),
     amountUsdMinor: Number(row.amountUsdMinor),
@@ -52,14 +54,14 @@ function checkoutView(row: Record<string, unknown>) {
 /** The price, period, exchange rate and manual-renewal terms before any prompt is sent. */
 subscriptionCheckoutRoutes.get("/billing/subscription-checkout/quote", async (c) => {
   requireStaff(c);
-  const interval = billingIntervalSchema.parse(c.req.query("interval"));
+  const query = subscriptionCheckoutQuoteSchema.parse({ interval: c.req.query("interval"), planCode: c.req.query("planCode") || undefined });
   const deps = c.get("deps");
   const cid = correlationId(c);
   try {
     const quote = await withStaffActor(c, async (tx) => {
       const scope = await billingScope(c, tx);
       assertBillingManage(scope);
-      return quoteCheckout(tx, deps.config, deps, scope.billingAccountId, interval, new Date(), { correlationId: cid, tenantId: c.get("auth")?.activeTenant?.id ?? null });
+      return quoteCheckout(tx, deps.config, deps, scope.billingAccountId, query.interval, new Date(), { correlationId: cid, tenantId: c.get("auth")?.activeTenant?.id ?? null }, query.planCode ?? null);
     });
     return c.json({ quote });
   } catch (error) {
@@ -81,6 +83,11 @@ subscriptionCheckoutRoutes.post("/billing/subscription-checkout", async (c) => {
   if (!key) throw new ValidationError("An Idempotency-Key header is required so a retried request does not prompt the payer twice");
   const msisdn = normalizeUgandaMsisdn(body.msisdn);
   if (!msisdn) throw new ValidationError("Enter a Ugandan mobile number, for example 0772 123456", [{ path: "msisdn", message: "Invalid mobile number" }]);
+  const network = ugandaMobileNetwork(msisdn);
+  if (!network) throw new ValidationError("Enter an MTN or Airtel mobile money number", [{ path: "msisdn", message: "Unsupported network" }]);
+  if (body.network && body.network !== network) {
+    throw new ValidationError(`That number is ${network === "mtn" ? "MTN" : "Airtel"}, not ${body.network === "mtn" ? "MTN" : "Airtel"}. Choose the matching network.`, [{ path: "network", message: "Network does not match the number" }]);
+  }
   const scope = await withStaffActor(c, async (tx) => {
     const found = await billingScope(c, tx);
     assertBillingManage(found);
@@ -102,7 +109,7 @@ subscriptionCheckoutRoutes.post("/billing/subscription-checkout", async (c) => {
     created = await withBillingSystem(c, (tx) => createCheckout(tx, deps.config, deps, {
       billingAccountId: scope.billingAccountId, interval: body.interval, msisdn, idempotencyKey: key,
       initiatedBy: auth.user.id, actor: { kind: "staff", userId: auth.user.id, tenantId: auth.activeTenant!.id },
-      correlationId: cid,
+      correlationId: cid, planCode: body.planCode ?? null,
     }));
   } catch (error) {
     if (uniqueViolation(error) === "subscription_checkouts_one_pending") {

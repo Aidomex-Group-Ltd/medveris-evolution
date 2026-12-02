@@ -4,8 +4,10 @@ import {
   checkoutDisclosure,
   exchangeRateIsStaleHours,
   maskMsisdn,
+  planAmountUsdMinor,
   SEAT_PRICE_USD_MINOR,
   seatAmountUsdMinor,
+  ugxRoundingLabel,
   usdMinorToUgx,
   type BillingInterval,
 } from "@medveris/domain";
@@ -13,7 +15,7 @@ import { notifyAccount, recordSubscriptionEvent } from "../../../jobs/src/billin
 import type { AppConfig } from "../config.js";
 import { createFxProvider, FxUnavailableError, maskFxSecrets } from "../integrations/fx.js";
 import { writeAudit } from "../lib/audit.js";
-import { AppError, ConflictError, NotFoundError } from "../lib/errors.js";
+import { AppError, ConflictError, NotFoundError, ValidationError } from "../lib/errors.js";
 import type { AppDeps } from "../types.js";
 
 export interface SubscriptionFx {
@@ -40,6 +42,25 @@ export interface CheckoutQuote {
   product: string;
   disclosure: string;
   minUgx: number;
+  /** The approved plan chosen for this checkout, or null for the legacy per-seat product. */
+  plan: { id: string; code: string; name: string; monthlyPriceMinor: number } | null;
+  /** `plan-local-price`, the provider name, `manual` or the cache source that priced this quote. */
+  pricingSource: string;
+  /** Human wording for the rounding applied to `amountUgx` (e.g. "up to the nearest UGX 100"). */
+  roundingLabel: string;
+}
+
+export interface PricingSettings {
+  automaticConversionEnabled: boolean;
+  cacheValidityHours: number;
+}
+
+export interface PlanLocalPrice {
+  id: string;
+  localPriceMinor: number;
+  currency: string;
+  effectiveFrom: Date;
+  note: string | null;
 }
 
 export interface CheckoutActor {
@@ -52,6 +73,7 @@ export interface FxResolutionContext {
   billingAccountId?: string | null;
   correlationId?: string | null;
   tenantId?: string | null;
+  planId?: string | null;
 }
 
 const FX_EVENT = "subscription_fx_rate";
@@ -68,6 +90,70 @@ function stale(maxAgeHours: number, when: Date | null, now: Date): boolean {
   return exchangeRateIsStaleHours(when, now, maxAgeHours);
 }
 
+/** The platform pricing controls, with environment values as the safe default. */
+export async function loadPricingSettings(tx: Tx, config: AppConfig): Promise<PricingSettings> {
+  const [row] = await tx`
+    select automatic_conversion_enabled, cache_validity_hours from subscription_pricing_settings where id = 'default'
+  `;
+  return {
+    automaticConversionEnabled: row ? Boolean(row.automaticConversionEnabled) : true,
+    cacheValidityHours: row ? Number(row.cacheValidityHours) : config.subscription.fxMaxAgeHours,
+  };
+}
+
+/** An administrator-configured local price is valid only while active and inside its window. */
+export async function planLocalPrice(
+  tx: Tx,
+  planId: string,
+  interval: BillingInterval,
+  currency = "UGX",
+  now = new Date(),
+): Promise<PlanLocalPrice | null> {
+  const [row] = await tx`
+    select id, local_price_minor, currency, effective_from, note
+      from subscription_plan_local_prices
+     where plan_id = ${planId} and billing_interval = ${interval} and currency = ${currency}
+       and active = true and effective_from <= ${now}
+       and (effective_to is null or effective_to > ${now})
+     order by effective_from desc limit 1
+  `;
+  return row ? {
+    id: String(row.id), localPriceMinor: Number(row.localPriceMinor), currency: String(row.currency),
+    effectiveFrom: new Date(row.effectiveFrom as Date), note: row.note == null ? null : String(row.note),
+  } : null;
+}
+
+async function recordFxFailure(
+  deps: Pick<AppDeps, "sql">,
+  ctx: FxResolutionContext,
+  detail: { outcome: string; reason: string; provider?: string | null; planId?: string | null },
+): Promise<void> {
+  try {
+    await withContext(deps.sql, { actorKind: "system", tenantId: ctx.tenantId ?? null }, (tx) => tx`
+      insert into subscription_fx_failures (id, base, quote, outcome, reason, provider, correlation_id, billing_account_id, plan_id)
+      values (${crypto.randomUUID()}, 'USD', 'UGX', ${detail.outcome}, ${detail.reason.slice(0, 500)},
+        ${detail.provider ?? null}, ${ctx.correlationId ?? null}, ${ctx.billingAccountId ?? null}, ${detail.planId ?? null})
+    `);
+  } catch (error) {
+    fxLog("warn", "subscription_fx_failure_record", { reason: maskFxSecrets((error as Error)?.message || "write_failed") });
+  }
+}
+
+/** Resolves an approved plan by its public code. `professional` is the display name for `advanced`. */
+async function resolveCheckoutPlan(tx: Tx, planCode: string): Promise<Record<string, unknown>> {
+  const code = planCode === "professional" ? "advanced" : planCode;
+  const [plan] = await tx`
+    select id, code, name, status, monthly_price_minor, contract_required
+      from subscription_plans where code = ${code} and status = 'approved' order by version desc limit 1
+  `;
+  if (!plan) throw new ValidationError(`The ${planCode} plan is not available for checkout`);
+  if (plan.contractRequired) throw new AppError(422, "plan_requires_contract", `${plan.name} needs a signed agreement with Medveris and cannot be paid for here.`);
+  if (plan.monthlyPriceMinor == null || Number(plan.monthlyPriceMinor) <= 0) {
+    throw new AppError(422, "plan_not_approved", `${plan.name} does not have an approved price yet.`);
+  }
+  return plan as Record<string, unknown>;
+}
+
 /**
  * Resolves a USD/UGX rate: fresh provider fetch (cached in DB), then cached provider rate, then an
  * operator-set manual DB rate (non-expired) as fallback. Any rate older than FX_MAX_AGE_HOURS is
@@ -80,15 +166,32 @@ export async function subscriptionExchangeRate(
   now = new Date(),
   ctx: FxResolutionContext = {},
 ): Promise<SubscriptionFx> {
-  const maxAgeHours = config.subscription.fxMaxAgeHours;
+  const settings = await loadPricingSettings(tx, config);
+  const maxAgeHours = settings.cacheValidityHours;
   const meta = { correlationId: ctx.correlationId ?? null, billingAccountId: ctx.billingAccountId ?? null, base: "USD", quote: "UGX" };
   const provider = deps.fxProvider ?? createFxProvider(config.fx);
 
-  if (provider) {
+  // Read the last accepted rate up front: it is both the fallback and the sanity reference for a
+  // new provider rate. A provider that suddenly reports a wildly different rate is more likely to
+  // be wrong (or misconfigured) than to be a real market move, and must not reprice every account.
+  const [cached] = await tx`
+    select rate, provider, provider_timestamp, fetched_at from subscription_fx_rates
+     where base = 'USD' and quote = 'UGX' limit 1
+  `;
+
+  if (provider && !settings.automaticConversionEnabled) {
+    fxLog("info", FX_EVENT, { ...meta, outcome: "provider_disabled_by_operator" });
+  } else if (provider) {
     try {
       const quote = await provider.rate("USD", "UGX");
       if (stale(maxAgeHours, quote.providerTimestamp, now)) {
         fxLog("warn", FX_EVENT, { ...meta, outcome: "provider_stale", provider: quote.provider, providerTimestamp: quote.providerTimestamp.toISOString(), maxAgeHours });
+        await recordFxFailure(deps, ctx, { outcome: "provider_stale", reason: `provider rate older than ${maxAgeHours}h`, provider: quote.provider, planId: ctx.planId });
+      } else if (cached && Number(cached.rate) > 0 && Math.abs(quote.rate - Number(cached.rate)) / Number(cached.rate) * 100 > config.fx.maxDeviationPct) {
+        const reason = `provider rate ${quote.rate} deviates more than ${config.fx.maxDeviationPct}% from the last accepted rate ${Number(cached.rate)}`;
+        fxLog("warn", FX_EVENT, { ...meta, outcome: "provider_implausible", provider: quote.provider, rate: quote.rate, lastAcceptedRate: Number(cached.rate), maxDeviationPct: config.fx.maxDeviationPct });
+        await recordFxFailure(deps, ctx, { outcome: "provider_implausible", reason, provider: quote.provider, planId: ctx.planId });
+        // fall through to the last accepted cached rate rather than trust the jump
       } else {
         // The cached rate is shared pricing state, not the caller's data: the table is keyed by
         // currency pair with no tenant column, and a wrong rate reprices every account. The
@@ -111,16 +214,13 @@ export async function subscriptionExchangeRate(
     } catch (error) {
       const message = error instanceof FxUnavailableError ? error.message : maskFxSecrets((error as Error)?.message || "provider_error");
       fxLog("warn", FX_EVENT, { ...meta, outcome: "provider_failed", reason: message });
+      await recordFxFailure(deps, ctx, { outcome: "provider_failed", reason: message, provider: provider.name, planId: ctx.planId });
       // fall through to cached/manual
     }
   } else {
     fxLog("warn", FX_EVENT, { ...meta, outcome: "provider_unconfigured" });
   }
 
-  const [cached] = await tx`
-    select rate, provider, provider_timestamp, fetched_at from subscription_fx_rates
-     where base = 'USD' and quote = 'UGX' limit 1
-  `;
   if (cached && !stale(maxAgeHours, new Date(cached.providerTimestamp as Date), now)) {
     fxLog("info", FX_EVENT, { ...meta, outcome: "cache_used", provider: String(cached.provider), providerTimestamp: new Date(cached.providerTimestamp as Date).toISOString() });
     return {
@@ -154,10 +254,16 @@ export async function subscriptionExchangeRate(
   }
 
   fxLog("error", FX_EVENT, { ...meta, outcome: "unavailable", reason: "no_valid_rate", maxAgeHours });
+  await recordFxFailure(deps, ctx, {
+    outcome: "unavailable",
+    reason: settings.automaticConversionEnabled ? "no fresh provider, cached or manual rate" : "automatic conversion is disabled and no valid manual rate exists",
+    provider: provider?.name ?? null,
+    planId: ctx.planId,
+  });
   throw new AppError(
     503,
     "exchange_rate_unavailable",
-    "The UGX price is not available right now, so no payment can be requested. Please try again later or contact support and share the reference shown.",
+    "We are temporarily unable to retrieve the latest exchange rate. Please try again shortly or contact support and share the reference shown.",
     { correlationId: ctx.correlationId ?? null },
   );
 }
@@ -185,6 +291,7 @@ export async function quoteCheckout(
   interval: BillingInterval,
   now = new Date(),
   ctx: FxResolutionContext = {},
+  planCode: string | null = null,
 ): Promise<CheckoutQuote> {
   const [subscription] = await tx`
     select id, status, current_period_end from subscriptions
@@ -195,11 +302,42 @@ export async function quoteCheckout(
     throw new ConflictError("This subscription was cancelled. Contact Medveris support to restart billing before paying for a new period.");
   }
   const seats = await billingSeats(tx, billingAccountId);
-  const amountUsdMinor = seatAmountUsdMinor(seats);
-  const fx = await subscriptionExchangeRate(tx, config, deps, now, { ...ctx, billingAccountId });
-  const amountUgx = usdMinorToUgx(amountUsdMinor, fx.rate);
+  const plan = planCode ? await resolveCheckoutPlan(tx, planCode) : null;
+  const amountUsdMinor = plan
+    ? planAmountUsdMinor(Number(plan.monthlyPriceMinor), interval)
+    : seatAmountUsdMinor(seats);
+  if (amountUsdMinor <= 0) throw new AppError(422, "plan_not_approved", "This plan does not have a payable price.");
+  const planId = plan ? String(plan.id) : null;
+
+  // An administrator-configured local price is an explicit price decision and takes precedence
+  // over automatic conversion. It is only used while active and inside its effective window.
+  const local = planId ? await planLocalPrice(tx, planId, interval, "UGX", now) : null;
+  let fx: SubscriptionFx;
+  let amountUgx: number;
+  let pricingSource: string;
+  let roundingLabel: string;
+  if (local) {
+    amountUgx = local.localPriceMinor;
+    fx = {
+      base: "USD", quote: "UGX",
+      rate: Number((amountUgx / (amountUsdMinor / 100)).toPrecision(12)),
+      source: "plan-local-price", providerTimestamp: local.effectiveFrom, recordedAt: now, fallback: true,
+    };
+    pricingSource = "plan-local-price";
+    roundingLabel = "set by the administrator";
+    fxLog("info", FX_EVENT, {
+      correlationId: ctx.correlationId ?? null, billingAccountId, planId, base: "USD", quote: "UGX",
+      outcome: "plan_local_price", localPriceId: local.id,
+    });
+  } else {
+    fx = await subscriptionExchangeRate(tx, config, deps, now, { ...ctx, billingAccountId, planId });
+    amountUgx = usdMinorToUgx(amountUsdMinor, fx.rate, config.subscription.rounding);
+    pricingSource = fx.source;
+    roundingLabel = ugxRoundingLabel(config.subscription.rounding);
+  }
+
   if (amountUgx < config.subscription.minUgx) {
-    throw new AppError(422, "amount_below_minimum", `The UGX equivalent for ${seats} user${seats === 1 ? "" : "s"} is below the UGX ${config.subscription.minUgx.toLocaleString("en-UG")} minimum for a mobile-money collection. Add an active user or choose a longer interval.`, {
+    throw new AppError(422, "amount_below_minimum", `The UGX amount for ${plan ? String(plan.name) : `${seats} user${seats === 1 ? "" : "s"}`} is below the UGX ${config.subscription.minUgx.toLocaleString("en-UG")} minimum for a mobile-money collection. Choose a longer interval.`, {
       seats, amountUsdMinor, amountUgx, minUgx: config.subscription.minUgx, rate: fx.rate,
     });
   }
@@ -218,11 +356,15 @@ export async function quoteCheckout(
     rateSource: fx.source,
     rateTimestamp: fx.providerTimestamp,
     minUgx: config.subscription.minUgx,
+    planName: plan ? String(plan.name) : null,
+    roundingLabel,
   });
   return {
-    interval, seats, unitPriceUsdMinor: SEAT_PRICE_USD_MINOR, amountUsdMinor, amountUgx, fx,
+    interval, seats, unitPriceUsdMinor: plan ? amountUsdMinor : SEAT_PRICE_USD_MINOR, amountUsdMinor, amountUgx, fx,
     periodStart: period.start, periodEnd: period.end, nextRenewalAt: period.end,
     renewalMode: "manual", product: config.subscription.productDescription, disclosure, minUgx: config.subscription.minUgx,
+    plan: plan ? { id: String(plan.id), code: String(plan.code), name: String(plan.name), monthlyPriceMinor: Number(plan.monthlyPriceMinor) } : null,
+    pricingSource, roundingLabel,
   };
 }
 
@@ -245,10 +387,11 @@ export async function createCheckout(tx: Tx, config: AppConfig, deps: Pick<AppDe
   actor: CheckoutActor;
   now?: Date;
   correlationId?: string | null;
+  planCode?: string | null;
 }): Promise<CreatedCheckout> {
   const quote = await quoteCheckout(tx, config, deps, input.billingAccountId, input.interval, input.now ?? new Date(), {
     billingAccountId: input.billingAccountId, correlationId: input.correlationId ?? null, tenantId: input.actor.tenantId,
-  });
+  }, input.planCode ?? null);
   const [subscription] = await tx`select id from subscriptions where billing_account_id = ${input.billingAccountId} order by (status <> 'cancelled') desc, created_at desc limit 1`;
   const checkoutId = crypto.randomUUID();
   const provider = config.payments.provider;
@@ -259,16 +402,22 @@ export async function createCheckout(tx: Tx, config: AppConfig, deps: Pick<AppDe
     : `MS-${checkoutId.replace(/-/g, "").toUpperCase()}`;
   const providerMode = provider === "livepay" ? "live" : config.yo.mode;
   const providerLabel = provider === "livepay" ? "LivePay" : "Yo!";
+  // Store a machine token, not the human label: the label is derived for display, while the token
+  // records exactly how the locked amount was produced.
+  const roundingToken = quote.pricingSource === "plan-local-price"
+    ? "plan-local-price"
+    : `${config.subscription.rounding.mode}-${config.subscription.rounding.step}`;
   await tx`
     insert into subscription_checkouts (
-      id, billing_account_id, subscription_id, interval, seats, unit_price_usd_minor, amount_usd_minor, amount_ugx,
+      id, billing_account_id, subscription_id, plan_id, pricing_source, interval, seats, unit_price_usd_minor, amount_usd_minor, amount_ugx,
       fx_base, fx_quote, fx_rate, fx_source, fx_provider_timestamp, fx_recorded_at, fx_rounding,
       period_start, period_end, product, disclosure, msisdn, provider, provider_mode, external_reference,
       idempotency_key, initiated_by, status_detail
     ) values (
-      ${checkoutId}, ${input.billingAccountId}, ${subscription ? String(subscription.id) : null}, ${quote.interval}, ${quote.seats},
+      ${checkoutId}, ${input.billingAccountId}, ${subscription ? String(subscription.id) : null}, ${quote.plan?.id ?? null}, ${quote.pricingSource},
+      ${quote.interval}, ${quote.seats},
       ${quote.unitPriceUsdMinor}, ${quote.amountUsdMinor}, ${quote.amountUgx},
-      ${quote.fx.base}, ${quote.fx.quote}, ${quote.fx.rate}, ${quote.fx.source}, ${quote.fx.providerTimestamp}, ${quote.fx.recordedAt}, 'ceil-whole-shilling',
+      ${quote.fx.base}, ${quote.fx.quote}, ${quote.fx.rate}, ${quote.fx.source}, ${quote.fx.providerTimestamp}, ${quote.fx.recordedAt}, ${roundingToken},
       ${quote.periodStart}, ${quote.periodEnd}, ${quote.product}, ${quote.disclosure}, ${input.msisdn}, ${provider}, ${providerMode},
       ${externalReference}, ${input.idempotencyKey}, ${input.initiatedBy}, ${`Sending the payment prompt to ${providerLabel}`}
     )
@@ -277,7 +426,7 @@ export async function createCheckout(tx: Tx, config: AppConfig, deps: Pick<AppDe
     tenantId: input.actor.tenantId, actorKind: input.actor.kind, actorUserId: input.actor.userId, actorRoles: [],
     action: "subscription.checkout.request", resourceType: "SubscriptionCheckout", resourceId: checkoutId,
     correlationId: input.correlationId ?? null,
-    metadata: { interval: quote.interval, seats: quote.seats, amountUsdMinor: quote.amountUsdMinor, amountUgx: quote.amountUgx, rate: quote.fx.rate, rateSource: quote.fx.source, msisdn: maskMsisdn(input.msisdn), provider, mode: providerMode },
+    metadata: { interval: quote.interval, seats: quote.seats, planId: quote.plan?.id ?? null, pricingSource: quote.pricingSource, amountUsdMinor: quote.amountUsdMinor, amountUgx: quote.amountUgx, rate: quote.fx.rate, rateSource: quote.fx.source, msisdn: maskMsisdn(input.msisdn), provider, mode: providerMode },
   });
   return { checkoutId, externalReference, quote };
 }
@@ -359,6 +508,7 @@ export async function applyCheckoutEvidence(tx: Tx, config: AppConfig, checkoutI
       if (String(subscription[0].status) === "cancelled") throw new ConflictError("The subscription was cancelled before this payment was confirmed; the payment needs operator reconciliation.");
       await tx`
         update subscriptions set status = 'active',
+          plan_id = coalesce(${checkout.planId ? String(checkout.planId) : null}, plan_id),
           current_period_start = ${checkout.periodStart}, current_period_end = ${checkout.periodEnd},
           billing_interval = ${checkout.interval}, seats = ${Number(checkout.seats)}, renewal_mode = 'manual',
           next_renewal_at = ${checkout.periodEnd}, status_reason = ${`Paid for one ${String(checkout.interval)} with ${provider === "LivePay" ? "LivePay" : "Yo!"} mobile money`},
@@ -368,7 +518,7 @@ export async function applyCheckoutEvidence(tx: Tx, config: AppConfig, checkoutI
       await recordSubscriptionEvent(tx, {
         subscriptionId: String(checkout.subscriptionId), billingAccountId: String(checkout.billingAccountId), event: "checkout-paid",
         fromStatus: String(subscription[0].status) as never, toStatus: "active",
-        detail: { checkoutId, interval: String(checkout.interval), seats: Number(checkout.seats), amountUgx: amount, amountUsdMinor: Number(checkout.amountUsdMinor), rate: Number(checkout.fxRate), periodEnd: new Date(checkout.periodEnd as Date).toISOString(), renewalMode: "manual", provider: String(checkout.provider) },
+        detail: { checkoutId, interval: String(checkout.interval), seats: Number(checkout.seats), planId: checkout.planId ? String(checkout.planId) : null, pricingSource: String(checkout.pricingSource), amountUgx: amount, amountUsdMinor: Number(checkout.amountUsdMinor), rate: Number(checkout.fxRate), periodEnd: new Date(checkout.periodEnd as Date).toISOString(), renewalMode: "manual", provider: String(checkout.provider) },
         actorKind: actor.kind === "system" ? "system" : "staff", actorUserId: actor.userId,
       });
       await notifyAccount(tx, {

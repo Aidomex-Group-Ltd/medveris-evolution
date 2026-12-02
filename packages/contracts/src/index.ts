@@ -979,6 +979,30 @@ export const planDraftSchema = z.object({
 
 export const planApproveSchema = z.object({ approvalReference: z.string().trim().min(5).max(300) }).strict();
 
+export const subscriptionPricingSettingsSchema = z.object({
+  automaticConversionEnabled: z.boolean(),
+  cacheValidityHours: z.number().int().min(1).max(720),
+  note: z.string().trim().max(500).optional(),
+}).strict();
+
+export const subscriptionFxManualRateSchema = z.object({
+  base: z.literal("USD").default("USD"),
+  quote: z.literal("UGX").default("UGX"),
+  rate: z.number().finite().positive().max(1_000_000),
+  expiresAt: z.string().datetime(),
+  note: z.string().trim().max(500).optional(),
+}).strict();
+
+export const subscriptionPlanLocalPriceSchema = z.object({
+  billingInterval: z.enum(["daily", "weekly", "monthly", "quarterly", "annually"]).default("monthly"),
+  currency: z.literal("UGX").default("UGX"),
+  localPriceUgx: z.number().int().positive().max(1_000_000_000_000),
+  effectiveFrom: z.string().datetime().optional(),
+  effectiveTo: z.string().datetime().nullable().optional(),
+  note: z.string().trim().max(500).optional(),
+}).strict();
+
+
 export const legalAcknowledgmentSchema = z.object({
   termsAccepted: z.boolean().default(false),
   privacyPolicyAccepted: z.boolean().default(false),
@@ -2942,13 +2966,22 @@ export const hmisLiveSubmissionSchema = z.object({ enabled: z.boolean() });
 
 export const billingIntervalSchema = z.enum(["daily", "weekly", "monthly", "quarterly", "annually"]);
 
+export const mobileNetworkSchema = z.enum(["mtn", "airtel"]);
+
+export const subscriptionPlanCodeSchema = z.enum(["basic", "standard", "advanced", "professional", "enterprise"]);
+
 export const subscriptionCheckoutQuoteSchema = z.object({
   interval: billingIntervalSchema,
+  /** The approved plan chosen by the customer; omitted for the legacy per-seat product. */
+  planCode: subscriptionPlanCodeSchema.optional(),
 });
 
 export const subscriptionCheckoutSchema = z.object({
   interval: billingIntervalSchema,
   msisdn: z.string().trim().min(9).max(24),
+  /** The network the payer selected; the number must belong to it. */
+  network: mobileNetworkSchema.optional(),
+  planCode: subscriptionPlanCodeSchema.optional(),
   /** The customer read the amount, period and manual-renewal terms beside the payment action. */
   consent: z.literal(true),
 });

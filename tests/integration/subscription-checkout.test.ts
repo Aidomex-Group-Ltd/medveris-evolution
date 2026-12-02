@@ -1,5 +1,8 @@
 import { createSign, generateKeyPairSync } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createSql } from "@medveris/db";
+import { usdMinorToUgx } from "@medveris/domain";
+import { reconcileStuckCheckouts, type BillingCycleResult } from "../../apps/jobs/src/billing.js";
 import { FxUnavailableError } from "../../apps/api/src/integrations/fx.js";
 import { KAMPALA_TENANT, createHarness, type Session } from "./support.js";
 
@@ -50,9 +53,11 @@ const h = createHarness("subscription-checkout", {
 });
 
 let admin: Session;
+let operator: Session;
 
 beforeAll(async () => {
   admin = await h.login("admin@medveris.local");
+  operator = await h.login("reviewer@medveris.local");
   // A previous interrupted run can leave an unresolved prompt, which correctly blocks a new one.
   // Clear only this account's unresolved test checkouts so each run starts from the same state.
   const { withContext } = await import("@medveris/db");
@@ -81,6 +86,8 @@ interface Quote {
   nextRenewalAt: string;
   renewalMode: string;
   disclosure: string;
+  plan: { id: string; code: string; name: string; monthlyPriceMinor: number } | null;
+  pricingSource: string;
 }
 
 interface Checkout {
@@ -95,8 +102,9 @@ interface Checkout {
   success?: boolean;
 }
 
-async function quote(interval: string): Promise<Quote> {
-  const body = await h.expectOk(await h.call(admin, `/api/v1/billing/subscription-checkout/quote?interval=${interval}`));
+async function quote(interval: string, planCode?: string): Promise<Quote> {
+  const suffix = planCode ? `&planCode=${planCode}` : "";
+  const body = await h.expectOk(await h.call(admin, `/api/v1/billing/subscription-checkout/quote?interval=${interval}${suffix}`));
   return body.quote as Quote;
 }
 
@@ -141,7 +149,7 @@ describe("subscription checkout", () => {
       expect(result.seats).toBeGreaterThan(0);
       expect(result.unitPriceUsdMinor).toBe(50);
       expect(result.amountUsdMinor).toBe(result.seats * 50);
-      expect(result.amountUgx).toBe(Math.ceil((result.amountUsdMinor / 100) * FX_RATE));
+      expect(result.amountUgx).toBe(usdMinorToUgx(result.amountUsdMinor, FX_RATE));
       expect(result.fx.rate).toBe(FX_RATE);
       expect(result.fx.source).toBe("test-fx");
       expect(new Date(result.periodEnd).getTime()).toBeGreaterThan(new Date(result.periodStart).getTime());
@@ -284,11 +292,172 @@ describe("subscription checkout", () => {
     } finally {
       fxDown = false;
       await withContext(h.sql, { actorKind: "system", tenantId: KAMPALA_TENANT }, async (tx) => {
-        await tx`update subscription_fx_manual_rates set expires_at = now() - interval '1 second'
+        await tx`update subscription_fx_manual_rates
+                    set set_at = now() - interval '2 hours', expires_at = now() - interval '1 hour'
                   where base = 'USD' and quote = 'UGX' and expires_at > now()`;
         await tx`update subscription_fx_rates set rate = ${FX_RATE}, provider = 'test-fx', provider_timestamp = now(), fetched_at = now()
                   where base = 'USD' and quote = 'UGX'`;
       });
+    }
+  });
+
+  it("quotes an approved plan at its USD list price and records the plan on the checkout", async () => {
+    const standard = await quote("monthly", "standard");
+    expect(standard.plan?.code).toBe("standard");
+    expect(standard.plan?.name).toBe("Standard");
+    expect(standard.amountUsdMinor).toBe(3000);
+    expect(standard.amountUgx).toBe(usdMinorToUgx(3000, FX_RATE));
+    expect(standard.pricingSource).toBe("test-fx");
+
+    const professional = await quote("monthly", "professional");
+    expect(professional.plan?.code).toBe("advanced");
+    expect(professional.plan?.name).toBe("Advanced");
+    expect(professional.amountUsdMinor).toBe(professional.plan?.monthlyPriceMinor);
+
+    const created = await h.post(admin, "/api/v1/billing/subscription-checkout", {
+      interval: "monthly", msisdn: "0772 123456", planCode: "standard", consent: true,
+    }, 201, crypto.randomUUID()) as { checkout: Checkout & { planId: string | null; pricingSource: string } };
+    expect(created.checkout.planId).toBe(standard.plan?.id);
+    expect(created.checkout.pricingSource).toBe("test-fx");
+    expect(created.checkout.amountUsdMinor).toBe(3000);
+    await h.post(admin, `/api/v1/billing/subscription-checkout/${created.checkout.id}/cancel`, { reason: "plan checkout verification cleanup" }, 200);
+  });
+
+  it("lets only a platform operator read and change pricing controls", async () => {
+    const denied = await h.call(admin, "/api/v1/platform/billing/pricing");
+    expect(denied.status).toBe(403);
+    const allowed = await h.expectOk(await h.call(operator, "/api/v1/platform/billing/pricing"));
+    expect(allowed.settings).toBeDefined();
+    expect(Array.isArray(allowed.localPrices)).toBe(true);
+  });
+
+  it("uses an administrator local price ahead of automatic conversion, then falls back when retired", async () => {
+    const planId = "c0000000-0000-4000-8000-000000000003";
+    const created = await h.post(operator, `/api/v1/platform/billing/plans/${planId}/local-price`, {
+      billingInterval: "monthly", currency: "UGX", localPriceUgx: 120000,
+    }, 201) as { id: string };
+    try {
+      const local = await quote("monthly", "standard");
+      expect(local.amountUgx).toBe(120000);
+      expect(local.amountUsdMinor).toBe(3000);
+      expect(local.pricingSource).toBe("plan-local-price");
+      expect(local.fx.source).toBe("plan-local-price");
+
+      await h.post(operator, `/api/v1/platform/billing/plans/${planId}/local-price/${created.id}/deactivate`, {}, 200);
+      const automatic = await quote("monthly", "standard");
+      expect(automatic.amountUgx).toBe(usdMinorToUgx(3000, FX_RATE));
+      expect(automatic.pricingSource).toBe("test-fx");
+    } finally {
+      const { withContext } = await import("@medveris/db");
+      await withContext(h.sql, { actorKind: "system", tenantId: KAMPALA_TENANT }, async (tx) => {
+        await tx`update subscription_plan_local_prices set active = false, updated_at = now()
+                  where plan_id = ${planId} and active = true`;
+      });
+    }
+  });
+
+  it("records an operator fallback rate and uses it only when provider and cache are unavailable", async () => {
+    const { withContext } = await import("@medveris/db");
+    const expiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+    const saved = await h.post(operator, "/api/v1/platform/billing/pricing/fx/manual-rate", {
+      rate: 4100, expiresAt, note: "integration fallback verification",
+    }, 201) as { id: string };
+    expect(saved.id).toBeTruthy();
+    fxDown = true;
+    try {
+      await withContext(h.sql, { actorKind: "system", tenantId: KAMPALA_TENANT }, async (tx) => {
+        await tx`update subscription_fx_rates set provider_timestamp = now() - interval '30 days', fetched_at = now() - interval '30 days'
+                  where base = 'USD' and quote = 'UGX'`;
+        await tx`update subscription_fx_manual_rates set expires_at = now() - interval '1 second'
+                  where base = 'USD' and quote = 'UGX' and id <> ${saved.id} and expires_at > now()`;
+      });
+      const fallback = await quote("monthly");
+      expect(fallback.fx.source).toBe("manual");
+      expect(fallback.fx.rate).toBe(4100);
+      expect(fallback.amountUgx).toBe(usdMinorToUgx(fallback.amountUsdMinor, 4100));
+    } finally {
+      fxDown = false;
+      await withContext(h.sql, { actorKind: "system", tenantId: KAMPALA_TENANT }, async (tx) => {
+        await tx`update subscription_fx_manual_rates
+                    set set_at = now() - interval '2 hours', expires_at = now() - interval '1 hour'
+                  where base = 'USD' and quote = 'UGX' and expires_at > now()`;
+        await tx`update subscription_fx_rates set rate = ${FX_RATE}, provider = 'test-fx', provider_timestamp = now(), fetched_at = now()
+                  where base = 'USD' and quote = 'UGX'`;
+      });
+    }
+  });
+
+  it("fails closed and records the failure when automatic conversion is disabled without a manual rate", async () => {
+    const { withContext } = await import("@medveris/db");
+    await h.post(operator, "/api/v1/platform/billing/pricing/settings", {
+      automaticConversionEnabled: false, cacheValidityHours: 24, note: "integration fail-closed verification",
+    }, 200);
+    fxDown = true;
+    try {
+      await withContext(h.sql, { actorKind: "system", tenantId: KAMPALA_TENANT }, async (tx) => {
+        await tx`update subscription_fx_rates set provider_timestamp = now() - interval '30 days', fetched_at = now() - interval '30 days'
+                  where base = 'USD' and quote = 'UGX'`;
+        await tx`update subscription_fx_manual_rates
+                    set set_at = now() - interval '2 hours', expires_at = now() - interval '1 hour'
+                  where base = 'USD' and quote = 'UGX' and expires_at > now()`;
+      });
+      const response = await h.call(admin, "/api/v1/billing/subscription-checkout/quote?interval=monthly&planCode=standard");
+      const body = await h.json(response);
+      expect(response.status).toBe(503);
+      expect(body.error.code).toBe("exchange_rate_unavailable");
+      const [failure] = await withContext(h.sql, { actorKind: "system", tenantId: KAMPALA_TENANT }, (tx) =>
+        tx`select outcome, reason from subscription_fx_failures order by occurred_at desc limit 1`);
+      expect(failure?.outcome).toBe("unavailable");
+      expect(String(failure?.reason)).toContain("automatic conversion is disabled");
+    } finally {
+      fxDown = false;
+      await h.post(operator, "/api/v1/platform/billing/pricing/settings", {
+        automaticConversionEnabled: true, cacheValidityHours: 24, note: "integration cleanup",
+      }, 200);
+      await withContext(h.sql, { actorKind: "system", tenantId: KAMPALA_TENANT }, async (tx) => {
+        await tx`update subscription_fx_rates set rate = ${FX_RATE}, provider = 'test-fx', provider_timestamp = now(), fetched_at = now()
+                  where base = 'USD' and quote = 'UGX'`;
+      });
+    }
+  });
+
+  it("refuses an implausible provider jump and keeps the last accepted rate", async () => {
+    const { withContext } = await import("@medveris/db");
+    const baseline = await quote("monthly");
+    expect(baseline.fx.rate).toBe(FX_RATE);
+    fxRate = FX_RATE * 2;
+    try {
+      const result = await quote("monthly");
+      // The doubling is more than the default 25% band, so the fresh cache wins and the jump is recorded.
+      expect(result.fx.rate).toBe(FX_RATE);
+      const [failure] = await withContext(h.sql, { actorKind: "system", tenantId: KAMPALA_TENANT }, (tx) =>
+        tx`select outcome from subscription_fx_failures order by occurred_at desc limit 1`);
+      expect(failure?.outcome).toBe("provider_implausible");
+    } finally {
+      fxRate = FX_RATE;
+    }
+  });
+
+  it("flags a long-unresolved checkout without changing its money state", async () => {
+    const { withContext } = await import("@medveris/db");
+    const created = await startCheckout("monthly");
+    await withContext(h.sql, { actorKind: "system", tenantId: KAMPALA_TENANT }, (tx) =>
+      tx`update subscription_checkouts set updated_at = now() - interval '25 hours' where id = ${created.id}`);
+    const jobsSql = createSql(process.env.JOBS_DATABASE_URL!, { max: 2 });
+    try {
+      const result: BillingCycleResult = {
+        trialsExpired: 0, trialsConverted: 0, remindersSent: 0, renewals: 0, cancellations: 0,
+        pastDue: 0, restricted: 0, snapshots: 0, thresholdNotices: 0, evaluations: 0, staleCheckouts: 0, checkoutNotices: 0,
+      };
+      await reconcileStuckCheckouts(jobsSql, new Date(), result);
+      expect(result.staleCheckouts).toBeGreaterThanOrEqual(1);
+      const [notice] = await jobsSql`select kind from billing_notifications where dedupe_key = ${`checkout-unresolved:${created.id}`}`;
+      expect(notice?.kind).toBe("checkout-unresolved");
+      const [row] = await jobsSql`select status from subscription_checkouts where id = ${created.id}`;
+      expect(row?.status).toBe("pending");
+    } finally {
+      await jobsSql.end({ timeout: 5 });
+      await h.post(admin, `/api/v1/billing/subscription-checkout/${created.id}/cancel`, { reason: "reconciliation test cleanup" }, 200);
     }
   });
 });

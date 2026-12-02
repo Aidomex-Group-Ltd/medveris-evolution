@@ -3,20 +3,28 @@ import { Badge, Button, Card, ErrorState, Field, Input, Notice, Select } from "@
 import { api, errorMessage } from "../lib/api";
 import { formatDate } from "../lib/format";
 import { useAction } from "../lib/useAction";
-import { PACKAGE_TIERS, staffLimitLabel, storageLabel } from "@medveris/domain";
+import { PACKAGE_TIERS, ugandaMobileNetwork } from "@medveris/domain";
 
 type Interval = "daily" | "weekly" | "monthly" | "quarterly" | "annually";
 type PackageCode = keyof typeof PACKAGE_TIERS;
+type Network = "mtn" | "airtel";
 
 const INTERVALS: Array<{ value: Interval; label: string }> = [
-  { value: "daily", label: "Daily — one day" },
-  { value: "weekly", label: "Weekly — one week" },
-  { value: "monthly", label: "Monthly — one month" },
-  { value: "quarterly", label: "Quarterly — three months" },
-  { value: "annually", label: "Annually — one year" },
+  { value: "daily", label: "Daily" },
+  { value: "weekly", label: "Weekly" },
+  { value: "monthly", label: "Monthly" },
+  { value: "quarterly", label: "Quarterly" },
+  { value: "annually", label: "Annually" },
 ];
 
 const PACKAGE_CODES: PackageCode[] = ["basic", "standard", "professional", "enterprise"];
+
+/** The database plan code for a package card. Professional is stored as `advanced`. */
+function planCodeFor(code: PackageCode): "basic" | "standard" | "advanced" | "professional" | "enterprise" {
+  return code === "professional" ? "advanced" : code;
+}
+
+const NETWORK_LABEL: Record<Network, string> = { mtn: "MTN", airtel: "Airtel" };
 
 interface Quote {
   interval: Interval;
@@ -32,11 +40,16 @@ interface Quote {
   product: string;
   disclosure: string;
   minUgx: number;
+  plan: { id: string; code: string; name: string; monthlyPriceMinor: number } | null;
+  pricingSource: string;
+  roundingLabel?: string;
 }
 
 interface Checkout {
   id: string;
-  status: "pending" | "succeeded" | "failed" | "cancelled" | "indeterminate";
+  status: "pending" | "succeeded" | "failed" | "cancelled" | "indeterminate" | "expired" | "refunded";
+  planId: string | null;
+  pricingSource: string;
   interval: Interval;
   seats: number;
   amountUgx: number;
@@ -54,12 +67,11 @@ interface Checkout {
 }
 
 const tone = (status: Checkout["status"]) =>
-  status === "succeeded" ? "success" : status === "failed" ? "danger" : status === "cancelled" ? "neutral" : status === "indeterminate" ? "warning" : "info";
+  status === "succeeded" ? "success" : status === "failed" || status === "expired" ? "danger" : status === "cancelled" || status === "refunded" ? "neutral" : status === "indeterminate" ? "warning" : "info";
 
-/** Package prices are listed in USD; the payable UGX amount is always the server quote below. */
-function packagePriceLabel(code: PackageCode): string {
-  const price = PACKAGE_TIERS[code].monthlyPriceUsd;
-  return price == null ? "Custom pricing" : `USD ${price.toFixed(2)} / month`;
+/** Strips a country code or leading zero so the field holds the nine national digits. */
+function localDigits(input: string): string {
+  return input.replace(/\D/g, "").replace(/^256/, "").replace(/^0/, "").slice(0, 9);
 }
 
 /**
@@ -73,6 +85,7 @@ export function SubscriptionCheckoutPanel() {
   const [quoteError, setQuoteError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [msisdn, setMsisdn] = useState("");
+  const [network, setNetwork] = useState<Network>("mtn");
   const [consent, setConsent] = useState(false);
   const [checkout, setCheckout] = useState<Checkout | null>(null);
   const [selectedPackage, setSelectedPackage] = useState<PackageCode>("standard");
@@ -82,12 +95,13 @@ export function SubscriptionCheckoutPanel() {
     let cancelled = false;
     setLoading(true);
     setQuoteError(null);
-    api<{ quote: Quote }>(`/billing/subscription-checkout/quote?interval=${interval}`)
+    const planCode = planCodeFor(selectedPackage);
+    api<{ quote: Quote }>(`/billing/subscription-checkout/quote?interval=${interval}&planCode=${planCode}`)
       .then((result) => { if (!cancelled) setQuote(result.quote); })
       .catch((error) => { if (!cancelled) { setQuote(null); setQuoteError(errorMessage(error)); } })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [interval]);
+  }, [interval, selectedPackage]);
 
   useEffect(() => {
     if (!checkout || !["pending", "indeterminate"].includes(checkout.status)) return;
@@ -99,16 +113,30 @@ export function SubscriptionCheckoutPanel() {
     return () => window.clearInterval(timer);
   }, [checkout?.id, checkout?.status]);
 
+  const detected = ugandaMobileNetwork(msisdn);
+  const numberReady = msisdn.length === 9 && detected !== null;
+
+  function changeNumber(value: string): void {
+    const next = localDigits(value);
+    setMsisdn(next);
+    const found = ugandaMobileNetwork(next);
+    if (found) setNetwork(found);
+  }
+
   async function pay(): Promise<void> {
     if (!consent) {
       action.setError("Read the amount, period and renewal terms, then tick the box before paying.");
+      return;
+    }
+    if (!numberReady) {
+      action.setError("Enter a 9-digit MTN or Airtel number, for example 772 123456.");
       return;
     }
     await action.run("pay", async () => {
       const result = await api<{ checkout: Checkout }>("/billing/subscription-checkout", {
         method: "POST",
         headers: { "idempotency-key": crypto.randomUUID() },
-        body: { interval, msisdn, consent: true },
+        body: { interval, msisdn, network, planCode: planCodeFor(selectedPackage), consent: true },
       });
       setCheckout(result.checkout);
       return "Approve the payment prompt on your phone. Nothing is marked paid until the provider confirms it.";
@@ -145,93 +173,34 @@ export function SubscriptionCheckoutPanel() {
 
   const ugx = (value: number) => `UGX ${value.toLocaleString("en-UG")}`;
   const usd = (minor: number) => `USD ${(minor / 100).toFixed(2)}`;
+  const periodLabel = (value: Interval) => INTERVALS.find((option) => option.value === value)?.label.toLowerCase() ?? value;
 
-  const packageCard = (code: PackageCode) => {
-    const tier = PACKAGE_TIERS[code];
-    const isSelected = selectedPackage === code;
-    return (
-      <Card
-        key={code}
-        className={isSelected ? "mv-package-card-selected" : ""}
-        title={tier.name}
-        description={tier.description}
-        actions={(
-          <Button
-            size="sm"
-            variant={isSelected ? "primary" : "secondary"}
-            onClick={() => setSelectedPackage(code)}
-            disabled={isSelected}
-          >
-            {isSelected ? "Selected" : "Choose"}
-          </Button>
-        )}
-      >
-        <div className="mv-package-pricing">
-          <div>{packagePriceLabel(code)}</div>
-          <div>{staffLimitLabel(tier.staffLimit)} staff</div>
-          <div>{storageLabel(tier.storageGb)}</div>
-        </div>
-        <div className="mv-package-features">
-          {tier.features.slice(0, 3).map((feature) => (
-            <span key={feature} className="mv-package-feature">▸ {feature}</span>
-          ))}
-          {tier.features.length > 3 ? <span className="mv-small mv-muted">+ {tier.features.length - 3} more</span> : null}
-        </div>
-      </Card>
-    );
-  };
-
-  const tier = PACKAGE_TIERS[selectedPackage];
+  const planName = quote?.plan?.name ?? PACKAGE_TIERS[selectedPackage].name;
 
   return (
     <Card
-      title="Pay for a period with mobile money"
-      description="USD 0.50 per active user for the period you choose, collected in its UGX equivalent through the configured payment provider. Renewal is manual — no automatic charge."
+      title="Checkout"
+      description="Choose a plan and period, then pay with MTN or Airtel Mobile Money. The UGX amount is calculated on the server before any prompt is sent."
     >
       {action.error ? <ErrorState message={action.error} /> : null}
       {action.message ? <Notice tone="info">{action.message}</Notice> : null}
 
-      <div className="mv-stack mv-package-selection">
-        {PACKAGE_CODES.map(packageCard)}
-        <div className="mv-package-details">
-          <strong>Selected:</strong> {tier.name}
-          <br />
-          <strong>Staff limit:</strong> {staffLimitLabel(tier.staffLimit)}
-          <br />
-          <strong>Storage:</strong> {storageLabel(tier.storageGb)}
-          <br />
-          <strong>Listed price:</strong> {packagePriceLabel(selectedPackage)}
-          <br />
-          <span className="mv-small mv-muted">
-            The amount you pay is calculated from this account&apos;s active users and shown below before any prompt is sent.
-          </span>
-        </div>
-      </div>
-
       <div className="mv-form-grid">
-        <Field label="Package" htmlFor="checkout-package" hint="Choose a subscription tier.">
-          <Select id="checkout-package" value={selectedPackage} onChange={(event) => setSelectedPackage(event.target.value as PackageCode)}>
+        <Field label="Plan" htmlFor="checkout-package">
+          <Select id="checkout-package" value={selectedPackage} onChange={(event) => { setSelectedPackage(event.target.value as PackageCode); setCheckout(null); }}>
             {PACKAGE_CODES.map((code) => (
-              <option key={code} value={code}>
-                {PACKAGE_TIERS[code].name} — {packagePriceLabel(code)}
-              </option>
+              <option key={code} value={code}>{PACKAGE_TIERS[code].name}</option>
             ))}
           </Select>
         </Field>
-        <Field label="Billing period" htmlFor="checkout-interval" hint="The notice is live: the charge applies to the whole selected period.">
+        <Field label="Billing period" htmlFor="checkout-interval">
           <Select id="checkout-interval" value={interval} onChange={(event) => { setInterval(event.target.value as Interval); setCheckout(null); }}>
             {INTERVALS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
           </Select>
         </Field>
-        <Field label="Active users" htmlFor="checkout-seats" hint="Every active member of this account's workspaces.">
-          <Input id="checkout-seats" readOnly value={loading ? "…" : quote?.seats ?? "—"} />
-        </Field>
-        <Field label="Pay from" htmlFor="checkout-msisdn" hint="MTN or Airtel mobile money number in Uganda.">
-          <Input id="checkout-msisdn" inputMode="tel" autoComplete="tel" placeholder="0772 123456" value={msisdn} onChange={(event) => setMsisdn(event.target.value)} />
-        </Field>
       </div>
 
-      {loading ? <p className="mv-small mv-muted">Checking the current UGX rate and price…</p> : null}
+      {loading ? <p className="mv-small mv-muted">Checking the current UGX price…</p> : null}
       {quoteError ? (
         <Notice tone="warning" title="The UGX price cannot be shown right now">
           {quoteError} No payment prompt has been sent. Try again later or contact support.
@@ -239,34 +208,70 @@ export function SubscriptionCheckoutPanel() {
       ) : null}
 
       {quote ? (
-        <div className="mv-stack">
+        <>
           <div className="mv-note">
             <div className="mv-spread">
-              <span><strong>{quote.seats}</strong> user{quote.seats === 1 ? "" : "s"} × {usd(quote.unitPriceUsdMinor)}</span>
-              <strong style={{ fontSize: "1.2rem" }}>{ugx(quote.amountUgx)}</strong>
+              <span><strong>{planName}</strong> · one {periodLabel(quote.interval)}</span>
+              <strong style={{ fontSize: "1.5rem" }}>{ugx(quote.amountUgx)}</strong>
             </div>
             <p className="mv-small mv-muted">
-              {usd(quote.amountUsdMinor)} at {quote.fx.rate.toLocaleString("en-US", { maximumFractionDigits: 4 })} UGX per USD ({quote.fx.source}
-              {quote.fx.providerTimestamp ? `, published ${formatDate(quote.fx.providerTimestamp)}` : ", operator-configured"}, rounded up to whole shillings).
+              {quote.pricingSource === "plan-local-price"
+                ? `Administrator-configured local price. USD list price ${usd(quote.amountUsdMinor)}.`
+                : `${usd(quote.amountUsdMinor)} at ${quote.fx.rate.toLocaleString("en-US", { maximumFractionDigits: 4 })} UGX per USD, ${quote.roundingLabel ?? "rounded up to the nearest UGX 100"}.`}
             </p>
             <p className="mv-small">
-              Period <strong>{formatDate(quote.periodStart)} – {formatDate(quote.periodEnd)}</strong>. Next renewal <strong>{formatDate(quote.nextRenewalAt)}</strong> — manual, with a reminder.
+              {formatDate(quote.periodStart)} – {formatDate(quote.periodEnd)}. Renewal is manual on {formatDate(quote.nextRenewalAt)}; nothing is charged automatically.
             </p>
           </div>
+
+          <div className="mv-stack">
+            <div>
+              <p className="mv-small mv-muted" style={{ marginBottom: 6 }}>Pay from</p>
+              <div className="mv-row">
+                {(["mtn", "airtel"] as const).map((option) => (
+                  <Button
+                    key={option}
+                    size="sm"
+                    variant={network === option ? "primary" : "secondary"}
+                    onClick={() => setNetwork(option)}
+                    disabled={action.busy !== null}
+                  >
+                    {NETWORK_LABEL[option]}
+                  </Button>
+                ))}
+              </div>
+            </div>
+            <Field label="Mobile money number" htmlFor="checkout-msisdn" hint="Nine digits after +256. The number must match the network selected.">
+              <div className="mv-row" style={{ alignItems: "center", gap: 8 }}>
+                <span className="mv-small mv-muted">+256</span>
+                <Input
+                  id="checkout-msisdn"
+                  inputMode="tel"
+                  autoComplete="tel-national"
+                  placeholder="772 123456"
+                  value={msisdn}
+                  onChange={(event) => changeNumber(event.target.value)}
+                />
+              </div>
+            </Field>
+            {msisdn.length === 9 && !detected ? <p className="mv-small mv-muted">That number is not an MTN or Airtel number.</p> : null}
+            {detected && detected !== network ? <p className="mv-small mv-muted">This looks like an {NETWORK_LABEL[detected]} number; the {NETWORK_LABEL[detected]} option has been selected.</p> : null}
+          </div>
+
           <p className="mv-checkout-terms">{quote.disclosure}</p>
           <label className="mv-consent">
             <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
             <span>
-              I have read the amount, the period and the renewal terms. I agree to be prompted to pay {ugx(quote.amountUgx)} for one {quote.interval === "daily" ? "day" : quote.interval === "weekly" ? "week" : quote.interval === "monthly" ? "month" : quote.interval === "quarterly" ? "quarter" : "year"} now.
+              I have read the amount, the period and the renewal terms. I agree to be prompted to pay {ugx(quote.amountUgx)} for one {periodLabel(quote.interval)} now.
             </span>
           </label>
           <div className="mv-row">
-            <Button onClick={() => void pay()} disabled={!consent || msisdn.trim().length < 9 || action.busy !== null}>
-              {action.busy === "pay" ? "Sending prompt…" : `Pay ${ugx(quote.amountUgx)} by mobile money`}
+            <Button onClick={() => void pay()} disabled={!consent || !numberReady || action.busy !== null}>
+              {action.busy === "pay" ? "Sending prompt…" : `Pay ${ugx(quote.amountUgx)}`}
             </Button>
             <span className="mv-small mv-muted">You approve the charge on your phone. A browser redirect is never treated as payment.</span>
           </div>
-        </div>
+        </>
       ) : null}
 
       {checkout ? (
@@ -276,10 +281,8 @@ export function SubscriptionCheckoutPanel() {
             <Badge tone={tone(checkout.status)}>{checkout.status}</Badge>
           </div>
           <p className="mv-small">
-            {checkout.msisdn} · {ugx(checkout.amountUgx)} for one {checkout.interval} · access to {formatDate(checkout.periodEnd)}.
+            {checkout.msisdn} · {ugx(checkout.amountUgx)} · {checkout.statusDetail ?? checkout.failureReason ?? `Access to ${formatDate(checkout.periodEnd)} once confirmed.`}
           </p>
-          {checkout.statusDetail ? <p className="mv-small mv-muted">{checkout.statusDetail}</p> : null}
-          {checkout.failureReason && !checkout.statusDetail ? <p className="mv-small mv-muted">{checkout.failureReason}</p> : null}
           <div className="mv-row">
             {["pending", "indeterminate"].includes(checkout.status) ? (
               <>
@@ -287,17 +290,14 @@ export function SubscriptionCheckoutPanel() {
                   {action.busy === "check" ? "Checking…" : "Check status"}
                 </Button>
                 {checkout.canCancel ? (
-                  <Button size="sm" variant="ghost" onClick={() => void cancel()} disabled={action.busy !== null}>Cancel prompt</Button>
+                  <Button size="sm" variant="ghost" onClick={() => void cancel()} disabled={action.busy !== null}>Cancel</Button>
                 ) : null}
               </>
             ) : null}
-            {checkout.status === "failed" || checkout.status === "cancelled" ? (
+            {checkout.status === "failed" || checkout.status === "cancelled" || checkout.status === "expired" ? (
               <Button size="sm" variant="ghost" onClick={() => { setCheckout(null); setConsent(false); }}>Start again</Button>
             ) : null}
           </div>
-          <p className="mv-small mv-muted">
-            Nothing renews automatically. We will remind you before {formatDate(checkout.nextRenewalAt)}; you can pay the next period from this page.
-          </p>
         </div>
       ) : null}
     </Card>

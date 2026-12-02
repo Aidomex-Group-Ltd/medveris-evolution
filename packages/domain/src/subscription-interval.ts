@@ -156,13 +156,63 @@ export function seatAmountUsdMinor(seats: number): number {
 }
 
 /**
- * The single place USD minor amounts become whole Ugandan shillings. Mobile money collects whole
- * shillings, so we round up: the collected amount is never below the disclosed price.
+ * The USD amount a plan's approved monthly price implies for one billing interval. Monthly,
+ * quarterly and annual periods are exact multiples; daily and weekly periods use the same
+ * calendar convention as the plan's monthly price and round up to the next cent so the period is
+ * never undercharged.
  */
-export function usdMinorToUgx(amountUsdMinor: number, ugxPerUsd: number): number {
+export function planAmountUsdMinor(monthlyPriceMinor: number, interval: BillingInterval): number {
+  if (!Number.isInteger(monthlyPriceMinor) || monthlyPriceMinor < 0) throw new DomainError("A plan needs a non-negative monthly price in cents");
+  switch (interval) {
+    case "daily": return Math.max(1, Math.ceil((monthlyPriceMinor * 12) / 365));
+    case "weekly": return Math.max(1, Math.ceil((monthlyPriceMinor * 12) / 52));
+    case "monthly": return monthlyPriceMinor;
+    case "quarterly": return monthlyPriceMinor * 3;
+    case "annually": return monthlyPriceMinor * 12;
+    default: throw new DomainError("Unsupported billing interval");
+  }
+}
+
+export type UgxRoundingMode = "up" | "nearest";
+
+/** How a converted UGX amount is rounded before it is disclosed and collected. */
+export interface UgxRounding {
+  mode: UgxRoundingMode;
+  /** Round to a multiple of this many shillings. `1` keeps whole-shilling rounding. */
+  step: number;
+}
+
+/** Operators are prompted to collect round amounts, so the default rounds up to the nearest UGX 100. */
+export const DEFAULT_UGX_ROUNDING: UgxRounding = { mode: "up", step: 100 };
+
+/**
+ * Rounds a positive UGX amount to the configured step. Rounding up never collects less than the
+ * converted price; `nearest` is available for operators who prefer a familiar round number.
+ */
+export function roundUgx(amount: number, rounding: UgxRounding = DEFAULT_UGX_ROUNDING): number {
+  if (!Number.isFinite(amount) || amount <= 0) throw new DomainError("The UGX amount must be a positive number");
+  if (!Number.isInteger(rounding.step) || rounding.step < 1) throw new DomainError("The UGX rounding step must be a positive whole number");
+  const units = amount / rounding.step;
+  return (rounding.mode === "nearest" ? Math.round(units) : Math.ceil(units)) * rounding.step;
+}
+
+/** Human wording for the rounding applied to a disclosed amount. */
+export function ugxRoundingLabel(rounding: UgxRounding = DEFAULT_UGX_ROUNDING): string {
+  if (rounding.step === 1) {
+    return rounding.mode === "nearest" ? "rounded to the nearest shilling" : "rounded up to whole shillings";
+  }
+  return `rounded ${rounding.mode === "nearest" ? "to the nearest" : "up to the nearest"} UGX ${rounding.step.toLocaleString("en-UG")}`;
+}
+
+/**
+ * The single place USD minor amounts become payable Ugandan shillings. Mobile money collects whole
+ * shillings; the default rounds up to the nearest UGX 100 so the collected amount is never below
+ * the disclosed price.
+ */
+export function usdMinorToUgx(amountUsdMinor: number, ugxPerUsd: number, rounding: UgxRounding = DEFAULT_UGX_ROUNDING): number {
   if (!Number.isInteger(amountUsdMinor) || amountUsdMinor <= 0) throw new DomainError("The USD amount must be a positive number of cents");
   if (!Number.isFinite(ugxPerUsd) || ugxPerUsd <= 0) throw new DomainError("A positive USD/UGX exchange rate is required");
-  return Math.ceil((amountUsdMinor / 100) * ugxPerUsd);
+  return roundUgx((amountUsdMinor / 100) * ugxPerUsd, rounding);
 }
 
 /** @deprecated use `usdMinorToUgx` (kept for compatibility). */
@@ -202,13 +252,23 @@ export function checkoutDisclosure(input: {
   rateSource: string;
   rateTimestamp: Date | null;
   minUgx: number;
+  /** Set when the customer chose a named plan rather than the legacy per-seat product. */
+  planName?: string | null;
+  /** Human wording for the rounding applied to `amountUgx`; defaults to whole shillings. */
+  roundingLabel?: string | null;
 }): string {
   const label = BILLING_INTERVAL_LABELS[input.interval];
   const usd = `USD ${(input.amountUsdMinor / 100).toFixed(2)}`;
   const rateAt = input.rateTimestamp ? ` published ${input.rateTimestamp.toISOString().slice(0, 16).replace("T", " ")} UTC` : " set by the operator";
+  const localPrice = input.rateSource === "plan-local-price";
+  const priceLine = localPrice
+    ? `You will be prompted to pay UGX ${input.amountUgx.toLocaleString("en-UG")} for one ${label.singular}, the administrator-configured local price for this plan (list price ${usd}).`
+    : `You will be prompted to pay UGX ${input.amountUgx.toLocaleString("en-UG")} for one ${label.singular}, the equivalent of ${usd} at ${input.rate.toLocaleString("en-US", { maximumFractionDigits: 4 })} UGX per USD (${input.rateSource}${rateAt}, ${input.roundingLabel ?? "rounded up to whole shillings"}).`;
   return [
-    `${input.product} for ${input.seats} active user${input.seats === 1 ? "" : "s"} at USD 0.50 per user ${label.per}.`,
-    `You will be prompted to pay UGX ${input.amountUgx.toLocaleString("en-UG")} for one ${label.singular}, the equivalent of ${usd} at ${input.rate.toLocaleString("en-US", { maximumFractionDigits: 4 })} UGX per USD (${input.rateSource}${rateAt}, rounded up to whole shillings).`,
+    input.planName
+      ? `${input.planName} plan for one ${label.singular}.`
+      : `${input.product} for ${input.seats} active user${input.seats === 1 ? "" : "s"} at USD 0.50 per user ${label.per}.`,
+    priceLine,
     `The paid period runs ${input.periodStart.toISOString().slice(0, 10)} to ${input.periodEnd.toISOString().slice(0, 10)} and ends on that date.`,
     "Renewal is manual: we never charge your phone automatically. We remind you before the period ends and you approve a new payment prompt when you are ready.",
     "You can stop at any time by not paying the next period; access continues to the end of the paid period and clinical records are never deleted. A pending prompt can be cancelled before it is approved.",

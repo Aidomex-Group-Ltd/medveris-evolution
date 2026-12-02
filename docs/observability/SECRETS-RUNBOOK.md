@@ -162,12 +162,12 @@ Per-environment secret management for Medveris. This runbook covers which secret
 
 ### Subscription checkout FX (USD/UGX)
 
-Used only to compute and disclose the UGX equivalent for self-service subscription checkout. No payment is requested unless a valid, non-stale rate is available (fail closed). Provider-fetched rates are cached in the database (`subscription_fx_rates`); an operator-set manual rate in the database (`subscription_fx_manual_rates`, with `rate`, `set_by`, `set_at`, `expires_at`) may be used only as fallback when the provider is unset or fails. Never configure a hardcoded fallback rate. The provider API key must never be logged or stored.
+Used only to compute and disclose the UGX equivalent for self-service subscription checkout. No payment is requested unless a valid, non-stale rate is available (fail closed). Provider-fetched rates are cached in the database (`subscription_fx_rates`); an operator-set manual rate in the database (`subscription_fx_manual_rates`, with `rate`, `set_by`, `set_at`, `expires_at`) may be used only as fallback when the provider is disabled, unset or fails. A platform operator can also configure per-plan local prices and change the cache validity through `/platform/billing/pricing`; see `docs/observability/FX_RATE_SOURCE.md`. Never configure a hardcoded fallback rate. The provider API key must never be logged or stored.
 
 | Name | Kind | Purpose | Default | Where set |
 |---|---|---|---|---|
-| `FX_PROVIDER` | plaintext config/var | Rate provider selector: `openexchangerates` or `none` | `none` | `.env` / Worker var (`wrangler.jsonc` vars or environment) in staging & production |
-| `FX_API_KEY` | **secret** | OpenExchangeRates `app_id` | unset | Worker secret in staging & production: `wrangler secret put FX_API_KEY --env <staging|production>` (never in git/wrangler vars) |
+| `FX_PROVIDER` | plaintext config/var | Rate provider selector: `auto`, `openexchangerates`, `exchangerate-api` or `none` | `auto` | `.env` / Worker var (`wrangler.jsonc` vars or environment) in staging & production |
+| `FX_API_KEY` | **secret** | OpenExchangeRates `app_id`; optional because `auto` falls back to the keyless ExchangeRate-API endpoint | unset | Worker secret in staging & production: `wrangler secret put FX_API_KEY --env <staging|production>` (never in git/wrangler vars) |
 | `FX_TIMEOUT_MS` | plaintext config/var | Provider request timeout (ms, 1000–30000) with retries | `8000` | `.env` / Worker var |
 | `FX_MAX_AGE_HOURS` | plaintext config/var | Maximum age for any usable rate; older rates refused (1–168) | `24` | `.env` / Worker var |
 | `SUBSCRIPTION_MIN_UGX` | plaintext config/var | Minimum UGX collection | `500` | `.env` / Worker var |
