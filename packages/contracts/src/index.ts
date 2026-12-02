@@ -58,8 +58,8 @@ export const patientNumberSchema = z.preprocess(
 export const patientIdentifierSchema = z.preprocess(
   (value) => {
     if (typeof value !== "string") return value;
-    const patientNumber = normalizePatientNumber(value);
-    return patientNumber !== value.trim() || /^\s*MVS/i.test(value) ? patientNumber : normalizePatientPublicId(value);
+    const compact = value.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+    return compact.startsWith("MVS") ? normalizePatientNumber(value) : normalizePatientPublicId(value);
   },
   z.string().regex(/^(MVS-[A-Z]{3}-[0-9]{3,}|MV-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4})$/, "Use the patient identifier format MVS-FMC-001"),
 );
