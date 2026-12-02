@@ -24,9 +24,11 @@ export async function loadE2eEnv(cwd = process.cwd(), env: NodeJS.ProcessEnv = p
   if (loadedEnvFile) {
     const { readFileSync } = await import("node:fs");
     for (const line of readFileSync(loadedEnvFile, "utf8").split(/\r?\n/)) {
-      const m = /^(\w+)=(.*)$/.exec(line);
+      const m = /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/.exec(line);
       if (!m) continue;
-      const [, key, value] = m;
+      const key = m[1];
+      const value = m[2];
+      if (!key) continue;
       if (env[key] === undefined || String(env[key]).trim() === "") env[key] = value;
     }
   }
