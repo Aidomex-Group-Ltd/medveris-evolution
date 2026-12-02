@@ -25,7 +25,10 @@ async function registerPair(familyName: string) {
     givenName: "Synthetic", familyName, dateOfBirth: "1985-02-03", sex: "male", identityConfidence: "confirmed-verbal",
   });
   const survivor = (await register()).patient;
-  const duplicate = (await register()).patient;
+  const duplicate = (await h.post(reception, "/api/v1/reception/patients", {
+    givenName: "Synthetic", familyName, dateOfBirth: "1985-02-03", sex: "male", identityConfidence: "confirmed-verbal",
+    confirmDuplicate: true, duplicateReason: "Synthetic merge fixture: intentionally creating a duplicate identity for review.",
+  })).patient;
   const candidates = await h.expectOk(await h.call(admin, "/api/v1/admin/duplicate-candidates"));
   const candidate = candidates.candidates.find((item: { candidatePublicId: string }) => item.candidatePublicId === duplicate.publicId);
   return { survivor, duplicate, candidateId: candidate.id as string };
