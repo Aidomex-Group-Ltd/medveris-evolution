@@ -311,7 +311,7 @@ describe("subscription checkout", () => {
 
     const professional = await quote("monthly", "professional");
     expect(professional.plan?.code).toBe("advanced");
-    expect(professional.plan?.name).toBe("Advanced");
+    expect(professional.plan?.name).toBe("Professional");
     expect(professional.amountUsdMinor).toBe(professional.plan?.monthlyPriceMinor);
 
     const created = await h.post(admin, "/api/v1/billing/subscription-checkout", {
