@@ -15,6 +15,8 @@ test("reception confirms, misses and searches patients without failed API reques
   await expect(page.getByLabel("Verification code")).toHaveValue(/^\d{6}$/);
   await page.getByRole("button", { name: "Verify and continue" }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
+  const acceptLegal = page.getByRole("button", { name: "Accept the Terms and acknowledge the Privacy Notice" });
+  if (await acceptLegal.count()) await acceptLegal.click();
 
   await page.goto("/patients");
   const familyName = `Lookup${Date.now()}`;
