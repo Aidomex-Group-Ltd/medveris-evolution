@@ -38,6 +38,8 @@ export default defineConfig({
       E2E_WEB_PORT: e2eWebPort,
       PLAYWRIGHT_TEST: "1",
       VITE_API_BASE_URL: "",
+      // Test-only: enables the local dev TOTP code endpoint for E2E sign-in flows.
+      DEV_SHOW_TOTP_SECRETS: "true",
     },
   },
 });

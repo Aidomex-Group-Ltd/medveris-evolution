@@ -34,7 +34,8 @@ export async function loadE2eEnv(cwd = process.cwd(), env: NodeJS.ProcessEnv = p
   }
 
   env.APP_ENV = "test";
-  env.DEV_SHOW_TOTP_SECRETS = env.DEV_SHOW_TOTP_SECRETS ?? "true";
+  // Narrow test-only control: allow the local dev TOTP helper endpoint only in test/dev envs.
+  env.DEV_SHOW_TOTP_SECRETS = "true";
   if (!env.API_PORT) env.API_PORT = "18787";
 
   const missing = REQUIRED_E2E_ENV.filter((name) => !env[name] || String(env[name]).trim() === "");
