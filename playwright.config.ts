@@ -31,6 +31,6 @@ export default defineConfig({
     url: "http://localhost:5173",
     reuseExistingServer: false,
     timeout: 120_000,
-    env: { ...process.env, PORT: e2eApiPort, API_PORT: e2eApiPort, PLAYWRIGHT_TEST: "1" },
+    env: { ...process.env, PORT: e2eApiPort, API_PORT: e2eApiPort, PLAYWRIGHT_TEST: "1", VITE_API_BASE_URL: "" },
   },
 });

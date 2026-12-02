@@ -6,8 +6,17 @@ import { assertNoOtherTestSessions, refreshSyntheticOperatorGrant } from "./test
 
 const envTest = resolve(process.cwd(), ".env.test");
 const envFile = resolve(process.cwd(), ".env");
+const CRYPTO_SECRET_KEYS = ["SESSION_SECRET", "AUDIT_SIGNING_KEY", "MFA_ENCRYPTION_KEY"];
 if (existsSync(envTest)) {
   for (const [key, value] of Object.entries(parseEnv(readFileSync(envTest, "utf8")))) process.env[key] = value;
+  // Seeding and the e2e API load .env for keys .env.test omits; mirror that for the crypto secrets
+  // so TOTP secrets encrypted with .env's key stay decryptable in integration tests.
+  if (existsSync(envFile)) {
+    const fallback = parseEnv(readFileSync(envFile, "utf8"));
+    for (const key of CRYPTO_SECRET_KEYS) {
+      if (!process.env[key] && fallback[key]) process.env[key] = fallback[key];
+    }
+  }
 } else if (existsSync(envFile)) process.loadEnvFile(envFile);
 process.env.APP_ENV = "test";
 process.env.DEV_SHOW_TOTP_SECRETS = "true";

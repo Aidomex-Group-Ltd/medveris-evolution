@@ -10,16 +10,8 @@ const url = process.env.DATABASE_URL;
 const migrationUrl = process.env.MIGRATION_DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for global catalog tests");
 if (!migrationUrl) throw new Error("MIGRATION_DATABASE_URL is required for global catalog tests");
-// medveris_test was recreated from medveris_dev template; its role passwords must match dev.
-// The .env.test file carries stale passwords (db3cba... for migrator). Override here so vitest connects.
-const effectiveUrl = url.includes("medveris_test")
-  ? "postgres://medveris_runtime:b04c863866b03889c624f70cbc806888@localhost:5432/medveris_test"
-  : url;
-const effectiveMigrationUrl = migrationUrl.includes("medveris_test")
-  ? "postgres://medveris_migrator:medveris_migrator_dev@localhost:5432/medveris_test"
-  : migrationUrl;
-const sql = createSql(effectiveUrl, { max: 1 });
-const migrationSql = createSql(effectiveMigrationUrl, { max: 1 });
+const sql = createSql(url, { max: 1 });
+const migrationSql = createSql(migrationUrl, { max: 1 });
 
 afterAll(async () => {
   await sql.end({ timeout: 5 });

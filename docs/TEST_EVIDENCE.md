@@ -9,6 +9,23 @@ Latest full gate: 30 October 2026, commit `584fa64`, Node v22, local PostgreSQL 
 | `npm test` | 55 files, 495 tests passed |
 | `npm run build` | Web and API/worker bundles built |
 
+## Most recent local run — 2 December 2026
+
+All data is synthetic. Local PostgreSQL, `.env.test` targeting `medveris_test`.
+
+| Command | Result |
+|---|---|
+| `npm run typecheck` | Passed, no errors |
+| `npm run lint` | Passed, zero warnings |
+| `npm test` | 121 files, 1096 tests passed |
+| `npx vitest run` (apps/web) | 2 files, 11 tests passed |
+| `npx playwright test tests/e2e/subscription-checkout.spec.ts tests/e2e/smoke.spec.ts` | 6 tests passed |
+
+- Migration `160_reenable_price_catalogue_rls.sql` re-asserts RLS on `master_prices`, `price_history`, `price_list_prices` and `price_lists` after the local dev copy drifted (FORCE set, ENABLE cleared). `npm run db:migrate` then exits 0 on dev.
+- `playwright.config.ts` clears the inherited `VITE_API_BASE_URL` so the app uses the Vite 5173 proxy to the e2e API port instead of the stale `8787` URL.
+- `tests/setup.ts` fills missing crypto secrets from `.env` so TOTP secrets seeded with `.env`'s MFA key stay decryptable; `global-catalog.test.ts` no longer hardcodes role passwords.
+- LivePay is still exercised only through an injected transport and self-signed webhooks; no live or sandbox money movement was performed.
+
 Everything below records the 25 October 2026 baseline and remains accurate for the suites it names; newer suites are listed in `IMPLEMENTATION_LOG.md`.
 
 Date: 25 October 2026. All data is synthetic. Commands were run from the repository root with Node v22.22.3 and PostgreSQL 14.
