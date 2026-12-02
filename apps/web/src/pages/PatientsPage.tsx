@@ -17,6 +17,7 @@ interface RegistrationBilling {
   reason?: string;
 }
 interface RegisterResponse { patient: { patientId: string; publicId: string; patientNumber?: string | null; duplicateReviewQueued: number; registrationBilling?: RegistrationBilling } }
+interface DuplicateCandidate { id: string; publicId: string; patientNumber: string | null; givenName: string; familyName: string; dateOfBirth: string; phone: string | null }
 interface ResolveResponse { matched: boolean; patient: PatientSummary | null; message?: string }
 interface SearchResponse { patients: Array<PatientSummary & { localMrn: string | null }>; hasMore: boolean; offset: number; limit: number }
 
