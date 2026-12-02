@@ -73,6 +73,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => {
     try {
       await api("/auth/logout", { method: "POST" });
+    } catch (error) {
+      // Treat 401 / network failures as a successful local sign-out.
+      if (error instanceof Error && "status" in error && (error as { status?: number }).status !== 401) {
+        // Non-401 errors are still safe to ignore locally; session state is cleared below.
+      }
     } finally {
       generation.current += 1;
       clearCsrfToken();
