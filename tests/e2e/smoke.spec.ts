@@ -10,12 +10,27 @@ async function signIn(page: Page, email: string): Promise<void> {
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
 }
 
+async function acceptLegalIfNeeded(page: Page): Promise<void> {
+  const accept = page.getByRole("button", { name: /Accept the Terms and acknowledge/ });
+  await accept.waitFor({ state: "visible", timeout: 5000 }).catch(() => undefined);
+  if (await accept.isVisible().catch(() => false)) await accept.click();
+}
+
+async function chooseFacilityIfNeeded(page: Page): Promise<void> {
+  await page.waitForURL(/\/(facility-staff|dashboard)$/);
+  if (!page.url().endsWith("/facility-staff")) return;
+  await page.getByRole("button", { name: /Kampala Community Clinic/ }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+}
+
 async function signInStaff(page: Page, email: string): Promise<void> {
   await signIn(page, email);
   await expect(page.getByText("Two-step verification")).toBeVisible();
   await page.getByRole("button", { name: "Use local development code" }).click();
   await expect(page.getByLabel("Verification code")).toHaveValue(/^\d{6}$/);
   await page.getByRole("button", { name: "Verify and continue" }).click();
+  await chooseFacilityIfNeeded(page);
+  await acceptLegalIfNeeded(page);
   await expect(page).toHaveURL(/\/dashboard$/);
 }
 
@@ -41,6 +56,7 @@ test("receptionist cannot see or open the clinical worklist", async ({ page }) =
 test("patient signs in without MFA and reaches the portal", async ({ page }) => {
   await signIn(page, "patient@medveris.local");
   await expect(page).toHaveURL(/\/portal$/);
+  await acceptLegalIfNeeded(page);
   await expect(page.getByRole("heading", { name: "Amina Nakato" })).toBeVisible();
   await openNavItem(page, "Consent and sharing");
   await expect(page.getByRole("heading", { name: /Consent/i }).first()).toBeVisible();
