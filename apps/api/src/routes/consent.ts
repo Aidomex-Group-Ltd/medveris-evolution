@@ -4,7 +4,6 @@ import {
   emergencyOverrideSchema,
   emergencyOverrideRevokeSchema,
   patientIdentifierSchema,
-  publicPatientIdSchema,
   revokeGrantSchema,
   uuidSchema,
 } from "@medveris/contracts";
