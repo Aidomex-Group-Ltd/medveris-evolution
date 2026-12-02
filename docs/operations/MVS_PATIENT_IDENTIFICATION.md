@@ -96,10 +96,13 @@ order by t.name;
 - Integration: `tests/integration/patients.test.ts` + `tests/integration/patient-merge.test.ts` —
   16/16 passed, covering pre-insert duplicate blocking, override review, concurrent allocation,
   independent facility sequences, PT ID lookup, transfer retention, merge audit and legacy lookup.
-- Typecheck: see final delivery note.
-- Lint: see final delivery note.
-- Playwright: not run for this change; the affected UI is shared table/header rendering and the new
-  component was typechecked, but no browser visual review was performed.
+- Typecheck: `tsc -p tsconfig.json --noEmit` passed (exit 0).
+- Lint: ESLint over every changed TypeScript/TSX file passed with 0 warnings.
+- Playwright: `tests/e2e/patient-lookup.spec.ts` passed in Chromium (1/1), covering registration,
+  PT ID lookup, legacy typed lookup, miss handling and search. The visual result was exercised by
+  this end-to-end test; no separate manual visual review was performed.
+- Additional regression: `http.test.ts` + `registration-billing.test.ts` passed 13/13, and the
+  legacy typed-ID/PT-ID lookup subset passed 2/2.
 
 ## Deployment readiness
 
