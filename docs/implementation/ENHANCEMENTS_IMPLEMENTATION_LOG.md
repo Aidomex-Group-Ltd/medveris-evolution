@@ -188,7 +188,7 @@ MVS migration 161 is part of the implementation base and has documented disposab
 | Commit | `7ceaf17512e52c8c83ec518f19edc97b33a200fc` |
 | Status | Shadow-mode engineering implementation complete; formal Phase 1 acceptance and independent Security/Product/Clinical review remain pending |
 | Blockers | Contextual actor/resource parity and responsibility permission partitioning require review. The user explicitly deferred a manual or credential-synchronized `staff_designations` workflow on 2026-12-03; designation records remain non-authoritative and table-only |
-| Next step | Record the review and acceptance evidence; keep enforcement disabled. Do not start dependent phases until their Phase 1 review prerequisite is met |
+| Next step | Complete `ENHANCEMENTS.md#phase-1-acceptance-review-checklist`, record outcomes and keep enforcement disabled. Do not start dependent phases until their Phase 1 review prerequisite is met |
 
 ## Implementation rules
 

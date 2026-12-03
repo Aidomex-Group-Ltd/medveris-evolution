@@ -3,7 +3,7 @@
 - **Document owner:** Medveris Product and Engineering
 - **Status:** Working implementation roadmap; not blanket implementation authorization
 - **Last updated:** 2026-12-03
-- **Revision:** 6
+- **Revision:** 7
 - **Current implementation branch:** `feat/enhancements-implementation`, based on `origin/master` at `555808f097bf3010665bcff744b9060b947db02e`
 - **Implementation baseline inspected:** `origin/master` at `555808f097bf3010665bcff744b9060b947db02e`
 - **Controlled implementation briefing reconciled:** 2026-12-03
@@ -435,7 +435,24 @@ Enforcement, privilege escalation and migration of route policy must remain disa
 - Permission-bundle shadow parity report is attached to a named commit; it is not contextual or route-level parity.
 - The deferred `staff_designations` workflow has an explicit product/clinical disposition and cannot be used to infer authorization.
 - Security/Product/Clinical review of the catalog, mapping, scope behavior, lifecycle evidence and contextual parity is recorded.
-- `FEATURE_RBAC_ENFORCE=false` by default.
+- No request authorization or RLS decision consumes shadow state. Phase 1 introduces no RBAC enforcement flag; any future enforcement must default off and receive separate approval.
+
+## Phase 1 acceptance review checklist
+
+This checklist is the evidence handoff for the independent review required before Phase 2 starts. Test results are evidence, not reviewer approval. Review against implementation commit `7ceaf17512e52c8c83ec518f19edc97b33a200fc`; record reviewer name, role, date, outcome (`Approve`, `Reject` or `Defer`), evidence reference and findings for each row.
+
+| ID | Review gate | Required reviewer(s) | Evidence to inspect | Current evidence and remaining work | Review record |
+|---|---|---|---|---|---|
+| RBAC-REV-01 | Catalog and legacy-role mapping | Product, Security, Clinical | `packages/authz/src/responsibilities.ts`, `legacy-role-responsibilities.ts`, `responsibility-shadow.ts`; authorization unit results | 47-role catalog/mapping and compatibility exceptions are implemented; confirm responsibility definitions, permission partitioning and clinical semantics | Reviewer/date/outcome/findings pending |
+| RBAC-REV-02 | Permission-bundle parity | Security, Product, Engineering | `tests/unit/authz-responsibility-shadow-composition.test.ts`; 130-test focused suite | Automated parity against current legacy role bundles passes; produce and review a named parity report. This is not actor/resource/route parity | Reviewer/date/outcome/report link pending |
+| RBAC-REV-03 | Contextual actor/resource parity | Security, Clinical, Engineering | Session composition, actor context and route/RLS decision paths | Not demonstrated across actor, department, unit and resource contexts. Identify representative contexts, record expected-vs-observed results, and resolve unexplained differences | Evidence and reviewer decision pending |
+| RBAC-REV-04 | Lifecycle and separation of duties | Security, Clinical, Product | Lifecycle API routes, migrations 167–170, `content.test.ts`, expiry-job boundary | Request/approve/reject/revoke, self-review denial, duplicate prevention, allow ceiling and expiry tests pass; review approval/revocation transitions and audit evidence | Reviewer/date/outcome/findings pending |
+| RBAC-REV-05 | Tenant and scope boundaries | Security, Engineering | Migration 169, `normalizeRbacScope`, `assertRbacScopeWithinMembership`, `responsibility-shadow-rls.test.ts` | Cross-tenant RLS denial, tenant-filtered reads, active membership checks and scope guards are tested. Review residual API-level department/unit scope combinations; add tests if review identifies gaps | Reviewer/date/outcome/findings pending |
+| RBAC-REV-06 | Capability and access-review isolation | Security, Privacy | `apps/api/src/auth/middleware.ts`, `apps/api/src/routes/me.ts`, `/admin/access-review`, `content.test.ts` | Shadow context is loaded only for `GET /me/capabilities`; tests pass. Confirm no request authorization or RLS decision consumes the shadow composition and that review data is appropriately scoped | Reviewer/date/outcome/findings pending |
+| RBAC-REV-07 | Designation scope disposition | Clinical, Product | `staff_designations` schema/RLS/audit and the recorded 2026-12-03 user deferral | Manual/credential-synchronized designation workflow is deferred and non-authoritative. Confirm this deferral is acceptable for Phase 1; do not infer clinical authority from the table | Reviewer/date/outcome/findings pending |
+| RBAC-REV-08 | Migration, job and enforcement boundary | Security, Operations, Engineering | Migrations 167–170, `apps/jobs/src/rbac.ts`, route/RLS decision paths and migration ledger | Local synthetic test migrations only; jobs role has a narrow expiry-function grant; no RBAC enforcement flag or shadow-based authorization path exists. Confirm no hosted migration/deployment is implied | Reviewer/date/outcome/findings pending |
+
+Phase 2 remains gated until the required reviews are recorded, contextual parity has no unexplained differences, designation deferral is accepted for this scope, and any review-required tests pass on a named commit. A review rejection or newly discovered gap returns the relevant item to implementation; it does not authorize enabling enforcement.
 
 # F. Phase 2 — Departmental requests
 
