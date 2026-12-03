@@ -203,7 +203,7 @@ MVS migration 161 is part of the implementation base and has documented disposab
 | Migration | `171_department_requests.sql` applied only to the local synthetic `medveris_test` database |
 | Tests | `tests/integration/department-requests.test.ts`: 3 passed; `npm run typecheck`, targeted ESLint and `git diff --check` passed |
 | Security | Tenant RLS and narrow runtime grants; database guards require a tenant patient link and validate department, unit, encounter and typed canonical references against tenant/patient; request identity is immutable; legacy role authorization remains unchanged and authoritative |
-| Commit | Pending |
+| Commit | `c0e65ef` |
 | Status | Persistence foundation complete; no API, transition/reassignment lifecycle, queue, escalation runner or UI yet |
 | Blockers | Department request API, negative route-authorization coverage, ownership/transition rules, due/escalation behavior, and department queue integration remain; Phase 1 formal acceptance is pending |
 | Next step | Implement the request API and department-scoped authorization using existing legacy roles; preserve `/work-queues/:department` compatibility and do not enable RBAC enforcement |

@@ -297,6 +297,19 @@ The integration baseline used disposable PostgreSQL 16.6 and synthetic `medveris
 
 This is the Phase 0 full-suite baseline; it is not a claim that every later suite or branch is green. MVS-specific test evidence for baseline `555808f` is separately recorded in `docs/operations/MVS_PATIENT_IDENTIFICATION.md`.
 
+**Latest focused Phase 2 verification**
+
+Verified against commit `c0e65ef` (`feat(phase-2): add departmental request persistence`), after migration 171 was applied only to local synthetic `medveris_test`.
+
+| Check | Result |
+|---|---|
+| `tests/integration/department-requests.test.ts` | 1 file, 3 tests passed |
+| `npm run typecheck` | Passed |
+| Targeted ESLint on the integration test | Passed |
+| `git diff --check` | Passed |
+
+This is a persistence-schema test baseline only; the department-request API, workflow, authorization negatives and queues are not implemented or verified. The full repository/release suite was not run.
+
 **Existing test infrastructure**
 
 - Unit: `tests/unit/`
@@ -859,5 +872,5 @@ Exit: flags-off staging, smoke/E2E, rollback/restore/monitoring and release reco
 - Internal decision-log and implementation-log links resolve; migration files 161–171 exist on this branch.
 - The repository has no configured Markdown lint script; formatting was checked with `git diff --check`.
 - Focused implementation evidence is recorded against commit `7ceaf17512e52c8c83ec518f19edc97b33a200fc`; no full repository/release suite is claimed.
-- Phase 2 migration `171_department_requests.sql` and `tests/integration/department-requests.test.ts` were verified on the implementation worktree; the targeted integration file passed 3 tests, typecheck and targeted ESLint passed. The full suite was not run.
+- Phase 2 migration `171_department_requests.sql` and `tests/integration/department-requests.test.ts` were verified against commit `c0e65ef`; the targeted integration file passed 3 tests, typecheck and targeted ESLint passed. The full suite was not run.
 - Migration 171 was applied only to the local synthetic `medveris_test` database. No staging/production deployment, migration, backfill, or application route/authentication change was made.
