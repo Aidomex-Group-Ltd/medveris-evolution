@@ -188,7 +188,25 @@ MVS migration 161 is part of the implementation base and has documented disposab
 | Commit | `7ceaf17512e52c8c83ec518f19edc97b33a200fc` |
 | Status | Shadow-mode engineering implementation complete; formal Phase 1 acceptance and independent Security/Product/Clinical review remain pending |
 | Blockers | Contextual actor/resource parity and responsibility permission partitioning require review. `matchesLegacyBundle` is role-bundle equality; scoped responsibility candidates remain in the aggregate shadow composition and are not evaluated per resource. The user explicitly deferred a manual or credential-synchronized `staff_designations` workflow on 2026-12-03; designation records remain non-authoritative and table-only |
-| Next step | Complete `ENHANCEMENTS.md#phase-1-acceptance-review-checklist`, resolve the contextual-scope reporting finding, record reviewer outcomes and keep enforcement disabled. Do not start dependent phases until their Phase 1 review prerequisite is met |
+| Next step | Complete `ENHANCEMENTS.md#phase-1-acceptance-review-checklist`, resolve the contextual-scope reporting finding, record reviewer outcomes and keep enforcement disabled. The user explicitly authorized a schema-only Phase 2 foundation; Phase 2 API authorization and queue work remain gated on Phase 1 review |
+
+## Phase 2 — Departmental request foundation
+
+### Step DEPT-001 — Add canonical departmental request persistence
+
+| Field | Required information |
+|---|---|
+| Roadmap phase | Phase 2 |
+| Step ID | DEPT-001 |
+| Scope | Add a tenant-scoped patient request model that permits no encounter for standalone work, requires canonical records for clinical request kinds, and records append-only request events |
+| Files changed | `packages/db/migrations/171_department_requests.sql`, `tests/integration/department-requests.test.ts`, `ENHANCEMENTS.md`, this log |
+| Migration | `171_department_requests.sql` applied only to the local synthetic `medveris_test` database |
+| Tests | `tests/integration/department-requests.test.ts`: 3 passed; `npm run typecheck`, targeted ESLint and `git diff --check` passed |
+| Security | Tenant RLS and narrow runtime grants; database guards require a tenant patient link and validate department, unit, encounter and typed canonical references against tenant/patient; request identity is immutable; legacy role authorization remains unchanged and authoritative |
+| Commit | Pending |
+| Status | Persistence foundation complete; no API, transition/reassignment lifecycle, queue, escalation runner or UI yet |
+| Blockers | Department request API, negative route-authorization coverage, ownership/transition rules, due/escalation behavior, and department queue integration remain; Phase 1 formal acceptance is pending |
+| Next step | Implement the request API and department-scoped authorization using existing legacy roles; preserve `/work-queues/:department` compatibility and do not enable RBAC enforcement |
 
 ## Implementation rules
 
