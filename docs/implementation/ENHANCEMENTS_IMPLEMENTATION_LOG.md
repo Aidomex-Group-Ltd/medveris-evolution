@@ -82,10 +82,10 @@ Migration 161 is part of the implementation base and has documented disposable l
 | Scope | Crosswalk the platform audit's ten unresolved questions against current repository evidence; distinguish historical audit claims from implemented code surfaces and unverified external/hosted state without adding approvals or expanding implementation scope |
 | Files changed | `ENHANCEMENTS.md`, `docs/architecture/PHASE0_ENHANCEMENTS_DECISION_LOG.md`, this log |
 | Migration | None |
-| Tests | Documentation consistency review; `git diff --check` |
+| Tests | Documentation consistency review; `git diff --check` passed |
 | Security | Documentation only; no source, authorization, RLS, provider config, credential, hosted, staging or production behavior changed |
-| Commit | To be recorded after this documentation change is committed |
-| Status | Documentation prepared; commit and post-commit verification pending |
+| Commit | `28c55fe32056010f642b193d2a34e1e6b916101a` (`docs(enhancements): crosswalk supplementary audit findings`) |
+| Status | Complete — supplemental audit provenance recorded without changing implementation scope or approval status |
 | Blockers | Owner dispositions and independent review remain pending; external provider and production status were not verified |
 | Next step | Keep all audit follow-ups informational until the authorized owners decide scope and provide evidence |
 
