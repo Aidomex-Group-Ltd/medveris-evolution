@@ -3,9 +3,10 @@
 - **Document owner:** Medveris Product and Engineering
 - **Status:** Working implementation roadmap; not blanket implementation authorization
 - **Last updated:** 2026-12-03
-- **Revision:** 4
+- **Revision:** 5
 - **Current branch inspected:** `fix/ci-plan-name-test` at `ee29c1f2f0e2437fb031d7f7866c4750e03117ad`
 - **Enhancement baseline inspected:** `feat/flexible-rbac-departmental-workflows` at `38841f9d4f71b1f0b4a30bd0ea1d9a1365eaf4b6`
+- **Controlled implementation briefing reconciled:** 2026-12-03
 
 ## Document governance
 
@@ -18,6 +19,9 @@ This is the authoritative working roadmap for remaining Medveris enhancements.
 - A phase is complete only when every exit criterion is evidenced against a named commit and test run.
 - Feature work may proceed only within an explicit phase authorization.
 - Staging and production operations require separate authorization. This document authorizes neither.
+- The controlled implementation briefing supplied 2026-12-03 is process guidance, not a source of technical or stakeholder approval.
+- The implementation briefing does not add DEC-07 approval, migrate identifiers, or activate enforcement.
+- Implementation progress, when formally authorized, must be recorded in `docs/implementation/ENHANCEMENTS_IMPLEMENTATION_LOG.md` and committed one verified step at a time.
 
 ### Evidence labels
 
@@ -782,6 +786,9 @@ Exit: flags-off staging, smoke/E2E, rollback/restore/monitoring and release reco
 | Migration 161 collision | MVS branch uses `161_patient_identification.sql`; enhancement branch has `161_flexible_rbac.sql` | Reconcile numbering/merge history before any migration is authorized |
 | DEC-07 | MVS facility-sequential versus platform-wide MV versus hybrid | Signed stakeholder decision |
 | Phase 0 approval | Repository owner authorization exists for Phase 0 baseline only | Obtain product/clinical/security/finance approvals |
+| Phase 0 decision log location | The controlled implementation briefing references Phase 0 decisions, but no approved Phase 0 decision log exists in the current checkout | Use `docs/architecture/PHASE0_ENHANCEMENTS_DECISION_LOG.md` only after it is created or reconciled on the implementation branch |
+| MVS implementation claim | The controlled implementation briefing describes migration 161 as existing; repository evidence confirms it only on `feat/mvs-patient-id`, not the active `fix/ci-plan-name-test` checkout | Retain branch-only status until migration history is reconciled; do not modify or backfill |
+| Implementation process | The controlled implementation briefing asks for autonomous slice-by-slice commits, but it does not replace roadmap decisions or approvals | Implement only explicitly unblocked, locally safe work and stop at DEC-07 and other governance gates |
 | Hosted patient migration | MVS migration not confirmed applied anywhere | Inspect migration ledger before data work |
 | Latest test baseline | Exact baseline is commit 38841f9 with one failing test | Obtain green baseline or accepted documented failure before enforcement |
 | Production status | Historical incidents and deployments do not prove current readiness | Separate environment verification |
