@@ -27,8 +27,8 @@
 | Migration | None |
 | Tests | No application behavior changed; documentation diff validation only |
 | Security | No authorization, RLS, identifier or tenant policy changed |
-| Commit | Pending |
-| Status | In progress |
+| Commit | `4d49b210dfc4d66170261513f70b0f7788bcd663` |
+| Status | Complete |
 | Blockers | DEC-01–DEC-10 remain unapproved; DEC-07 is unresolved |
 | Next step | Close or accept Phase 0 governance decisions before Phase 1 implementation |
 
