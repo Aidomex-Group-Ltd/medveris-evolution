@@ -44,8 +44,8 @@
 | Migration | None; migration 161 already exists in the base |
 | Tests | Documentation consistency and diff checks |
 | Security | No runtime authorization or RLS behavior changed; no hosted migration/backfill |
-| Commit | Pending |
-| Status | In progress |
+| Commit | `6d4c9e2bd941b545dcb81068f33a7e3ec667e6b8` |
+| Status | Complete |
 | Blockers | None for local Phase 1 shadow-mode work; staging/production remain separately unauthorized |
 | Next step | Implement the first independently verifiable Phase 1 shadow-mode slice |
 
