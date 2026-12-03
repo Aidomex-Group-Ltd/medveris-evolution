@@ -12,7 +12,7 @@
 | PR #7 | Merged into `master` as `ee29c1f` |
 | Branch divergence at worktree creation | 0 behind and 4 documentation commits ahead of `origin/master` |
 | Latest migration in implementation base | `161_patient_identification.sql` |
-| Phase 0 decision register | DEC-01–DEC-10 approved per user direction; record in `docs/architecture/PHASE0_ENHANCEMENTS_DECISION_LOG.md` |
+| Phase 0 decision register | DEC-01–DEC-10 pending; DEC-07 deferred. Current register: `docs/architecture/PHASE0_ENHANCEMENTS_DECISION_LOG.md` |
 | Production/staging authorization | No enhancement production or staging authorization |
 
 ## Phase 0 — Repository and implementation readiness
@@ -30,8 +30,8 @@
 | Security | No authorization, RLS, identifier or tenant policy changed |
 | Commit | `4d49b210dfc4d66170261513f70b0f7788bcd663` |
 | Status | Complete |
-| Blockers | DEC-01–DEC-10 choices are approved per user direction; approver delegation is user-reported and not independently verified |
-| Next step | Begin Phase 1 shadow-only RBAC catalog/composition; keep enforcement disabled |
+| Blockers | Historical approval claim was superseded by the user's latest explicit selection: DEC-01–DEC-10 pending; DEC-07 deferred; prior delegation claim remains user-reported and unverified |
+| Next step | Reconcile the current decision record before any further decision-dependent implementation |
 
 ### Step PM-002 — Record governance decisions on current implementation baseline
 
@@ -45,20 +45,33 @@
 | Tests | Documentation consistency and diff checks |
 | Security | No runtime authorization or RLS behavior changed; no hosted migration/backfill |
 | Commit | `6d4c9e2bd941b545dcb81068f33a7e3ec667e6b8` |
-| Status | Complete |
-| Blockers | None for local Phase 1 shadow-mode work; staging/production remain separately unauthorized |
-| Next step | Implement the first independently verifiable Phase 1 shadow-mode slice |
+| Status | Historical decision entry; approval assertion superseded by the latest explicit user response |
+| Blockers | DEC-01–DEC-10 pending; DEC-07 deferred; prior delegation claim remains user-reported and unverified |
+| Next step | Record the current status and detailed decision register; stop decision-dependent work |
 
-### Phase 0 approval record
+### Historical Phase 0 approval claim — superseded
 
-- DEC-01–DEC-06: proposed roadmap choices approved per user direction.
-- DEC-07: MVS facility-sequential selected.
-- DEC-08: immutable resolvable legacy `public_id` preserved.
-- DEC-09: patient, corporate and insurer account types selected.
-- DEC-10: explicit facility-policy exception for traceable anonymous-sale documents selected.
-- Approver: Tom Developer; user asserts delegated authority for all required domains. Identity and delegation are not independently verified.
+- The prior record claimed DEC-01–DEC-06 and DEC-08–DEC-10 were approved per user direction and that MVS was selected for DEC-07.
+- It named Tom Developer as a delegated approver based on a prior user-reported assertion.
+- The latest explicit user response selected pending status for DEC-01–DEC-10 and deferred DEC-07. The previous claim is retained only as historical context and is not current approval evidence.
 
-MVS migration 161 is part of the implementation base and has documented disposable local-test evidence. Hosted migration state remains unverified and unauthorized.
+### Step PM-003 — Reconcile Phase 0 decision status and implementation blockers
+
+| Field | Required information |
+|---|---|
+| Roadmap phase | Phase 0 |
+| Step ID | PM-003 |
+| Scope | Supersede the historical approval claim with the latest user-selected pending status; document DEC-01–DEC-10 options, affected implementation, consequences, blockers and evidence requirements; explicitly defer DEC-07 while preserving migration 161 unchanged |
+| Files changed | `ENHANCEMENTS.md`, `docs/architecture/PHASE0_ENHANCEMENTS_DECISION_LOG.md`, this log |
+| Migration | None; migration 161 remains unchanged |
+| Tests | Documentation consistency review and `git diff --check` |
+| Security | Documentation only; no authorization, RLS or runtime behavior changed; no identifier schema/generator/backfill or hosted operation performed |
+| Commit | To be recorded after this documentation change is committed |
+| Status | Documentation prepared; commit and post-commit verification pending |
+| Blockers | DEC-01–DEC-10 pending; DEC-07 deferred; prior delegation claim remains user-reported and unverified; ASM-01/09/10/11 source text not found in inspected repository materials |
+| Next step | Obtain recorded owner decisions and missing assumption source text before decision-dependent implementation |
+
+Migration 161 is part of the implementation base and has documented disposable local-test evidence. This does not constitute DEC-07 approval. Hosted migration state remains unverified and unauthorized.
 
 ## Phase 1 — Responsibility-based RBAC foundation
 

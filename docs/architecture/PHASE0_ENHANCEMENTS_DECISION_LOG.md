@@ -1,34 +1,65 @@
-# Phase 0 — Enhancement decisions and approval record
+# Phase 0 — Enhancement decision register
 
 **Specification:** [`ENHANCEMENTS.md`](../../ENHANCEMENTS.md)
-**Decision date:** 2026-12-03
-**Approver as identified by user:** Tom Developer
-**Authority:** The user stated that Tom Developer is delegated authority across all required approval domains. This authority is user-reported and has not been independently verified.
-**Scope:** Local enhancement implementation on the dedicated feature branch. This does not authorize staging or production operations, production migrations/backfills, or deployment.
+**Status date:** 2026-12-03
+**Current status:** DEC-01–DEC-10 are pending; DEC-07 is deferred. The prior log named Tom Developer based on user-reported delegation; that authority is unverified.
+**Scope:** Local enhancement planning only. This log does not authorize implementation of decision-dependent work, hosted migrations/backfills, staging, production, deployment, release, or merge.
 
-## Recorded decisions
+## Status reconciliation
 
-| ID | Approved decision | Status | Implementation boundary |
-|---|---|---|---|
-| DEC-01 | Retain role bundles as a migration bridge; target pure permission assignments through responsibilities. | Approved per user direction | Preserve existing behavior during migration and shadow comparison. |
-| DEC-02 | Use membership for primary responsibility; use `permission_grants` for temporary or exceptional authority. | Approved per user direction | Enforce time, tenant, department/unit scope, audit and separation of duties. |
-| DEC-03 | Retain workflow routing enum compatibility and add authoritative `department_id`. | Approved per user direction | Do not remove legacy routing before compatibility tests pass. |
-| DEC-04 | Use `/patients/:publicId` as the patient workspace route and preserve encounter deep links. | Approved per user direction | Patient identifier resolution must preserve legacy public-ID lookups. |
-| DEC-05 | Extend facility-care invoices for terms and service periods; use patient service agreements only for recurring care; keep SaaS subscriptions separate. | Approved per user direction | Finance calculations must use canonical invoice services and preserve historical records. |
-| DEC-06 | Use six primary areas: Home, Patients, Care, Departments, Finance and Administration. | Approved per user direction | Migrate the current navigation deliberately with route parity. |
-| DEC-07 | Adopt `MVS-{FACILITY}-{SEQUENCE}` as the human-readable patient identifier; facility-specific sequence, original registering facility determines the permanent visible identifier. | Approved per user direction | Existing migration 161 is the implementation source. Do not introduce a second format, generator, alias migration or re-numbering. Any hosted migration/backfill requires separate environment authorization. |
-| DEC-08 | Preserve immutable `patients.public_id` as a resolvable legacy/system alias. | Approved per user direction | Retain UUID/MPI identity, legacy cards/links and FHIR compatibility. |
-| DEC-09 | Include patient, corporate and insurer account types in the initial financial-account scope. | Approved per user direction | Customer and payer remain distinct where required; preserve the SaaS billing boundary. |
-| DEC-10 | Patient-attributed pharmacy sales require an invoice; receipt-only anonymous sales are allowed only under explicit facility policy and with a traceable sale document. | Approved per user direction | The policy must be explicit, auditable and tenant-scoped. |
+The latest explicit user response selected **pending** for DEC-01–DEC-10 and **defer** for DEC-07. It supersedes the earlier version of this log, which stated that choices were approved per user direction and named Tom Developer as a delegated approver based on earlier user-reported delegation. That earlier statement is retained here only as a historical claim; it is not current approval evidence. No owner decision artifact is currently recorded, and the delegation claim is unverified.
 
-## Evidence and limits
+The user's earlier preference for the MVS format is a proposed product preference, not authorization to retain or extend the existing architecture. Migration `161_patient_identification.sql` already implements MVS behavior on the current baseline. Its existence and local synthetic-database test evidence do not resolve DEC-07.
 
-- Approval was provided in the user conversation on 2026-12-03, with choices recorded individually before this log was created.
-- The user additionally confirmed delegated authority for all required approval domains.
-- No stakeholder identity, employment role or delegation artifact was independently verified.
-- No clinical, financial or production-system operation was performed to create this record.
-- Product and technical approval does not constitute staging or production deployment, database migration, data backfill, payment activation, release or merge authorization.
+## Current decision register
 
-## Phase 0 exit record
+| ID | Exact decision and available options | Existing implementation affected | Consequences and implementation block | Required approver(s) | Required evidence | Dependencies | Current status |
+|---|---|---|---|---|---|---|---|
+| DEC-01 | Choose the authority model: retain legacy role bundles as authoritative; transition to responsibility-based permission assignments; or use a defined hybrid bridge and sunset plan. | Existing 47-role permission bundles; shadow responsibility catalog, mapping and composition in migrations 162–170 and RBAC implementation commits. | Determines source of truth, permission partitioning and parity. Blocks further Phase 1 authority-model changes and formal acceptance; does not retroactively invalidate committed shadow-only work. | Product, Security, Clinical | Named owner decision; reviewed catalog, role mapping, compatibility exceptions and permission parity evidence. | None | Pending |
+| DEC-02 | Choose responsibility assignment and scope: membership-only; temporary/exception `permission_grants`; or an explicitly bounded combination with tenant, department/unit and time scopes. | Existing memberships and role grants; shadow assignment/grant tables and lifecycle APIs in migrations 162–170. | Determines posting authority, separation of duties and how scopes compose. Blocks further Phase 1 authority-model changes and acceptance. | Product, Security, Clinical | Named owner decision; lifecycle, scope, expiry and negative authorization evidence. | DEC-01 | Pending |
+| DEC-03 | Choose department routing: legacy routing enum; authoritative `department_id`; or a compatibility mapping between both with an explicit deprecation policy. | Existing `care_recommendations.target_department`; migration 171 request model with routing code and tenant-scoped department/unit references. | Determines canonical queue routing and migration compatibility. Blocks Phase 2 API, routing, lifecycle and queue work; preserve current data/model behavior pending decision. | Clinical, Operations, Security | Approved department catalog and routing contract; compatibility and tenant-isolation tests. | DEC-01/02 | Pending |
+| DEC-04 | Choose patient workspace route/key: `/patients/:publicId`; another stable key; or a compatibility strategy with redirects and preserved encounter deep links. | Existing patient routes, legacy `public_id`, MVS patient-number display and FHIR mapping. | Affects route stability, alias resolution and merge redirects. Blocks Phase 3 workspace and Phase 5 route migration. | Product, Clinical, Privacy | Named route/identity decision; route, deep-link and merge compatibility tests. | DEC-07/08 | Pending |
+| DEC-05 | Choose care billing terms: facility-care invoice terms/service periods and recurring-care agreements; per-service billing; or another approved model. Keep SaaS subscriptions separate unless explicitly decided otherwise. | Existing invoices, payments, refunds, claims, registration billing and separate SaaS subscription services. | Determines invoice lifecycle, service agreements, receivables and accounting behavior. Blocks Phase 4 schema and workflows. | Finance, Product, Legal | Approved accounting examples, terms, service-period and agreement lifecycle policy. | None | Pending |
+| DEC-06 | Choose primary navigation: six areas (Home, Patients, Care, Departments, Finance, Administration); retain the current 14-section model; or another approved information architecture. | Current 14 desktop sections, 5 mobile tabs, routes and role/module filtering. | Determines navigation migration, home/workspace composition and redirects. Blocks Phase 5 consolidation. | Product, UX, Clinical/Operations | Approved information architecture, route inventory, parity and accessibility plan. | DEC-04 | Pending |
+| DEC-07 | Choose the patient identifier and namespace: Option A MVS facility-sequential; Option B platform-wide MV; Option C an approved hybrid; or defer pending evidence. | Migration 161 already implements MVS-style tenant sequence allocation, prefix protection, backfill, duplicate prevention, UI display and FHIR identifier mapping; legacy UUID and `public_id` also exist. | Controls identifier privacy, allocation, interoperability and migration compatibility. Blocks any new identifier schema/generator, backfill, alias migration, replacement, and identifier-dependent Phase 3 feature. Do not modify migration 161 or perform backfill while unresolved. | Product Owner, Clinical Safety, Security/Privacy, MPI/Interop | Explicit recorded owner decision plus privacy, migration, compatibility, usability and interoperability assessment. | DEC-08 | Deferred; no option approved |
+| DEC-08 | Choose alias policy: keep immutable `patients.public_id` as a resolvable legacy/system alias; replace it; or adopt another versioned alias policy. | Existing UUID/public ID lookup, FHIR identifier exposure, merge behavior and migration 161. | Determines old-card/link resolution, FHIR compatibility and patient merge redirects. Blocks Phase 3 alias, route and merge work. | Product, MPI/Interop, Privacy | Named alias policy; resolution, collision, FHIR and merge tests. | DEC-07 | Pending |
+| DEC-09 | Choose financial account scope: patient, corporate and insurer accounts; patient-only accounts; or another explicitly bounded customer/payer model. | Existing invoices, claims, payments and mobile-money handling; no canonical cross-payer account model is established. | Determines account ownership, payer liability and reconciliation. Blocks Phase 4 financial-account schema and workflows. | Finance, Product, Legal | Approved account ownership and payer rules; reconciled accounting examples. | DEC-05 | Pending |
+| DEC-10 | Choose anonymous pharmacy sale policy: require a canonical invoice for every sale; permit a facility-policy exception with a traceable sale document; or adopt another legally approved model. | Existing pharmacy POS sales and current invoice/payment foundations. | Determines patient attribution, receipt obligations, audit records and POS integration. Blocks Phase 4 pharmacy billing policy and related workflow. | Finance, Legal/Compliance, Clinical | Approved facility policy, sale-document, receipt and audit requirements; test cases. | DEC-09 | Pending |
 
-The roadmap decisions are recorded as approved per user direction. The code-level implementation gates remain in force: Phase 1 begins in shadow mode; Phase 6 enforcement remains disabled until parity evidence is reviewed; environment-specific migrations/deployments require separate authorization.
+### DEC-07 options
+
+#### Option A — `MVS-{FACILITY_INITIALS}-{SEQUENCE}`
+
+Examples: `MVS-FMC-001`, `MVS-FMC-002`, `MVS-KMC-001`.
+
+- Facility-specific sequential numbering.
+- The first registering facility determines the permanent visible identifier.
+- Sequence begins at `001` independently for each tenant.
+- The patient retains the original identifier when visiting another facility.
+- This is the current migration 161 behavior, not an approved product choice.
+
+#### Option B — `MV-XXXX-XXXX`
+
+- Platform-wide identifier.
+- Random or collision-resistant allocation.
+- Does not reveal the registering facility.
+- Independent of tenant numbering.
+- Would require an explicitly designed migration and compatibility strategy; it is not implemented by migration 161.
+
+#### Option C — Hybrid
+
+A hybrid may combine a human-friendly public identifier with an internal or facility namespace only if stakeholders explicitly approve a single canonical architecture, resolution rules and migration strategy. It must not create two competing public standards.
+
+#### Migration 161 governance
+
+Migration 161 is part of the current code baseline and implements Option A behavior, including allocation/backfill logic. Do not modify it, add another identifier schema or generator, run a backfill, create an alias migration, or implement dependent identity features while DEC-07 remains deferred. If stakeholders choose to retain or replace MVS, first record the choice and assess existing identifiers, references, FHIR mapping, merge behavior, uniqueness and rollback implications. Any hosted migration/backfill requires separate environment authorization.
+
+## Assumption references
+
+ASM-01, ASM-09, ASM-10 and ASM-11 were not found in the inspected tracked roadmap, decision register or available audit material. Their source text and owner must be identified before assigning an option, status, consequence or implementation dependency. Do not infer or approve assumptions from identifier labels alone.
+
+## Historical record (superseded)
+
+The previous version of this document recorded DEC-01–DEC-10 as approved per user direction, said the user identified Tom Developer as a delegated approver, and treated MVS as the selected DEC-07 option. The user later explicitly selected pending status for all ten decisions and deferred DEC-07. The previous statement is preserved here for audit history only and must not be used as approval evidence.
+
+No staging or production operations, hosted migrations, backfills, deployment, release or merge are authorized by this decision register.

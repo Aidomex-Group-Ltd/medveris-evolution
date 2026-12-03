@@ -3,7 +3,7 @@
 - **Document owner:** Medveris Product and Engineering
 - **Status:** Working implementation roadmap; not blanket implementation authorization
 - **Last updated:** 2026-12-03
-- **Revision:** 8
+- **Revision:** 9
 - **Current implementation branch:** `feat/enhancements-implementation`, based on `origin/master` at `555808f097bf3010665bcff744b9060b947db02e`
 - **Implementation baseline inspected:** `origin/master` at `555808f097bf3010665bcff744b9060b947db02e`
 - **Controlled implementation briefing reconciled:** 2026-12-03
@@ -20,12 +20,12 @@ This is the authoritative working roadmap for remaining Medveris enhancements.
 - Feature work may proceed only within an explicit phase authorization.
 - Staging and production operations require separate authorization. This document authorizes neither.
 - The controlled implementation briefing supplied 2026-12-03 is process guidance, not a source of technical or stakeholder approval.
-- The implementation briefing did not itself approve DEC-07; the later user decision is recorded separately below.
+- The latest user decision keeps DEC-01–DEC-10 pending and explicitly defers DEC-07; no product option is approved.
 - Implementation progress, when formally authorized, must be recorded in `docs/implementation/ENHANCEMENTS_IMPLEMENTATION_LOG.md` and committed one verified step at a time.
 
 ### Phase 0 decision record
 
-DEC-01 through DEC-10 are recorded as approved per user direction in [`docs/architecture/PHASE0_ENHANCEMENTS_DECISION_LOG.md`](docs/architecture/PHASE0_ENHANCEMENTS_DECISION_LOG.md), dated 2026-12-03. The user identified Tom Developer as delegated approver across the required domains; this authority is user-reported and not independently verified. These product/technical decisions do not authorize staging or production operations.
+The current decision register in [`docs/architecture/PHASE0_ENHANCEMENTS_DECISION_LOG.md`](docs/architecture/PHASE0_ENHANCEMENTS_DECISION_LOG.md) records DEC-01 through DEC-10 as pending. The user explicitly deferred DEC-07. A prior log entry asserting approval is retained as historical but is superseded by this later instruction. That entry names Tom Developer based on earlier user-reported delegation; the authority is unverified and is not approval evidence. These decisions do not authorize staging or production operations.
 
 ### Evidence labels
 
@@ -51,7 +51,7 @@ The programme is intended to consolidate Medveris authorization, departmental wo
 **The platform is not enhancement-release ready.**
 
 - Core clinical, MPI, finance, RLS, audit, FHIR and DICOM surfaces exist.
-- Phase 0 decisions DEC-01–DEC-10 are recorded as approved per user direction; approver delegation is user-reported and not independently verified.
+- Phase 0 decisions DEC-01–DEC-10 are pending. The latest user response explicitly selected pending status and deferred DEC-07; a prior approval claim is superseded and is not approval evidence.
 - Phase 1 shadow-mode core engineering is implemented through responsibility/grant lifecycle, scope-aware persisted composition, capability reporting and expiry processing. The `staff_designations` write/verification workflow is explicitly deferred by the user; independent Security/Product/Clinical review and formal acceptance remain pending. Enforcement is disabled.
 - Phase 2 has started with the request persistence foundation in migration 171; its API, authorization lifecycle, queues and UI are not implemented.
 - Migration 161 implements MVS patient identifiers on the current implementation baseline; draft enhancement-branch migrations that also use 161 are not compatible with this base and must not be copied as-is.
@@ -71,7 +71,7 @@ The programme is intended to consolidate Medveris authorization, departmental wo
 
 ## Governance status
 
-The user explicitly approved DEC-01 through DEC-10 and selected MVS for DEC-07. The decision record names Tom Developer as delegated approver across the required domains, based on the user's assertion; this authority is not independently authenticated. The MVS decision confirms the existing migration direction and does not authorize applying migrations or backfills to hosted environments.
+The latest user response keeps DEC-01 through DEC-10 pending and defers DEC-07. A previous decision-log entry asserted approval and named Tom Developer as delegated approver based on earlier user-reported delegation; that assertion is superseded as current approval status and is not independently authenticated. Migration 161 already implements an MVS facility-sequential identifier, but its existence is not authorization to retain, replace, extend, backfill, or build dependent features on that architecture.
 
 ## Next recommended action
 
@@ -99,7 +99,7 @@ The user explicitly approved DEC-01 through DEC-10 and selected MVS for DEC-07. 
 
 **Partially implemented**
 
-- Migration `161_patient_identification.sql` is present on the implementation baseline and implements the approved MVS identifier slice.
+- Migration `161_patient_identification.sql` is present on the implementation baseline and implements an MVS identifier slice; DEC-07 is pending, so this code is not an approved product decision.
 - Migrations `162`–`170` persist and maintain shadow-only responsibility/grant records, enforce manual lifecycle transitions and request scopes, and provide expiry processing. Runtime authorization does not consume these records, and hosted migration state is unverified.
 - Migration `171_department_requests.sql` adds the Phase 2 persistence foundation only. It has been applied to local synthetic `medveris_test`; no application route uses it yet.
 - The separate earlier enhancement worktree contained draft migrations numbered `161_flexible_rbac.sql`, `162_departmental_requests.sql` and `163_patient_number_and_aliases.sql`; these were not part of this baseline and were not copied. Any new migration must follow the actual baseline, where 161 is already used.
@@ -332,35 +332,35 @@ This is a persistence-schema test baseline only; the department-request API, wor
 
 | Phase | Name | Status | Primary dependency | Exit criterion |
 |---|---|---|---|---|
-| 0 | Governance, approvals and baseline | **Decision choices approved and recorded; approver authority user-reported** | Decision log recorded; no environment authorization | DEC-01–10 recorded; baseline and known test failure documented |
-| 1 | RBAC and responsibility foundation | **Shadow-mode core implemented; designation workflow deferred by user; independent review and formal acceptance pending; enforcement off** | DEC-01/02 approved | Lifecycle, persistence, scope, expiry, `/me`, access-review and shadow tests pass; designation deferral and Security/Product/Clinical review of mapping/contextual parity are recorded; enforcement remains off |
+| 0 | Governance, approvals and baseline | **DEC-01–10 pending; DEC-07 deferred; not approved** | Owner decisions and evidence | Each decision has an accountable owner, recorded disposition and required evidence; baseline and known test finding documented |
+| 1 | RBAC and responsibility foundation | **Shadow-mode core implemented; designation workflow deferred by user; independent review and formal acceptance pending; enforcement off** | DEC-01/02 pending; no further authority-model changes or acceptance until resolved | Lifecycle, persistence, scope, expiry, `/me`, access-review and shadow tests pass; designation deferral and Security/Product/Clinical review of mapping/contextual parity are recorded; enforcement remains off |
 | 2 | Departmental requests and workflows | **Started — persistence foundation only; API, lifecycle and queues remain unimplemented** | Phase 1 shadow completion; DEC-03 | Request kinds/transitions, standalone support, queues and negative authorization tests pass |
-| 3 | Patient identity, discovery and workspace | **MVS identifier slice implemented; remaining scope incomplete** | DEC-07/08 approved; Phase 2 | Workspace/discovery/visibility/consent/merge tests pass using one MVS format |
-| 4 | Universal billing | **Legacy billing exists; enhancement scope incomplete** | DEC-05/09/10 and finance approval | Single invoice engine, policy, documents, terms and reconciliation pass |
+| 3 | Patient identity, discovery and workspace | **Existing MVS identifier slice; DEC-07 deferred and remaining scope incomplete** | DEC-07/08 pending; Phase 2 | Authorized identifier/alias architecture is recorded; workspace/discovery/visibility/consent/merge tests pass |
+| 4 | Universal billing | **Legacy billing exists; enhancement scope incomplete** | DEC-05/09/10 pending and finance approval | Single invoice engine, policy, documents, terms and reconciliation pass |
 | 5 | UI consolidation | **Not started** | DEC-06 and Phases 2-4 | Six-area navigation, workspaces, redirects, parity and accessibility pass |
 | 6 | Authorization enforcement and interoperability | **Not started** | Shadow parity and Phase 5 | 100% protected-route/RLS coverage; FHIR/DICOM/terminology tests pass |
 | 7 | Staging and release readiness | **Not started** | Phases 1-6 gates | Synthetic staging, E2E, rollback/restore/monitoring evidence; separate production authorization |
 
 # D. Phase 0 — Governance and decisions
 
-DEC-01 through DEC-10 are tracked below. The user explicitly approved the selected choices and asserted delegated authority for all required domains. The identity and delegation are not independently verified.
+DEC-01 through DEC-10 are tracked below. **Current status: every decision is pending; DEC-07 is deferred.** The latest explicit user response supersedes the earlier log's approval assertion. The prior log names Tom Developer based on user-reported delegation; that authority remains unverified.
 
 | ID | Description | Why it matters | Current status | Required approver | Required evidence | Dependencies | Blocks implementation |
 |---|---|---|---|---|---|---|---|
-| DEC-01 | Unit of authority: role bundles plus permission overrides as migration bridge; target responsibilities as pure permission assignments | Prevents job title from becoming an overbroad or unreviewed capability | Approved per user direction | Product, Security, Clinical | Decision log; catalog and role mapping remain implementation evidence | None | Phase 1 implementation |
-| DEC-02 | Responsibility scope: membership for primary posting; `permission_grants` for temporary/exception authority | Separates designation, posting and exceptional access | Approved per user direction | Product, Security, Clinical | Decision log; lifecycle and grant controls remain implementation evidence | DEC-01 | Phase 1 implementation |
-| DEC-03 | Department queue identity: retain routing enum compatibility and add authoritative `department_id` FK | Ensures requests route to real departments and remain auditable | Approved per user direction | Clinical, Operations, Security | Decision log; department catalog/FK design remains | DEC-01/02 | Phase 2 implementation |
-| DEC-04 | Patient workspace route `/patients/:publicId`; preserve encounter deep links | Creates one canonical patient context | Approved per user direction | Product, Clinical, Privacy | Decision log; route and merge tests remain | DEC-07/08 | Phase 3/5 implementation |
-| DEC-05 | Facility invoice terms and service periods; patient service agreements only for repeated care; do not reuse SaaS billing | Separates care billing from platform subscriptions | Approved per user direction | Finance, Product, Legal | Decision log; accounting examples remain | None | Phase 4 implementation |
-| DEC-06 | Six primary areas: Home, Patients, Care, Departments, Finance, Administration | Defines the UI migration and composed workspaces | Approved per user direction | Product, UX, Clinical/Operations | Decision log; navigation parity remains | DEC-04 | Phase 5 implementation |
-| DEC-07 | Patient identifier format and namespace | Determines allocation, usability, privacy, interop and migration safety | **Approved: MVS facility-sequential** | Product Owner, Clinical Safety, Security/Privacy, MPI/Interop | Decision log; migration 161 and targeted local-test evidence | DEC-08 | No longer blocks identifier-dependent implementation |
-| DEC-08 | Keep immutable `public_id` as legacy/system alias | Preserves old cards, links and FHIR identifiers | Approved per user direction | Product, MPI/Interop, Privacy | Decision log; resolution and merge tests remain | DEC-07 | Phase 3 implementation |
-| DEC-09 | Customer/payer account types: patient, corporate and insurer | Separates patient, payer and account scope | Approved per user direction | Finance, Product, Legal | Decision log; accounting examples remain | DEC-05 | Phase 4 implementation |
-| DEC-10 | Anonymous pharmacy sale policy | Determines whether a traceable invoice/receipt is mandatory | Approved: facility-policy exception | Finance, Legal/Compliance, Clinical | Decision log; facility policy and receipt coverage remain | DEC-09 | Phase 4 implementation |
+| DEC-01 | Unit of authority: role bundles as a migration bridge, responsibility-based permission assignments, or a hybrid; define which source is authoritative during and after migration | Prevents job title from becoming an overbroad or unreviewed capability | **Pending** | Product, Security, Clinical | Signed decision plus permission catalog, role mapping and parity evidence | None | Further Phase 1 authority-model changes and acceptance |
+| DEC-02 | Assignment and scope model: membership-only, temporary/exception `permission_grants`, or a defined combination with department/unit and time bounds | Separates designation, posting and exceptional access | **Pending** | Product, Security, Clinical | Approved responsibility/grant lifecycle and scope rules; negative tests | DEC-01 | Further Phase 1 authority-model changes and acceptance |
+| DEC-03 | Department queue identity: legacy routing enum, authoritative `department_id`, or a compatibility mapping between both | Ensures requests route to real departments and remain auditable | **Pending** | Clinical, Operations, Security | Approved department catalog, routing contract and migration compatibility evidence | DEC-01/02 | Phase 2 API, routing and queue work |
+| DEC-04 | Patient workspace route and identity key: `/patients/:publicId`, another stable key, or a compatibility route strategy; preserve encounter deep links | Creates one canonical patient context without breaking existing references | **Pending** | Product, Clinical, Privacy | Route/alias decision, deep-link and merge tests | DEC-07/08 | Phase 3/5 patient workspace and route work |
+| DEC-05 | Care billing terms: facility-care invoice terms/service periods and recurring-care agreements, per-service billing, or another approved model; keep SaaS billing separate unless explicitly decided | Separates care billing from platform subscriptions | **Pending** | Finance, Product, Legal | Approved accounting examples, terms and lifecycle policy | None | Phase 4 finance schema and workflows |
+| DEC-06 | Primary navigation: six areas (Home, Patients, Care, Departments, Finance, Administration), retain the current 14-section model, or another approved information architecture | Defines the UI migration and composed workspaces | **Pending** | Product, UX, Clinical/Operations | Approved information architecture, route inventory and parity plan | DEC-04 | Phase 5 navigation migration |
+| DEC-07 | Patient identifier format and namespace: Option A MVS facility-sequential, Option B platform-wide MV, Option C an approved hybrid, or defer pending evidence | Determines allocation, usability, privacy, interoperability and migration safety | **Deferred — no option approved** | Product Owner, Clinical Safety, Security/Privacy, MPI/Interop | Explicit owner decision; compatibility, migration, privacy and interoperability assessment | DEC-08 | All new identifier schema/generator/backfill and identifier-dependent Phase 3 work |
+| DEC-08 | Patient identity aliases: keep immutable `public_id` as a resolvable legacy/system alias, replace it, or define another versioned alias policy | Preserves old cards, links and FHIR identifiers | **Pending** | Product, MPI/Interop, Privacy | Alias resolution and merge policy plus compatibility tests | DEC-07 | Phase 3 alias, route and merge work |
+| DEC-09 | Customer/payer account scope: patient, corporate and insurer accounts, patient-only scope, or another explicitly bounded account model | Separates patient, payer and account scope | **Pending** | Finance, Product, Legal | Approved account ownership, payer and reconciliation examples | DEC-05 | Phase 4 financial-account schema and workflows |
+| DEC-10 | Anonymous pharmacy sale policy: require canonical invoice for all sales, permit a facility-policy exception with a traceable sale document, or another legally approved model | Determines whether a traceable invoice/receipt is mandatory | **Pending** | Finance, Legal/Compliance, Clinical | Approved facility policy, document and audit requirements | DEC-09 | Phase 4 pharmacy POS billing policy |
 
 ## DEC-07 — Patient identifier format and namespace
 
-DEC-07 approves Option A per the recorded decision log.
+DEC-07 is **deferred**. The latest user response explicitly selected this status; no identifier option is approved.
 
 ### Option A — MVS facility-sequential
 
@@ -370,9 +370,9 @@ DEC-07 approves Option A per the recorded decision log.
 - First registering facility determines the visible permanent identifier.
 - Sequence starts independently per tenant.
 - The patient retains the original identifier when visiting another facility.
-- This option was approved per the user decision record; the earlier preference alone was not authorization.
+- The user's earlier preference for this option is a proposed product preference only, not formal authorization.
 
-Migration `161_patient_identification.sql` implements this architecture in the current baseline. It derives prefixes, protects them against change and backfills existing patients. The migration did not constitute approval; the approval is recorded separately.
+Migration `161_patient_identification.sql` already implements this architecture in the current baseline. It derives prefixes, protects them against change and backfills existing patients. Its presence and historical local-test evidence do not authorize retaining, replacing, extending, or backfilling the architecture.
 
 ### Option B — platform-wide MV identifier
 
@@ -389,14 +389,16 @@ A hybrid may use a public memorable identifier plus a hidden/facility namespace 
 
 ### DEC-07 consequences
 
-- MVS is the one approved human-readable patient identifier standard; do not introduce platform-wide MV or hybrid as a competing standard.
-- Migration 161 is already present; do not add another identifier schema/generator or repeat a hosted backfill without separate environment authorization.
+- Migration 161 is the existing implementation baseline, not an approved product standard. Preserve it without alteration while DEC-07 is pending.
+- Do not add any identifier schema, generator, backfill, alias migration, replacement format, or dependent identity feature until the authorized decision is recorded. Do not run hosted operations without separate environment authorization.
 - Ignore incompatible draft migration 161 files from the separate enhancement worktree; new migrations must continue from this baseline.
-- `public_id` remains resolvable and immutable under approved DEC-08.
+- DEC-08 is also pending; do not assume a final alias policy from existing `public_id` behavior.
 
 # E. Phase 1 — RBAC and responsibility foundation
 
-## Target architecture
+## Proposed target architecture (DEC-01/02 pending)
+
+The following responsibility-based model remains a proposal until DEC-01 and DEC-02 are resolved. Existing shadow-only work does not make the target authoritative.
 
 The target separates:
 
@@ -454,7 +456,7 @@ Enforcement, privilege escalation and migration of route policy must remain disa
 
 ## Phase 1 acceptance review checklist
 
-This checklist is the evidence handoff for the independent review required before Phase 2 starts. Test results are evidence, not reviewer approval. Review against implementation commit `7ceaf17512e52c8c83ec518f19edc97b33a200fc`; record reviewer name, role, date, outcome (`Approve`, `Reject` or `Defer`), evidence reference and findings for each row.
+This checklist is the evidence handoff for the independent review required before further Phase 2 API, lifecycle or queue work. Test results are evidence, not reviewer approval. Review against implementation commit `7ceaf17512e52c8c83ec518f19edc97b33a200fc`; record reviewer name, role, date, outcome (`Approve`, `Reject` or `Defer`), evidence reference and findings for each row.
 
 | ID | Review gate | Required reviewer(s) | Evidence to inspect | Current evidence and remaining work | Review record |
 |---|---|---|---|---|---|
@@ -470,6 +472,8 @@ This checklist is the evidence handoff for the independent review required befor
 Phase 2 API authorization, lifecycle and queue implementation remain gated until the required Phase 1 reviews are recorded, contextual parity has no unexplained differences, designation deferral is accepted for this scope, and any review-required tests pass on a named commit. The user explicitly directed a schema-only Phase 2 foundation to begin before that review is complete; this does not waive the gate for request authorization or permit shadow-based enforcement. A review rejection or newly discovered gap returns the relevant item to implementation.
 
 # F. Phase 2 — Departmental requests
+
+The canonical routing and queue model is a proposal pending DEC-03. Migration 171 is an existing persistence slice; it does not authorize further API, lifecycle, routing or queue work.
 
 ## Required request model
 
@@ -536,11 +540,11 @@ Preserve `/work-queues/:department` compatibility and add department routing by 
 - UI identifier display and copy behavior.
 - Global MPI and tenant links.
 
-The MVS slice is integrated in the implementation baseline, and DEC-07 now approves this format. The migration was applied to a disposable local test database according to `docs/operations/MVS_PATIENT_IDENTIFICATION.md`; this does not establish that it has been applied to staging or production.
+The MVS slice is integrated in the implementation baseline, but DEC-07 is deferred and no format is approved. Migration 161 was applied to a disposable local test database according to `docs/operations/MVS_PATIENT_IDENTIFICATION.md`; this proves neither stakeholder approval nor application to staging or production. Preserve the existing implementation without modification while the decision is pending.
 
 ## Missing work
 
-- DEC-07 and DEC-08 approval.
+- DEC-07 and DEC-08 decisions. No identifier-dependent change may proceed while they remain unresolved.
 - Alias resolution and collision policy.
 - Patient workspace.
 - `/patients/:publicId/workspace`.
@@ -554,7 +558,7 @@ The MVS slice is integrated in the implementation baseline, and DEC-07 now appro
 - Merge redirects across encounters, work queues, invoices and bookmarks.
 - Usability and low-error-readback testing.
 
-MVS facility-sequential and MV platform-wide formats must not be planned as simultaneously approved standards.
+MVS facility-sequential, MV platform-wide and hybrid formats are alternatives only; none is currently approved.
 
 ## Exit criteria
 
@@ -599,11 +603,13 @@ MVS facility-sequential and MV platform-wide formats must not be planned as simu
 
 ## Canonical engine
 
+The single-engine architecture is the proposed target; finance decisions DEC-05/09/10 remain pending and block new schema or workflow work.
+
 Patient care, POS, diagnostics and other supported billable transactions must use one canonical invoice/payment/receipt engine. Separate POS and diagnostics billing implementations are prohibited unless a compatibility adapter is temporary and produces the same canonical records.
 
 ## Finance decisions before schema
 
-DEC-05, DEC-09 and DEC-10 must be approved. The design must define:
+DEC-05, DEC-09 and DEC-10 are pending and block finance schema and workflow design. The design must define:
 
 - invoice-versus-platform-subscription boundaries;
 - customer versus payer;
@@ -625,7 +631,7 @@ DEC-05, DEC-09 and DEC-10 must be approved. The design must define:
 
 # I. Phase 5 — UI consolidation
 
-Migrate the current 14-section model deliberately to six primary areas:
+The six-area model is the proposed target pending DEC-06. If approved, migrate the current 14-section model deliberately to these primary areas:
 
 1. Home
 2. Patients
@@ -779,29 +785,29 @@ The test has not been rerun as part of this Phase 1 slice. It is not counted as 
 Prerequisites: current audit/spec branches reconciled; decision register available.
 Exit: one roadmap, source-commit baseline and named evidence.
 
-## 2. Close Phase 0 governance decisions
+## 2. Resolve Phase 0 governance decisions
 
 Prerequisites: DEC-01–10 owners named.
-Exit: **Complete for product/technical choices** — all ten decisions are recorded in the Phase 0 decision log as approved per user direction; approver delegation is user-reported, not independently verified. No hosted operation is authorized.
+Exit: All ten decisions have an accountable owner, explicit disposition, required evidence and current status in the decision log. Current state: **blocked** — DEC-01–10 are pending and DEC-07 is deferred. The prior approver-delegation claim remains user-reported and unverified. No hosted operation is authorized.
 
 ## 3. Complete Phase 1 shadow-mode RBAC
 
-Prerequisites: Stage 2; DEC-01/02.
+Prerequisites: Stage 2; DEC-01/02 decisions and required Phase 1 independent review.
 Exit: catalog, lifecycle, backfill, composition, `/me`, access review and automated shadow checks pass; Security/Product/Clinical review of mapping and contextual parity is recorded. Enforcement stays off.
 
 ## 4. Implement Phase 2 departmental requests
 
-Prerequisites: approved DEC-03 and Phase 1 shadow review for API authorization, lifecycle and queue work. A schema-only persistence foundation was started under explicit user direction while the independent Phase 1 review remains pending.
+Prerequisites: DEC-03 decision and Phase 1 shadow review for API authorization, lifecycle and queue work. A schema-only persistence foundation was started under explicit user direction while the independent Phase 1 review remains pending; no further dependent work is authorized while the governance decisions remain pending.
 Exit: request model, standalone support, queues and negative tests pass.
 
 ## 5. Implement Phase 3 patient identity and workspace
 
-Prerequisites: DEC-07/08 approval and Phase 2 stable.
+Prerequisites: DEC-07/08 approval and Phase 2 stable. Identifier-dependent work is blocked while DEC-07 is deferred.
 Exit: approved identifier architecture, workspace/discovery/visibility/merge tests pass.
 
 ## 6. Implement Phase 4 universal billing
 
-Prerequisites: DEC-05/09/10 and finance approval.
+Prerequisites: DEC-05/09/10 decisions and finance approval.
 Exit: canonical engine, terms, documents and reconciliation pass.
 
 ## 7. Implement Phase 5 UI consolidation
@@ -823,13 +829,13 @@ Exit: flags-off staging, smoke/E2E, rollback/restore/monitoring and release reco
 
 | ID | Title | Description | Priority | Dependencies | Acceptance criteria | Phase | Status | Approval requirement |
 |---|---|---|---|---|---|---|---|---|
-| ENH-001 | Close Phase 0 governance decisions | Record DEC-01–10 by owner, evidence and approval/deferment. | P0 | None | Decision log records selected choices, user-reported delegated authority and limits; baseline commit and known test finding recorded. | 0 | Choices recorded; delegation unverified | Product, Clinical, Security, Finance and authorized owner |
+| ENH-001 | Resolve Phase 0 governance decisions | Record each DEC-01–10 question, options, existing implementation, consequences, blockers, owner, evidence and approval/deferment. | P0 | None | Decision log has explicit owner dispositions and evidence; baseline and known test finding recorded. | 0 | **Pending: DEC-01–10; DEC-07 deferred** | Product, Clinical, Security, Finance and authorized owner |
 | ENH-002 | Define responsibility catalog and role mapping | Specify responsibilities, role mappings, designations and permission ceilings. | P1 | ENH-001; DEC-01/02 | Every role mapped; unknown permissions denied; clinical authority not inferred from title. | 1 | Mapping implemented; designation workflow deferred by user; independent review pending | Product, Security, Clinical |
 | ENH-003 | Implement scoped assignment lifecycle | Add responsibility/grant lifecycle, scope, audit, RLS and idempotent backfill; retain designations as non-authoritative records pending an approved workflow. | P1 | ENH-002 | Lifecycle and revocation tests pass; cross-tenant scope rejected; backfill reconciles; designation workflow disposition is recorded. | 1 | Responsibility/grant implementation complete; designation workflow deferred; formal acceptance pending | Security, Clinical, Product |
 | ENH-004 | Prove shadow parity and access review | Implement effective composition, `/me`, shadow comparison and read-only access review. | P0 | ENH-003 | Zero unexplained parity differences; report reviewed; enforcement remains off. | 1 | Reporting implemented; contextual parity review pending | Security, Product, Clinical |
 | ENH-005 | Design departmental request model | Define kinds, authorizers, references, transitions and standalone encounter policy. | P1 | ENH-004; DEC-03 | Standalone requests exist without fabricated encounters; negatives pass. | 2 | Persistence foundation implemented in migration 171; API/lifecycle and authorization review remain | Clinical, Operations, Security |
 | ENH-006 | Deliver department queues | Add routing, ownership, due dates, escalation, queue API/UI and legacy compatibility. | P1 | ENH-005 | Queue API/E2E pass; canonical records are preserved. | 2 | Not started | Clinical, Operations, Product |
-| ENH-007 | Record and preserve approved MVS identifier decision | Keep migration 161 as the single MVS schema/generator; reconcile incompatible draft migrations without applying hosted changes. | P0 | ENH-001; DEC-07/08 | Decision log records MVS; current base has one migration 161; no duplicate identifier implementation or unauthorized backfill. | 3 | Decision recorded; hosted changes unauthorized | Product, Clinical, Security/Privacy, MPI/Interop |
+| ENH-007 | Resolve DEC-07 and protect the existing identifier implementation | Compare MVS, MV and hybrid options; document compatibility and migration consequences; preserve migration 161 unchanged pending an owner decision. | P0 | ENH-001; DEC-07/08 | Explicit owner decision and compatibility plan; no new schema, generator, backfill, alias migration or dependent feature before approval. | 3 | **Deferred: DEC-07; existing migration 161 is not approval** | Product, Clinical, Security/Privacy, MPI/Interop |
 | ENH-008 | Build patient workspace and discovery | Implement workspace, discovery, visibility, audit, consent/proxy/break-glass and merge redirects. | P1 | ENH-004/006/007 | Visibility/discovery/merge tests pass; usability evidence recorded. | 3 | Not started | Clinical, Privacy/Security, Product |
 | ENH-009 | Approve finance account and payment policy | Resolve recurrence, account scope, payer rules, anonymous sales and terms. | P0 | ENH-001; DEC-05/09/10 | Finance-approved policy and reconciliation examples pass. | 4 | Not started | Finance, Product, Legal |
 | ENH-010 | Unify invoice and receipt documents | Use one canonical engine for care, POS and diagnostics. | P1 | ENH-005/006/009 | No duplicate documents; snapshots and negative permissions pass. | 4 | Not started | Finance, Security, Operations |
@@ -846,10 +852,11 @@ Exit: flags-off staging, smoke/E2E, rollback/restore/monitoring and release reco
 | Item | Conflict or uncertainty | Required resolution |
 |---|---|---|
 | Migration 161 collision | Current implementation base uses `161_patient_identification.sql`; a separate enhancement worktree contains draft migration `161_flexible_rbac.sql` | Do not copy the conflicting draft; allocate any new migration after the actual current baseline |
-| DEC-07 | MVS facility-sequential identifier selected | Decision recorded in `docs/architecture/PHASE0_ENHANCEMENTS_DECISION_LOG.md`; hosted operations remain unauthorized |
+| DEC-07 | **Deferred; no identifier option approved.** Migration 161 implements MVS as existing baseline behavior only. | Preserve migration 161; no new identifier design, generator, backfill, alias migration or dependent feature until explicit owner approval |
 | Staff designation lifecycle | `staff_designations` exists with tenant RLS/audit but has no write/verification lifecycle or credential sync; user deferred this on 2026-12-03 | Keep designation records non-authoritative; require separate clinical credential mapping approval before adding a workflow |
-| Phase 0 approval | DEC-01–DEC-10 choices approved per user direction; Tom Developer's delegated authority is user-reported | Approval recorded; identity/delegation not independently verified |
-| Phase 0 decision log | `docs/architecture/PHASE0_ENHANCEMENTS_DECISION_LOG.md` records DEC-01–DEC-10 as approved per user direction; approver delegation is not independently authenticated | Preserve the decision record and its evidence caveat; do not infer environment authorization |
+| Phase 0 approval | Latest user response keeps DEC-01–DEC-10 pending and defers DEC-07; a prior approval claim named Tom Developer based on user-reported delegation | Latest response supersedes the approval status; the delegation claim is unverified and is not approval evidence |
+| Phase 0 decision log | The decision log preserves the prior approval claim as historical and records the latest pending status and per-decision questions/options | Treat only the current status section as authoritative; do not infer any product or environment authorization |
+| Assumptions ASM-01/09/10/11 | These identifiers are not present in the inspected tracked roadmap, decision register or available audit material | Obtain the exact source passage and owner before assigning options, status or implementation dependencies |
 | MVS implementation | Migration 161 and MVS slice are present on implementation base `555808f` | Preserve existing implementation; no duplicate schema/generator or hosted backfill |
 | Implementation process | Controlled briefing calls for independently tested, committed slices | Follow dependencies; staging/production and merge remain separately authorized |
 | Hosted patient migration | MVS migration application to hosted environments is unverified | Inspect the authorized environment migration ledger only after separate authorization |
@@ -860,9 +867,10 @@ Exit: flags-off staging, smoke/E2E, rollback/restore/monitoring and release reco
 
 ## Internal references
 
-- DEC-01 through DEC-10 are represented.
+- DEC-01 through DEC-10 are represented with current status, decision questions, alternatives, affected implementation, consequences, blockers, approvers and evidence requirements.
 - All eight phases are represented with status, dependencies and exit criteria.
-- MVS is the approved format; MV and hybrid remain rejected alternatives, not parallel standards.
+- DEC-01–DEC-10 are pending and DEC-07 is deferred; the MVS implementation is explicitly distinguished from product approval.
+- ASM-01/09/10/11 were not found in the repository's tracked roadmap/decision/audit files; their source text is required before they can be resolved.
 - Phase 1 implementation evidence and the user's designation-workflow deferral are recorded; review and enforcement gates remain explicit.
 - Production restrictions are explicit throughout.
 - No application source, migration or deployment instruction is included as authorization.
