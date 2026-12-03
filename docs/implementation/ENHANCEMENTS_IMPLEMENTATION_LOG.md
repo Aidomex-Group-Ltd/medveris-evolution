@@ -4,14 +4,15 @@
 
 | Field | Verified state |
 |---|---|
-| Branch | `fix/ci-plan-name-test` |
-| HEAD before implementation | `c30df32` |
+| Branch | `feat/enhancements-implementation` |
+| Base commit | `555808f097bf3010665bcff744b9060b947db02e` (`origin/master`) |
+| Roadmap import | `331217b` (roadmap), `f71b2f5`, `93be0f2`, `bd01c8e` (reconciliation and initial log) |
 | Roadmap commit | `e5643f9` |
-| Working tree before implementation | `tests/unit/e2e-env.test.ts` is modified and preserved |
+| Original working tree | `tests/unit/e2e-env.test.ts` remains modified and preserved in the original worktree |
 | PR #7 | Merged into `master` as `ee29c1f` |
-| Branch divergence | 8 commits ahead of the `master` merge base; no unmerged master commits in this branch history |
-| Latest migration in active checkout | `160_reenable_price_catalogue_rls.sql` |
-| Phase 0 decision register | No approved DEC-01–DEC-10 evidence exists in the active checkout |
+| Branch divergence at worktree creation | 0 behind and 4 documentation commits ahead of `origin/master` |
+| Latest migration in implementation base | `161_patient_identification.sql` |
+| Phase 0 decision register | DEC-01–DEC-10 approved per user direction; record in `docs/architecture/PHASE0_ENHANCEMENTS_DECISION_LOG.md` |
 | Production/staging authorization | No enhancement production or staging authorization |
 
 ## Phase 0 — Repository and implementation readiness
@@ -29,23 +30,35 @@
 | Security | No authorization, RLS, identifier or tenant policy changed |
 | Commit | `4d49b210dfc4d66170261513f70b0f7788bcd663` |
 | Status | Complete |
-| Blockers | DEC-01–DEC-10 remain unapproved; DEC-07 is unresolved |
-| Next step | Close or accept Phase 0 governance decisions before Phase 1 implementation |
+| Blockers | DEC-01–DEC-10 choices are approved per user direction; approver delegation is user-reported and not independently verified |
+| Next step | Begin Phase 1 shadow-only RBAC catalog/composition; keep enforcement disabled |
 
-### Phase 0 blockers
+### Step PM-002 — Record governance decisions on current implementation baseline
 
-- DEC-01: responsibility versus role-bundle authority.
-- DEC-02: membership scope versus temporary permission grants.
-- DEC-03: authoritative department routing.
-- DEC-04: patient workspace route.
-- DEC-05: facility billing terms.
-- DEC-06: six-area navigation.
-- DEC-07: MVS facility-sequential, platform-wide MV, or hybrid identifier architecture.
-- DEC-08: legacy `public_id` alias behavior.
-- DEC-09: patient/corporate/insurer account scope.
-- DEC-10: anonymous pharmacy sale policy.
+| Field | Required information |
+|---|---|
+| Roadmap phase | Phase 0 |
+| Step ID | PM-002 |
+| Scope | Record DEC-01–DEC-10 choices and reconcile MVS implementation facts against `origin/master` |
+| Files changed | `ENHANCEMENTS.md`, `docs/architecture/PHASE0_ENHANCEMENTS_DECISION_LOG.md`, `docs/implementation/ENHANCEMENTS_IMPLEMENTATION_LOG.md` |
+| Migration | None; migration 161 already exists in the base |
+| Tests | Documentation consistency and diff checks |
+| Security | No runtime authorization or RLS behavior changed; no hosted migration/backfill |
+| Commit | Pending |
+| Status | In progress |
+| Blockers | None for local Phase 1 shadow-mode work; staging/production remain separately unauthorized |
+| Next step | Implement the first independently verifiable Phase 1 shadow-mode slice |
 
-The MVS migration on `feat/mvs-patient-id` is branch-only and has not been applied or backfilled in this checkout.
+### Phase 0 approval record
+
+- DEC-01–DEC-06: proposed roadmap choices approved per user direction.
+- DEC-07: MVS facility-sequential selected.
+- DEC-08: immutable resolvable legacy `public_id` preserved.
+- DEC-09: patient, corporate and insurer account types selected.
+- DEC-10: explicit facility-policy exception for traceable anonymous-sale documents selected.
+- Approver: Tom Developer; user asserts delegated authority for all required domains. Identity and delegation are not independently verified.
+
+MVS migration 161 is part of the implementation base and has documented disposable local-test evidence. Hosted migration state remains unverified and unauthorized.
 
 ## Implementation rules
 
