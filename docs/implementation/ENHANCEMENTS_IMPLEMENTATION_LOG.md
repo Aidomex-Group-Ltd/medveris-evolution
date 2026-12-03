@@ -64,10 +64,10 @@
 | Scope | Supersede the historical approval claim with the latest user-selected pending status; document DEC-01–DEC-10 options, affected implementation, consequences, blockers and evidence requirements; explicitly defer DEC-07 while preserving migration 161 unchanged |
 | Files changed | `ENHANCEMENTS.md`, `docs/architecture/PHASE0_ENHANCEMENTS_DECISION_LOG.md`, this log |
 | Migration | None; migration 161 remains unchanged |
-| Tests | Documentation consistency review and `git diff --check` |
+| Tests | Documentation consistency review; `git diff --check` passed |
 | Security | Documentation only; no authorization, RLS or runtime behavior changed; no identifier schema/generator/backfill or hosted operation performed |
-| Commit | To be recorded after this documentation change is committed |
-| Status | Documentation prepared; commit and post-commit verification pending |
+| Commit | `a657702e9c5889066bbfc15c367b754cbdcc7611` (`docs(enhancements): reconcile Phase 0 decision status`) |
+| Status | Complete — decision status reconciled; no further implementation authorized while decisions remain pending |
 | Blockers | DEC-01–DEC-10 pending; DEC-07 deferred; prior delegation claim remains user-reported and unverified; ASM-01/09/10/11 source text not found in inspected repository materials |
 | Next step | Obtain recorded owner decisions and missing assumption source text before decision-dependent implementation |
 
