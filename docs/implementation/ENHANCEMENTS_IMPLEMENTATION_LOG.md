@@ -49,6 +49,24 @@
 | Blockers | None for local Phase 1 shadow-mode work; staging/production remain separately unauthorized |
 | Next step | Implement the first independently verifiable Phase 1 shadow-mode slice |
 
+## Phase 1 — Responsibility-based RBAC foundation
+
+### Step RBAC-001 — Add legacy responsibility shadow projection and bundle comparison
+
+| Field | Required information |
+|---|---|
+| Roadmap phase | Phase 1 |
+| Step ID | RBAC-001 |
+| Scope | Project existing role bundles as shadow-only responsibility snapshots and compare permission bundles without enforcing them |
+| Files changed | `packages/authz/src/index.ts`, `tests/unit/authz-responsibility-shadow.test.ts`, `ENHANCEMENTS.md`, this log |
+| Migration | None |
+| Tests | Focused authz suites (`authz.test.ts`, `authz-matrix.test.ts`, `authz-phase1a.test.ts`, `route-authz-coverage.test.ts`, `authz-responsibility-shadow.test.ts`): 5 files, 118 tests passed; `npm run typecheck`: passed; targeted ESLint: passed with 0 warnings |
+| Security | No runtime authorization, route guards, RLS or permissions changed. Shadow projection is explicitly marked `shadowOnly`; comparator reports missing/additional permission strings but is not contextual/route parity. |
+| Commit | Pending |
+| Status | Complete |
+| Blockers | Responsibility catalog, assignment lifecycle, context scope and broader parity remain |
+| Next step | Define and test the versioned responsibility catalog and explicit role mappings |
+
 ### Phase 0 approval record
 
 - DEC-01–DEC-06: proposed roadmap choices approved per user direction.
