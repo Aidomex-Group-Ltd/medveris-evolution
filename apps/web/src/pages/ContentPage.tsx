@@ -72,6 +72,39 @@ interface RoleGrant { id: string; userId: string; userName: string; email: strin
 
 interface CareTeamMember { id: string; patientId: string; publicId: string; patientNumber?: string | null; givenName: string; familyName: string; userName: string | null; relationship: string; departmentName: string | null; status: string; startsAt: string; endsAt: string | null }
 
+interface ResponsibilityReviewRow {
+  id: string;
+  membershipId: string;
+  userName: string;
+  responsibilityCode: string;
+  responsibilityName: string;
+  status: string;
+  sourceKind: string;
+  sourceLegacyRole: string | null;
+  scopeDepartmentId: string | null;
+  scopeUnitId: string | null;
+  expiresAt: string | null;
+}
+
+interface PermissionGrantReviewRow {
+  id: string;
+  membershipId: string;
+  userName: string;
+  permissionCode: string;
+  effect: string;
+  status: string;
+  expiresAt: string | null;
+}
+
+interface AccessReviewEvent {
+  id: string;
+  actorKind: string;
+  action: string;
+  resourceTable: string;
+  resourceId: string;
+  occurredAt: string;
+}
+
 const CONTENT_TYPES = [
   ["public-health-advisory", "Public-health advisory"],
   ["health-news", "Health news"],
@@ -492,7 +525,14 @@ function EditorialWorkspace({ can }: { can: (permission: string) => boolean }) {
 function GovernanceWorkspace({ can, roles }: { can: (permission: string) => boolean; roles: string[] }) {
   const grants = useQuery<{ grants: RoleGrant[] }>(can("role_grant.request") ? "/admin/role-grants" : null);
   const careTeam = useQuery<{ assignments: CareTeamMember[] }>(can("care_team.read") ? "/admin/care-team" : null);
-  const review = useQuery<{ grants: RoleGrant[]; careTeam: CareTeamMember[]; credentials: Array<{ credentialType: string; status: string; expiresOn: string | null; total: number }> }>(can("audit.read") ? "/admin/access-review" : null);
+  const review = useQuery<{
+    grants: RoleGrant[];
+    careTeam: CareTeamMember[];
+    credentials: Array<{ credentialType: string; status: string; expiresOn: string | null; total: number }>;
+    responsibilities: ResponsibilityReviewRow[];
+    permissionGrants: PermissionGrantReviewRow[];
+    accessReviewEvents: AccessReviewEvent[];
+  }>(can("audit.read") ? "/admin/access-review" : null);
   const action = useAction();
   const [grantForm, setGrantForm] = useState({ userId: "", role: "nurse", scopeNote: "", expiresAt: "" });
   const [decision, setDecision] = useState<{ id: string; decision: "approved" | "rejected" | "revoked" } | null>(null);
@@ -628,6 +668,33 @@ function GovernanceWorkspace({ can, roles }: { can: (permission: string) => bool
               <Table head={["Credential type", "Status", "Expires", "Count"]}>
                 {review.data.credentials.map((row) => (
                   <tr key={`${row.credentialType}-${row.status}-${row.expiresOn ?? "none"}`}><td>{human(row.credentialType)}</td><td>{human(row.status)}</td><td>{formatDate(row.expiresOn)}</td><td>{row.total}</td></tr>
+                ))}
+              </Table>
+              <Table head={["Member", "Responsibility", "Status", "Source", "Expires"]} caption="Responsibility assignments">
+                {review.data.responsibilities.map((row) => (
+                  <tr key={row.id}>
+                    <td>{row.userName}</td>
+                    <td><strong>{row.responsibilityName}</strong><div className="mv-small mv-muted">{row.responsibilityCode}</div></td>
+                    <td><Badge tone={row.status === "shadow" ? "info" : "neutral"}>{human(row.status)}</Badge></td>
+                    <td>{human(row.sourceKind)}{row.sourceLegacyRole ? ` · ${human(row.sourceLegacyRole)}` : ""}</td>
+                    <td>{formatDateTime(row.expiresAt)}</td>
+                  </tr>
+                ))}
+              </Table>
+              <Table head={["Member", "Permission", "Effect", "Status", "Expires"]} caption="Permission grant records">
+                {review.data.permissionGrants.map((row) => (
+                  <tr key={row.id}>
+                    <td>{row.userName}</td><td>{row.permissionCode}</td><td>{human(row.effect)}</td>
+                    <td>{human(row.status)}</td><td>{formatDateTime(row.expiresAt)}</td>
+                  </tr>
+                ))}
+              </Table>
+              <Table head={["Action", "Resource", "Actor", "Recorded"]} caption="Access review audit events">
+                {review.data.accessReviewEvents.map((row) => (
+                  <tr key={row.id}>
+                    <td>{row.action}</td><td>{row.resourceTable} · {row.resourceId}</td>
+                    <td>{human(row.actorKind)}</td><td>{formatDateTime(row.occurredAt)}</td>
+                  </tr>
                 ))}
               </Table>
             </div>

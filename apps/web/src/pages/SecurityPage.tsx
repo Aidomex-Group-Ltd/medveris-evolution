@@ -16,10 +16,44 @@ interface SessionRow {
   current: boolean;
 }
 
+interface ShadowCapabilities {
+  shadowOnly: true;
+  roles: string[];
+  scope: { departmentId: string | null; unitId: string | null } | null;
+  legacyPermissions: string[];
+  responsibilityProjection: {
+    responsibilityCodes: string[];
+    responsibilityPermissions: string[];
+    compatibilityPermissions: string[];
+    matchesLegacyBundle: boolean;
+    missingPermissions: string[];
+    additionalPermissions: string[];
+  };
+  assignments: Array<{
+    id: string;
+    responsibilityCode: string;
+    responsibilityName: string;
+    status: string;
+    sourceKind: string;
+    sourceLegacyRole: string | null;
+    scopeDepartmentId: string | null;
+    scopeUnitId: string | null;
+    expiresAt: string | null;
+  }>;
+  permissionGrants: Array<{
+    id: string;
+    permissionCode: string;
+    effect: string;
+    status: string;
+    expiresAt: string | null;
+  }>;
+}
+
 export function SecurityPage() {
   const { me, switchTenant, logout } = useAuth();
   const navigate = useNavigate();
   const sessions = useQuery<{ sessions: SessionRow[] }>("/me/sessions");
+  const capabilities = useQuery<ShadowCapabilities>(me?.activeTenant ? "/me/capabilities" : null);
   const reload = () => {
     sessions.reload();
   };
@@ -77,6 +111,48 @@ export function SecurityPage() {
           </Table>
         )}
       </Card>
+      {me?.activeTenant ? (
+        <Card title="Role and responsibility comparison" description="This is a shadow-only comparison. It does not grant, remove or enforce any permission.">
+          {capabilities.loading ? <LoadingState label="Loading capability comparison" /> : capabilities.error ? <ErrorState message={capabilities.error} onRetry={capabilities.reload} /> : capabilities.data ? (
+            <div className="mv-stack">
+              <Notice tone="warning" title="Not an authorization source">
+                Legacy role permissions remain authoritative. Responsibility and permission-grant records are shown for review only.
+              </Notice>
+              <div className="mv-grid mv-grid--3">
+                <div className="mv-stat"><span>Legacy roles</span><strong>{capabilities.data.roles.length}</strong><span>{capabilities.data.roles.join(", ")}</span></div>
+                <div className="mv-stat"><span>Candidate responsibilities</span><strong>{capabilities.data.responsibilityProjection.responsibilityCodes.length}</strong><span>{capabilities.data.assignments.length} persisted shadow records</span></div>
+                <div className="mv-stat"><span>Permission-bundle parity</span><strong>{capabilities.data.responsibilityProjection.matchesLegacyBundle ? "Matched" : "Review"}</strong><span>{capabilities.data.responsibilityProjection.missingPermissions.length} missing · {capabilities.data.responsibilityProjection.additionalPermissions.length} additional</span></div>
+              </div>
+              <p className="mv-small mv-muted">
+                Scope: department {capabilities.data.scope?.departmentId ?? "unrestricted"} · unit {capabilities.data.scope?.unitId ?? "unrestricted"}
+              </p>
+              {capabilities.data.assignments.length ? (
+                <Table head={["Responsibility", "Status", "Source", "Scope", "Expires"]} caption="Shadow responsibility assignments">
+                  {capabilities.data.assignments.map((row) => (
+                    <tr key={row.id}>
+                      <td><strong>{row.responsibilityName}</strong><div className="mv-small mv-muted">{row.responsibilityCode}</div></td>
+                      <td><Badge tone={row.status === "shadow" ? "info" : "neutral"}>{row.status}</Badge></td>
+                      <td>{row.sourceKind}{row.sourceLegacyRole ? ` · ${row.sourceLegacyRole}` : ""}</td>
+                      <td className="mv-small">{row.scopeDepartmentId ?? "all departments"} · {row.scopeUnitId ?? "all units"}</td>
+                      <td>{row.expiresAt ? new Date(row.expiresAt).toLocaleString() : "No expiry"}</td>
+                    </tr>
+                  ))}
+                </Table>
+              ) : <EmptyState title="No persisted responsibilities" description="No shadow assignments are currently recorded for this membership." />}
+              {capabilities.data.permissionGrants.length ? (
+                <Table head={["Permission", "Effect", "Status", "Expires"]} caption="Permission grant records">
+                  {capabilities.data.permissionGrants.map((grant) => (
+                    <tr key={grant.id}>
+                      <td>{grant.permissionCode}</td><td>{grant.effect}</td><td>{grant.status}</td>
+                      <td>{grant.expiresAt ? new Date(grant.expiresAt).toLocaleString() : "No expiry"}</td>
+                    </tr>
+                  ))}
+                </Table>
+              ) : null}
+            </div>
+          ) : null}
+        </Card>
+      ) : null}
       <Notice tone="info" title="Downtime procedure">If the API or database is unavailable, do not capture clinical notes in untracked files. Use the facility's approved downtime form and reconcile it through an attributed, reasoned workflow after service restoration.</Notice>
     </div>
   );

@@ -1043,7 +1043,34 @@ contentRoutes.get("/admin/access-review", async (c) => {
           )
        group by credential_type, status, expires_on order by expires_on nulls last limit 100
     `;
-    return { grants, careTeam, credentials };
+    const responsibilities = await tx`
+      select sr.id, sr.membership_id, m.user_id, u.display_name as user_name,
+             sr.responsibility_code, r.name as responsibility_name, sr.status, sr.source_kind,
+             sr.source_legacy_role, sr.scope_department_id, sr.scope_unit_id, sr.starts_at,
+             sr.expires_at, sr.updated_at
+        from staff_responsibilities sr
+        join memberships m on m.id = sr.membership_id and m.tenant_id = sr.tenant_id
+        join users u on u.id = m.user_id
+        join responsibilities r on r.code = sr.responsibility_code
+       where sr.tenant_id = ${auth.activeTenant!.id}
+       order by sr.updated_at desc, u.display_name limit 200
+    `;
+    const permissionGrants = await tx`
+      select pg.id, pg.membership_id, u.display_name as user_name, pg.permission_code, pg.effect,
+             pg.status, pg.scope_department_id, pg.scope_unit_id, pg.starts_at, pg.expires_at, pg.updated_at
+        from permission_grants pg
+        join memberships m on m.id = pg.membership_id and m.tenant_id = pg.tenant_id
+        join users u on u.id = m.user_id
+       where pg.tenant_id = ${auth.activeTenant!.id}
+       order by pg.updated_at desc, u.display_name limit 200
+    `;
+    const accessReviewEvents = await tx`
+      select id, subject_membership_id, actor_user_id, actor_kind, action, resource_table, resource_id, occurred_at
+        from access_review_events
+       where tenant_id = ${auth.activeTenant!.id}
+       order by occurred_at desc limit 200
+    `;
+    return { grants, careTeam, credentials, responsibilities, permissionGrants, accessReviewEvents };
   });
   return c.json(data);
 });

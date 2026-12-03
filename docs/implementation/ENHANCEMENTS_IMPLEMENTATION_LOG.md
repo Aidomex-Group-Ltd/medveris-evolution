@@ -142,6 +142,22 @@ MVS migration 161 is part of the implementation base and has documented disposab
 | Blockers | Manual assignment lifecycle, persisted runtime composition, `/me` shadow capabilities, access-review API/UI and full Phase 1 acceptance remain |
 | Next step | Implement controlled assignment lifecycle and read-only shadow reporting without enabling enforcement |
 
+### Step RBAC-006 — Expose read-only capability and access-review evidence
+
+| Field | Required information |
+|---|---|
+| Roadmap phase | Phase 1 |
+| Step ID | RBAC-006 |
+| Scope | Add self-scoped `/me/capabilities`, extend the existing read-only `/admin/access-review` response, and display shadow assignments, permission-grant records and audit evidence in the Security and Content governance screens |
+| Files changed | `apps/api/src/routes/me.ts`, `apps/api/src/routes/content.ts`, `apps/web/src/pages/SecurityPage.tsx`, `apps/web/src/pages/ContentPage.tsx`, `tests/integration/content.test.ts`, `ENHANCEMENTS.md`, this log |
+| Migration | None |
+| Tests | Focused capabilities/access-review integration test passed; typecheck, targeted ESLint and `npm run build:web` passed. The full `content.test.ts` run had 5 passing tests and one unrelated care-team fixture failure (`formatPatientNumber is not a function`); it is not counted as a passing suite. |
+| Security | `/me/capabilities` requires an active staff context and returns only the caller's membership rows; admin review requires existing `audit.read` permission and database RLS; audit output omits before/after snapshots; all new capability data is explicitly labeled shadow-only |
+| Commit | Pending |
+| Status | Functional slice validated; full Phase 1 remains incomplete |
+| Blockers | Manual responsibility assignment lifecycle, effective actor composition, persisted scopes, broad parity review and enforcement acceptance remain |
+| Next step | Implement lifecycle APIs with independent approval and negative authorization tests; keep enforcement disabled |
+
 ## Implementation rules
 
 - Preserve `tests/unit/e2e-env.test.ts` unchanged in implementation commits.

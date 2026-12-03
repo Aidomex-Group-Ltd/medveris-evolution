@@ -171,17 +171,17 @@ The branch implementation includes:
 - Role grants support expiry and approval but effective grant scope is incomplete.
 - The implementation branch contains `legacyResponsibilitySnapshotsForRoles`, `compareLegacyPermissionBundle` and `responsibilityShadowForRoles`; all are **shadow analysis only** and do not authorize any request.
 - A versioned catalog, candidate/compatibility-exception role map, tenant-RLS shadow assignment schema and audit triggers exist. Migration-only reconciliation and source-change synchronization are idempotent for mapped candidates; user-managed assignment lifecycle APIs are not implemented.
+- `GET /me/capabilities` reports the current legacy permission bundle, candidate responsibility projection, stored assignments and grants as shadow-only. The existing read-only `/admin/access-review` API and Content governance UI now include responsibility, permission-grant and access-review audit records.
 - Separate enhancement-worktree drafts contain permission-bearing catalog definitions, assignment tables and composition; these have not passed this branch's validation and must not be copied wholesale.
 
 **Missing**
 
 - Runtime effective actor composition from persisted responsibility and grant assignments.
 - Effective actor composition in runtime/session state.
-- `/me` capabilities and scopes.
+- Effective composed responsibility capabilities and scopes in actor/session state; the current `/me/capabilities` response remains shadow-only.
 - Canonical protected-route decision point.
 - `app.has_permission` and `app.in_scope` enforcement across routes/RLS.
 - Assignment request/approval/revoke/expiry APIs and lifecycle enforcement.
-- Read-only access-review API/UI and `/me` shadow capability reporting.
 - Approval/revocation lifecycle tests and ongoing legacy-role reconciliation.
 
 Enforcement must remain disabled until shadow parity is demonstrated and approved.
@@ -407,7 +407,7 @@ Required concepts:
 
 ## Shadow-only status
 
-The branch contains a versioned descriptive responsibility catalog (RBAC-002), shadow-only legacy-role mapping (RBAC-003), a conservative permission projection (RBAC-004), and tenant-scoped persistence/reconciliation (RBAC-005). Candidate responsibility bundles contain only permissions shared by every mapped legacy role; remaining permissions stay in a per-role compatibility set. The projection preserves exact legacy permission bundles without adding authority, but its conceptual partition still requires review. Migrations 162–166 synchronize persisted legacy candidate rows as `shadow` only; they are not an authorization source. Migration 165 exposes the reconciliation function to the migrator role only. `legacyResponsibilitySnapshotsForRoles` in commit `a875a6c` remains a snapshot helper. None of this work changes request authorization or completes Phase 1.
+The branch contains a versioned descriptive responsibility catalog (RBAC-002), shadow-only legacy-role mapping (RBAC-003), a conservative permission projection (RBAC-004), tenant-scoped persistence/reconciliation (RBAC-005), and read-only capability/access-review reporting (RBAC-006). Candidate responsibility bundles contain only permissions shared by every mapped legacy role; remaining permissions stay in a per-role compatibility set. The projection preserves exact legacy permission bundles without adding authority, but its conceptual partition still requires review. Migrations 162–166 synchronize persisted legacy candidate rows as `shadow` only; they are not an authorization source. Migration 165 exposes the reconciliation function to the migrator role only. `legacyResponsibilitySnapshotsForRoles` in commit `a875a6c` remains a snapshot helper. None of this work changes request authorization or completes Phase 1.
 
 Enforcement, privilege escalation and migration of route policy must remain disabled until:
 
@@ -422,7 +422,7 @@ Enforcement, privilege escalation and migration of route policy must remain disa
 - Assignment/approval/revoke/expiry lifecycle passes lifecycle tests.
 - Backfill is idempotent and reconciles counts.
 - Deny overrides, allow ceilings and scope rules pass unit tests.
-- `/me` and access review expose effective data read-only.
+- `/me/capabilities` and access review expose the legacy baseline, candidate projection, persisted rows and audit evidence read-only.
 - Permission-bundle shadow parity report is attached to a named commit; it is not contextual or route-level parity.
 - `FEATURE_RBAC_ENFORCE=false` by default.
 

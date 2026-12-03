@@ -62,10 +62,10 @@ async function login(email: string): Promise<Session> {
   }));
   expect(mfa.status).toBe(200);
   const verified = await json(mfa);
-  const cookie = sessionCookie(mfa);
-  await chooseFacility(app, { cookie, csrf: verified.csrfToken });
-  const me = await json(await app.fetch(new Request("http://localhost/api/v1/me", { headers: { cookie } })));
-  return { cookie, csrf: verified.csrfToken, userId: me.user.id, patientId: me.patientId };
+  const session = { cookie: sessionCookie(mfa), csrf: verified.csrfToken };
+  await chooseFacility(app, session);
+  const me = await json(await app.fetch(new Request("http://localhost/api/v1/me", { headers: { cookie: session.cookie } })));
+  return { ...session, userId: me.user.id, patientId: me.patientId };
 }
 
 async function call(session: Session, path: string, init: RequestInit = {}): Promise<Response> {
@@ -124,6 +124,27 @@ describe("permission-aware workspaces, content and access governance", () => {
     const dashboard = await expectOk(await call(clinician, "/api/v1/dashboards/clinician"));
     expect(dashboard).toHaveProperty("content");
     expect(dashboard).toHaveProperty("appointments");
+  });
+
+  it("reports capabilities as shadow-only and exposes scoped RBAC review evidence", async () => {
+    const capabilities = await expectOk(await call(nurse, "/api/v1/me/capabilities"));
+    expect(capabilities.shadowOnly).toBe(true);
+    expect(capabilities.roles).toContain("nurse");
+    expect(capabilities.legacyPermissions).toContain("clinical.record.read_authorized");
+    expect(capabilities.responsibilityProjection.shadowOnly).toBe(true);
+    expect(Array.isArray(capabilities.assignments)).toBe(true);
+    expect(Array.isArray(capabilities.permissionGrants)).toBe(true);
+
+    const patientDenied = await call(patient, "/api/v1/me/capabilities");
+    expect(patientDenied.status).toBe(403);
+
+    const review = await expectOk(await call(admin, "/api/v1/admin/access-review"));
+    expect(Array.isArray(review.responsibilities)).toBe(true);
+    expect(Array.isArray(review.permissionGrants)).toBe(true);
+    expect(Array.isArray(review.accessReviewEvents)).toBe(true);
+    expect(review.responsibilities.some((row: { status: string }) => row.status === "shadow")).toBe(true);
+    expect(review.accessReviewEvents.length).toBeGreaterThan(0);
+    expect((await call(nurse, "/api/v1/admin/access-review")).status).toBe(403);
   });
 
   it("drafts, independently reviews and publishes scoped content", async () => {
@@ -218,6 +239,9 @@ describe("permission-aware workspaces, content and access governance", () => {
     const review = await expectOk(await call(admin, "/api/v1/admin/access-review"));
     expect(review.grants.some((grant: any) => grant.id === grantId)).toBe(true);
     expect(Array.isArray(review.credentials)).toBe(true);
+    expect(Array.isArray(review.responsibilities)).toBe(true);
+    expect(Array.isArray(review.permissionGrants)).toBe(true);
+    expect(Array.isArray(review.accessReviewEvents)).toBe(true);
   });
 
   it("assigns and revokes care-team access for a linked patient", async () => {

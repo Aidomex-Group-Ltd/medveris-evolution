@@ -1,12 +1,13 @@
 import { Hono } from "hono";
 import { switchTenantSchema, uuidSchema } from "@medveris/contracts";
 import { withContext } from "@medveris/db";
-import { withActor, requireAuth, requirePatient, setSessionCookie } from "../auth/middleware.js";
+import { withActor, requireAuth, requirePatient, requireStaff, setSessionCookie } from "../auth/middleware.js";
 import { createSession } from "../auth/session.js";
 import { auditMeta, parseJson, requestMeta } from "../lib/http.js";
 import { writeAudit } from "../lib/audit.js";
 import { NotFoundError } from "../lib/errors.js";
 import { legalAcceptanceStatus } from "../lib/legal.js";
+import { permissionsForRoles, responsibilityShadowForRoles } from "@medveris/authz";
 import type { AppEnv } from "../types.js";
 
 export const meRoutes = new Hono<AppEnv>();
@@ -36,6 +37,53 @@ meRoutes.get("/me", async (c) => {
     platformRoles: auth.platformRoles,
     csrfToken: auth.session.csrfToken,
     requiresLegalAcceptance: legal.requiresAcceptance,
+  });
+});
+
+meRoutes.get("/me/capabilities", async (c) => {
+  const auth = requireStaff(c);
+  const activeTenant = auth.activeTenant!;
+  const responsibilities = responsibilityShadowForRoles(activeTenant.roles);
+  const data = await withActor(c, async (tx) => {
+    await writeAudit(tx, c.get("deps").config, {
+      tenantId: activeTenant.id,
+      actorKind: "staff",
+      actorUserId: auth.user.id,
+      actorRoles: activeTenant.roles,
+      action: "rbac.capabilities.read",
+      resourceType: "StaffResponsibilitySet",
+      resourceId: activeTenant.membershipId,
+      ...auditMeta(c),
+    });
+    const assignments = await tx`
+      select sr.id, sr.responsibility_code, r.name as responsibility_name, r.clinical, r.scoped,
+             sr.status, sr.source_kind, sr.source_legacy_role, sr.scope_department_id, sr.scope_unit_id,
+             sr.starts_at, sr.expires_at, sr.created_at, sr.updated_at
+        from staff_responsibilities sr
+        join responsibilities r on r.code = sr.responsibility_code
+       where sr.tenant_id = ${activeTenant.id} and sr.membership_id = ${activeTenant.membershipId}
+       order by sr.updated_at desc, sr.responsibility_code
+    `;
+    const grants = await tx`
+      select id, permission_code, effect, scope_department_id, scope_unit_id, status,
+             starts_at, expires_at, requested_at, approved_at, revoked_at
+        from permission_grants
+       where tenant_id = ${activeTenant.id} and membership_id = ${activeTenant.membershipId}
+       order by updated_at desc, permission_code
+    `;
+    return { assignments, grants };
+  });
+
+  return c.json({
+    shadowOnly: true,
+    tenantId: activeTenant.id,
+    membershipId: activeTenant.membershipId,
+    roles: activeTenant.roles,
+    scope: activeTenant.scope ?? null,
+    legacyPermissions: [...permissionsForRoles(activeTenant.roles)].sort(),
+    responsibilityProjection: responsibilities,
+    assignments: data.assignments,
+    permissionGrants: data.grants,
   });
 });
 
