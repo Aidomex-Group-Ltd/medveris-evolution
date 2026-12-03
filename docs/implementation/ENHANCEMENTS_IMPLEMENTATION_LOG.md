@@ -89,7 +89,7 @@ MVS migration 161 is part of the implementation base and has documented disposab
 | Migration | None |
 | Tests | `npm test -- --run tests/unit/authz-responsibility-catalog.test.ts tests/unit/authz-responsibility-shadow.test.ts`: 2 files, 6 tests passed; `npm run typecheck`: passed; targeted ESLint: passed with 0 warnings |
 | Security | Catalog is descriptive only; no permission sets, role mapping, assignment or authorization path is introduced |
-| Commit | Pending |
+| Commit | `9d641f10341d6e314934e35d82f094dced15e21b` |
 | Status | Complete |
 | Blockers | Permission partitioning and role mapping require separate parity review |
 | Next step | Build role-to-responsibility mappings with exact legacy permission parity; document exclusions |
