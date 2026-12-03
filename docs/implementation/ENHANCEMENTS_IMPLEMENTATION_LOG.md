@@ -169,8 +169,8 @@ MVS migration 161 is part of the implementation base and has documented disposab
 | Migration | None |
 | Tests | Persisted composition unit suite: 7 tests passed, including parity across every current role, missing/expired assignment detection, deny precedence, future grant exclusion and ceiling protection; targeted capability integration passed; typecheck and web build passed |
 | Security | Composition is explicitly `shadowOnly`; only approved time-valid grants are considered; unknown/out-of-ceiling allows are rejected; legacy permissions remain returned and authoritative; no request guard consumes the composition |
-| Commit | Pending |
-| Status | Functional shadow-composition slice validated; full Phase 1 remains incomplete |
+| Commit | `c6a18cd` |
+| Status | Complete as a shadow-composition slice; full Phase 1 remains incomplete |
 | Blockers | Assignment request/approval/revoke/expiry lifecycle, actor/session integration, broad role/contextual parity review and enforcement acceptance remain |
 | Next step | Implement assignment lifecycle with database-enforced separation of duties and negative authorization tests |
 
