@@ -187,8 +187,8 @@ MVS migration 161 is part of the implementation base and has documented disposab
 | Security | Lifecycle records remain shadow-only. Existing role permissions remain authoritative. The scope-aware composition is loaded only for `GET /me/capabilities` and is not consumed by route authorization or RLS. For this lifecycle, `medveris_jobs` receives execution only on `app.expire_rbac_shadow_records()`; migrations 167–170 do not enable protected-route enforcement |
 | Commit | `7ceaf17512e52c8c83ec518f19edc97b33a200fc` |
 | Status | Shadow-mode engineering implementation complete; formal Phase 1 acceptance and independent Security/Product/Clinical review remain pending |
-| Blockers | Contextual actor/resource parity and responsibility permission partitioning require review. The user explicitly deferred a manual or credential-synchronized `staff_designations` workflow on 2026-12-03; designation records remain non-authoritative and table-only |
-| Next step | Complete `ENHANCEMENTS.md#phase-1-acceptance-review-checklist`, record outcomes and keep enforcement disabled. Do not start dependent phases until their Phase 1 review prerequisite is met |
+| Blockers | Contextual actor/resource parity and responsibility permission partitioning require review. `matchesLegacyBundle` is role-bundle equality; scoped responsibility candidates remain in the aggregate shadow composition and are not evaluated per resource. The user explicitly deferred a manual or credential-synchronized `staff_designations` workflow on 2026-12-03; designation records remain non-authoritative and table-only |
+| Next step | Complete `ENHANCEMENTS.md#phase-1-acceptance-review-checklist`, resolve the contextual-scope reporting finding, record reviewer outcomes and keep enforcement disabled. Do not start dependent phases until their Phase 1 review prerequisite is met |
 
 ## Implementation rules
 
