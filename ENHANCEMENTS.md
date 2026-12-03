@@ -52,7 +52,7 @@ The programme is intended to consolidate Medveris authorization, departmental wo
 
 - Core clinical, MPI, finance, RLS, audit, FHIR and DICOM surfaces exist.
 - Phase 0 decisions DEC-01–DEC-10 are recorded as approved per user direction; approver delegation is user-reported and not independently verified.
-- Phase 1 now has a compatibility-only shadow projection and permission-bundle comparator; responsibility catalog, assignment lifecycle and runtime composition remain incomplete.
+- Phase 1 now has a compatibility-only shadow projection/comparator and a descriptive versioned catalog; role mappings, assignments and runtime composition remain incomplete.
 - Phase 2 is not implemented.
 - Migration 161 implements MVS patient identifiers on the current implementation baseline; draft enhancement-branch migrations that also use 161 are not compatible with this base and must not be copied as-is.
 - Patient workspace/discovery, universal billing, six-area navigation and canonical route enforcement are incomplete.
@@ -169,7 +169,8 @@ The branch implementation includes:
 - Department/unit scope exists in memberships and some route logic.
 - Role grants support expiry and approval but effective grant scope is incomplete.
 - The implementation branch now contains `legacyResponsibilitySnapshotsForRoles` and `compareLegacyPermissionBundle`; both are **shadow analysis only** and do not authorize any request.
-- Separate enhancement-worktree drafts contain a responsibility catalog, assignment tables and composition, but are not part of this implementation baseline and have not passed this branch's validation.
+- A versioned descriptive responsibility catalog is present, but has no permission assignments and is not an authorization source.
+- Separate enhancement-worktree drafts contain permission-bearing catalog definitions, assignment tables and composition; these have not passed this branch's validation and must not be copied wholesale.
 
 **Missing**
 
@@ -312,7 +313,7 @@ This is the Phase 0 full-suite baseline; it is not a claim that every later suit
 | Phase | Name | Status | Primary dependency | Exit criterion |
 |---|---|---|---|---|
 | 0 | Governance, approvals and baseline | **Decision choices approved and recorded; approver authority user-reported** | Decision log recorded; no environment authorization | DEC-01–10 recorded; baseline and known test failure documented |
-| 1 | RBAC and responsibility foundation | **Started, shadow-only compatibility projection/comparison** | DEC-01/02/03 approved | Catalog, assignment lifecycle, backfill, `/me`, access review and contextual shadow parity pass; enforcement remains off |
+| 1 | RBAC and responsibility foundation | **Started, non-enforcing catalog and shadow analysis only** | DEC-01/02/03 approved | Role mapping, assignment lifecycle, backfill, `/me`, access review and contextual shadow parity pass; enforcement remains off |
 | 2 | Departmental requests and workflows | **Not started** | Phase 1 shadow completion; DEC-03 | Request kinds/transitions, standalone support, queues and negative authorization tests pass |
 | 3 | Patient identity, discovery and workspace | **MVS identifier slice implemented; remaining scope incomplete** | DEC-07/08 approved; Phase 2 | Workspace/discovery/visibility/consent/merge tests pass using one MVS format |
 | 4 | Universal billing | **Legacy billing exists; enhancement scope incomplete** | DEC-05/09/10 and finance approval | Single invoice engine, policy, documents, terms and reconciliation pass |

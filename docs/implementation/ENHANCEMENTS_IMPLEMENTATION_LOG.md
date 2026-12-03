@@ -49,6 +49,17 @@
 | Blockers | None for local Phase 1 shadow-mode work; staging/production remain separately unauthorized |
 | Next step | Implement the first independently verifiable Phase 1 shadow-mode slice |
 
+### Phase 0 approval record
+
+- DEC-01–DEC-06: proposed roadmap choices approved per user direction.
+- DEC-07: MVS facility-sequential selected.
+- DEC-08: immutable resolvable legacy `public_id` preserved.
+- DEC-09: patient, corporate and insurer account types selected.
+- DEC-10: explicit facility-policy exception for traceable anonymous-sale documents selected.
+- Approver: Tom Developer; user asserts delegated authority for all required domains. Identity and delegation are not independently verified.
+
+MVS migration 161 is part of the implementation base and has documented disposable local-test evidence. Hosted migration state remains unverified and unauthorized.
+
 ## Phase 1 — Responsibility-based RBAC foundation
 
 ### Step RBAC-001 — Add legacy responsibility shadow projection and bundle comparison
@@ -65,18 +76,23 @@
 | Commit | `a875a6ce6bfacb65cd6bcbdc3bd4db4baf97bc5b` |
 | Status | Complete |
 | Blockers | Responsibility catalog, assignment lifecycle, context scope and broader parity remain |
-| Next step | Define and test the versioned responsibility catalog and explicit role mappings |
+| Next step | Add the versioned descriptive catalog without attaching permissions or using it for authorization |
 
-### Phase 0 approval record
+### Step RBAC-002 — Add descriptive versioned responsibility catalog
 
-- DEC-01–DEC-06: proposed roadmap choices approved per user direction.
-- DEC-07: MVS facility-sequential selected.
-- DEC-08: immutable resolvable legacy `public_id` preserved.
-- DEC-09: patient, corporate and insurer account types selected.
-- DEC-10: explicit facility-policy exception for traceable anonymous-sale documents selected.
-- Approver: Tom Developer; user asserts delegated authority for all required domains. Identity and delegation are not independently verified.
-
-MVS migration 161 is part of the implementation base and has documented disposable local-test evidence. Hosted migration state remains unverified and unauthorized.
+| Field | Required information |
+|---|---|
+| Roadmap phase | Phase 1 |
+| Step ID | RBAC-002 |
+| Scope | Add stable responsibility codes, descriptive definitions, clinical/scope metadata and catalog validation |
+| Files changed | `packages/authz/src/responsibilities.ts`, `packages/authz/src/index.ts`, `tests/unit/authz-responsibility-catalog.test.ts`, `ENHANCEMENTS.md`, this log |
+| Migration | None |
+| Tests | `npm test -- --run tests/unit/authz-responsibility-catalog.test.ts tests/unit/authz-responsibility-shadow.test.ts`: 2 files, 6 tests passed; `npm run typecheck`: passed; targeted ESLint: passed with 0 warnings |
+| Security | Catalog is descriptive only; no permission sets, role mapping, assignment or authorization path is introduced |
+| Commit | Pending |
+| Status | Complete |
+| Blockers | Permission partitioning and role mapping require separate parity review |
+| Next step | Build role-to-responsibility mappings with exact legacy permission parity; document exclusions |
 
 ## Implementation rules
 

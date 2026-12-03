@@ -450,6 +450,7 @@ export class AuthzError extends Error {
 }
 
 export * from "./permissions.js";
+export * from "./responsibilities.js";
 export { authorize, assertAuthorized, POLICY_VERSION, PolicyDeniedError } from "./policy.js";
 export type {
   PolicyActor,
