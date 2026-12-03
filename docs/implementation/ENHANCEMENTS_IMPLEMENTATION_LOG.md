@@ -121,7 +121,7 @@ MVS migration 161 is part of the implementation base and has documented disposab
 | Migration | None |
 | Tests | Focused authz suite: 8 files / 126 tests passed; `npm run typecheck`: passed; targeted ESLint: passed with 0 warnings; `git diff --check`: passed |
 | Security | Shadow-only; unknown grants and allows outside the supplied ceiling are excluded; no request authorization consumes the result |
-| Commit | Pending |
+| Commit | `7cd3640b3061687ebd1ead60756c3b6159696dd5` |
 | Status | Complete |
 | Blockers | Persistence, assignment lifecycle, scope rules and contextual parity remain |
 | Next step | Add tenant-scoped responsibility and grant persistence without enabling authorization |
