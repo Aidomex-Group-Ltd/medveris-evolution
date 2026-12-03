@@ -91,8 +91,24 @@ MVS migration 161 is part of the implementation base and has documented disposab
 | Security | Catalog is descriptive only; no permission sets, role mapping, assignment or authorization path is introduced |
 | Commit | `9d641f10341d6e314934e35d82f094dced15e21b` |
 | Status | Complete |
-| Blockers | Permission partitioning and role mapping require separate parity review |
-| Next step | Build role-to-responsibility mappings with exact legacy permission parity; document exclusions |
+| Blockers | Permission partitioning, assignment lifecycle, scope-aware composition, and contextual parity remain |
+| Next step | Review exact permission partitioning without changing legacy role authority |
+
+### Step RBAC-003 — Add shadow-only legacy role responsibility candidates
+
+| Field | Required information |
+|---|---|
+| Roadmap phase | Phase 1 |
+| Step ID | RBAC-003 |
+| Scope | Account for every legacy role with descriptive responsibility candidates or a documented compatibility exception; no permission assignment or composition |
+| Files changed | `packages/authz/src/legacy-role-responsibilities.ts`, `packages/authz/src/index.ts`, `tests/unit/authz-legacy-role-responsibilities.test.ts`, `ENHANCEMENTS.md`, this log |
+| Migration | None |
+| Tests | Focused responsibility suites: 3 files, 8 tests passed; `npm run typecheck`: passed; targeted ESLint: passed with 0 warnings; `git diff --check`: passed |
+| Security | Shadow metadata only; existing role bundles, authorization paths, routes and database policies are unchanged |
+| Commit | Pending |
+| Status | Complete |
+| Blockers | Exact per-responsibility permission partitioning, scope-aware assignments, and contextual shadow parity remain |
+| Next step | Design an exact permission partition with no authority expansion; keep role authorization unchanged |
 
 ## Implementation rules
 

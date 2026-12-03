@@ -169,7 +169,7 @@ The branch implementation includes:
 - Department/unit scope exists in memberships and some route logic.
 - Role grants support expiry and approval but effective grant scope is incomplete.
 - The implementation branch now contains `legacyResponsibilitySnapshotsForRoles` and `compareLegacyPermissionBundle`; both are **shadow analysis only** and do not authorize any request.
-- A versioned descriptive responsibility catalog is present, but has no permission assignments and is not an authorization source.
+- A versioned descriptive catalog and candidate/compatibility-exception map cover legacy roles, but neither assigns permissions, composes effective authority, nor serves as an authorization source.
 - Separate enhancement-worktree drafts contain permission-bearing catalog definitions, assignment tables and composition; these have not passed this branch's validation and must not be copied wholesale.
 
 **Missing**
@@ -405,7 +405,7 @@ Required concepts:
 
 ## Shadow-only status
 
-Branch-only work includes `responsibilities`, composition and a legacy responsibility snapshot projection. `legacyResponsibilitySnapshotsForRoles` in commit `7bc10d6` is only a shadow projection. It does not establish runtime enforcement or complete Phase 1.
+The branch contains a versioned descriptive responsibility catalog (RBAC-002), a shadow-only mapping of legacy role names to candidate responsibilities or documented compatibility exceptions (RBAC-003), and a legacy permission snapshot/comparison helper (RBAC-001). `legacyResponsibilitySnapshotsForRoles` in commit `a875a6c` is only a shadow projection. `LEGACY_ROLE_RESPONSIBILITY_MAP` does not assign permissions, compose effective actors, or change authorization. Exact permission partitioning and parity review remain outstanding; none of this work establishes runtime enforcement or completes Phase 1.
 
 Enforcement, privilege escalation and migration of route policy must remain disabled until:
 
