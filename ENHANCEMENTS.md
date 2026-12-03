@@ -53,7 +53,7 @@ The programme is intended to consolidate Medveris authorization, departmental wo
 - Core clinical, MPI, finance, RLS, audit, FHIR and DICOM surfaces exist.
 - Phase 0 decisions DEC-01–DEC-10 are pending. The latest user response explicitly selected pending status and deferred DEC-07; a prior approval claim is superseded and is not approval evidence.
 - Phase 1 shadow-mode core engineering is implemented through responsibility/grant lifecycle, scope-aware persisted composition, capability reporting and expiry processing. The `staff_designations` write/verification workflow is explicitly deferred by the user; independent Security/Product/Clinical review and formal acceptance remain pending. Enforcement is disabled.
-- Phase 2 has started with the request persistence foundation in migration 171; its API, authorization lifecycle, queues and UI are not implemented.
+- Phase 2 now has a persistence foundation plus request/queue API, lifecycle, negative authorization tests and department-queue UI. DEC-03 routing authority remains pending, so the routing model is implemented engineering, not an approved product decision; department-queue E2E and escalation-runner evidence remain outstanding.
 - Migration 161 implements MVS patient identifiers on the current implementation baseline; draft enhancement-branch migrations that also use 161 are not compatible with this base and must not be copied as-is.
 - Patient workspace/discovery, universal billing, six-area navigation and canonical route enforcement are incomplete.
 - Staging and production release evidence for the enhancement scope does not exist.
@@ -101,7 +101,7 @@ The latest user response keeps DEC-01 through DEC-10 pending and defers DEC-07. 
 
 - Migration `161_patient_identification.sql` is present on the implementation baseline and implements an MVS identifier slice; DEC-07 is pending, so this code is not an approved product decision.
 - Migrations `162`–`170` persist and maintain shadow-only responsibility/grant records, enforce manual lifecycle transitions and request scopes, and provide expiry processing. Runtime authorization does not consume these records, and hosted migration state is unverified.
-- Migration `171_department_requests.sql` adds the Phase 2 persistence foundation only. It has been applied to local synthetic `medveris_test`; no application route uses it yet.
+- Migrations `171` (persistence), plus the Phase 2 API, domain transitions and department-queue UI in `apps/api/src/routes/department-requests.ts`, `packages/domain/src/workflow.ts`, `packages/contracts/src/index.ts` and `apps/web/src/pages/WorkQueuePage.tsx`. Applied/tested only against local synthetic `medveris_test`.
 - The separate earlier enhancement worktree contained draft migrations numbered `161_flexible_rbac.sql`, `162_departmental_requests.sql` and `163_patient_number_and_aliases.sql`; these were not part of this baseline and were not copied. Any new migration must follow the actual baseline, where 161 is already used.
 
 **Missing**
@@ -308,7 +308,21 @@ Verified against commit `c0e65ef` (`feat(phase-2): add departmental request pers
 | Targeted ESLint on the integration test | Passed |
 | `git diff --check` | Passed |
 
-This is a persistence-schema test baseline only; the department-request API, workflow, authorization negatives and queues are not implemented or verified. The full repository/release suite was not run.
+This was the persistence-schema baseline. The Phase 2 API, lifecycle, queues and UI are verified separately below.
+
+**Latest focused Phase 2 API verification**
+
+Verified locally with migration 171 present and the synthetic `medveris_test` database; `npm ci` was installed in the enhancement worktree.
+
+| Check | Result |
+|---|---|
+| `tests/integration/department-requests-api.test.ts` | 1 file, 10 tests passed |
+| `tests/integration/workflow-payments.test.ts` | 1 file, 13 tests passed (`/work-queues` compatibility) |
+| `tests/integration/department-requests.test.ts` | 1 file, 3 tests passed |
+| `npm run typecheck` | Passed |
+| Targeted ESLint on changed files | Passed |
+
+The new suite covers standalone request creation without an encounter, idempotent replay, clinical-request canonical-record validation, wrong-department read/transition denial, assignment, accept/start/complete with stale-version conflicts, terminal-request protection, queue overview/detail, `/work-queues/:department` compatibility and cross-tenant isolation. The UI was typechecked and linted but not rendered in a browser. The full repository/release suite was not run.
 
 **Existing test infrastructure**
 
@@ -321,7 +335,7 @@ This is a persistence-schema test baseline only; the department-request API, wor
 
 - Responsibility catalog and assignment lifecycle.
 - Shadow parity and effective actor composition.
-- Department request transitions and standalone requests.
+- Department request E2E journeys across departments and the escalation runner.
 - Patient workspace, visibility and discovery.
 - Universal billing calculation/idempotency/snapshots/numbering.
 - Workflows A-G.
@@ -334,7 +348,7 @@ This is a persistence-schema test baseline only; the department-request API, wor
 |---|---|---|---|---|
 | 0 | Governance, approvals and baseline | **DEC-01–10 pending; DEC-07 deferred; not approved** | Owner decisions and evidence | Each decision has an accountable owner, recorded disposition and required evidence; baseline and known test finding documented |
 | 1 | RBAC and responsibility foundation | **Shadow-mode core implemented; designation workflow deferred by user; independent review and formal acceptance pending; enforcement off** | DEC-01/02 pending; no further authority-model changes or acceptance until resolved | Lifecycle, persistence, scope, expiry, `/me`, access-review and shadow tests pass; designation deferral and Security/Product/Clinical review of mapping/contextual parity are recorded; enforcement remains off |
-| 2 | Departmental requests and workflows | **Started — persistence foundation only; API, lifecycle and queues remain unimplemented** | Phase 1 shadow completion; DEC-03 | Request kinds/transitions, standalone support, queues and negative authorization tests pass |
+| 2 | Departmental requests and workflows | **API, lifecycle, queues and UI implemented; DEC-03 pending, escalation runner and queue E2E outstanding** | Phase 1 shadow completion; DEC-03 | Request kinds/transitions, standalone support, queues and negative authorization tests pass |
 | 3 | Patient identity, discovery and workspace | **Existing MVS identifier slice; DEC-07 deferred and remaining scope incomplete** | DEC-07/08 pending; Phase 2 | Authorized identifier/alias architecture is recorded; workspace/discovery/visibility/consent/merge tests pass |
 | 4 | Universal billing | **Legacy billing exists; enhancement scope incomplete** | DEC-05/09/10 pending and finance approval | Single invoice engine, policy, documents, terms and reconciliation pass |
 | 5 | UI consolidation | **Not started** | DEC-06 and Phases 2-4 | Six-area navigation, workspaces, redirects, parity and accessibility pass |
@@ -447,7 +461,7 @@ Enforcement, privilege escalation and migration of route policy must remain disa
 - Every current role maps to a reviewed responsibility bundle or a documented compatibility exception.
 - Assignment/approval/revoke/expiry lifecycle passes lifecycle tests.
 - Backfill is idempotent and reconciles counts.
-- Deny overrides, allow ceilings and scope rules pass unit tests.
+- Deny overrides and allow ceilings pass unit tests; API and database scope containment, including target-membership scope and direct-write negatives, must be independently verified.
 - `/me/capabilities` and access review expose the legacy baseline, candidate projection, persisted rows and audit evidence read-only.
 - Permission-bundle shadow parity report is attached to a named commit; it is not contextual or route-level parity.
 - The deferred `staff_designations` workflow has an explicit product/clinical disposition and cannot be used to infer authorization.
@@ -464,12 +478,13 @@ This checklist is the evidence handoff for the independent review required befor
 | RBAC-REV-02 | Permission-bundle parity | Security, Product, Engineering | `tests/unit/authz-responsibility-shadow-composition.test.ts`; 130-test focused suite | Automated parity against current legacy role bundles passes; produce and review a named parity report. This is not actor/resource/route parity | Reviewer/date/outcome/report link pending |
 | RBAC-REV-03 | Contextual actor/resource parity | Security, Clinical, Engineering | Session composition, actor context and route/RLS decision paths | Not demonstrated across actor, department, unit and resource contexts. `matchesLegacyBundle` is role-bundle equality, not resource-scope parity; scope-qualified responsibility candidates currently participate in the aggregate shadow composition, while only permission-grant effects are reported separately. Confirm the intended reporting semantics, then record expected-vs-observed results for representative contexts and resolve unexplained differences | Evidence and reviewer decision pending |
 | RBAC-REV-04 | Lifecycle and separation of duties | Security, Clinical, Product | Lifecycle API routes, migrations 167–170, `content.test.ts`, expiry-job boundary | Request/approve/reject/revoke, self-review denial, duplicate prevention, allow ceiling and expiry tests pass; review approval/revocation transitions and audit evidence | Reviewer/date/outcome/findings pending |
-| RBAC-REV-05 | Tenant and scope boundaries | Security, Engineering | Migration 169, `normalizeRbacScope`, `assertRbacScopeWithinMembership`, `responsibility-shadow-rls.test.ts` | Cross-tenant RLS denial, tenant-filtered reads, active membership checks and scope guards are tested. Review residual API-level department/unit scope combinations; add tests if review identifies gaps | Reviewer/date/outcome/findings pending |
+| RBAC-REV-05 | Tenant and scope boundaries | Security, Engineering | Migration 169, `normalizeRbacScope`, `assertRbacScopeWithinMembership`, `responsibility-shadow-rls.test.ts` | Cross-tenant RLS denial and tenant-filtered reads are tested. API handlers check target membership scope on request/approval; review and test residual department/unit combinations | Reviewer/date/outcome/findings pending |
 | RBAC-REV-06 | Capability and access-review isolation | Security, Privacy | `apps/api/src/auth/middleware.ts`, `apps/api/src/routes/me.ts`, `/admin/access-review`, `content.test.ts` | Shadow context is loaded only for `GET /me/capabilities`; tests pass. Confirm no request authorization or RLS decision consumes the shadow composition and that review data is appropriately scoped | Reviewer/date/outcome/findings pending |
 | RBAC-REV-07 | Designation scope disposition | Clinical, Product | `staff_designations` schema/RLS/audit and the recorded 2026-12-03 user deferral | Manual/credential-synchronized designation workflow is deferred and non-authoritative. Confirm this deferral is acceptable for Phase 1; do not infer clinical authority from the table | Reviewer/date/outcome/findings pending |
 | RBAC-REV-08 | Migration, job and enforcement boundary | Security, Operations, Engineering | Migrations 167–170, `apps/jobs/src/rbac.ts`, route/RLS decision paths and migration ledger | Local synthetic test migrations only; jobs role has a narrow expiry-function grant; no RBAC enforcement flag or shadow-based authorization path exists. Confirm no hosted migration/deployment is implied | Reviewer/date/outcome/findings pending |
+| RBAC-REV-09 | Database enforcement of target-membership scope | Security, Engineering | Migration 169 trigger and migration 167 RLS policies; responsibility/grant request and decision handlers | Engineering pre-review found that API handlers compare requested scope with the target membership, while the database trigger checks active membership and scope shape but does not independently enforce that containment. RLS checks the requester's scope. Records remain shadow-only; verify the writer boundary or add a DB-level guard and direct-write negative test before any future enforcement | Reviewer/date/outcome/findings pending |
 
-Phase 2 API authorization, lifecycle and queue implementation remain gated until the required Phase 1 reviews are recorded, contextual parity has no unexplained differences, designation deferral is accepted for this scope, and any review-required tests pass on a named commit. The user explicitly directed a schema-only Phase 2 foundation to begin before that review is complete; this does not waive the gate for request authorization or permit shadow-based enforcement. A review rejection or newly discovered gap returns the relevant item to implementation.
+The engineering pre-review is not independent Security/Product/Clinical acceptance. Phase 2 API authorization, lifecycle and queue implementation remain gated until the required Phase 1 reviews are recorded, contextual parity and database scope containment have no unexplained differences, designation deferral is accepted for this scope, and any review-required tests pass on a named commit. The user explicitly directed a schema-only Phase 2 foundation to begin before that review is complete; this does not waive the gate for request authorization or permit shadow-based enforcement. A review rejection or newly discovered gap returns the relevant item to implementation.
 
 # F. Phase 2 — Departmental requests
 
@@ -502,7 +517,18 @@ Existing `care_recommendations.encounter_id` is `NOT NULL`; it cannot represent 
 
 Migration `171_department_requests.sql` adds the persistence foundation in `department_requests` and `department_request_events`. It supports patient-level requests with a nullable encounter, authoritative tenant-scoped department/unit references, routing codes, all five request kinds, authorisation basis and clinician, typed references to canonical orders/prescriptions/referrals/follow-ups, assignment, priority, due/escalation fields, idempotency, versioning and an append-only event trail. Database guards verify tenant/patient/department/unit consistency and preserve canonical-record identity. Clinical request kinds require an authorisation basis and a matching canonical record; no clinical record is duplicated.
 
-This is only the model slice. No API, transition/reassignment workflow, department queue, due-date escalation runner or UI consumes the new tables yet. Existing `/work-queues/:department` and encounter-bound `care_recommendations` remain unchanged. Formal Phase 1 acceptance is still pending; this schema-only start follows the user's explicit direction and does not authorize responsibility-based enforcement or replace legacy role authorization. Migration 171 was applied only to the local synthetic `medveris_test` database.
+The API slice is now implemented in `apps/api/src/routes/department-requests.ts`:
+
+- `POST /department-requests` creates standalone or encounter-linked requests, validates department/patient/assignee scope, requires exactly one canonical record for clinical kinds, defaults the authorising clinician, supports `Idempotency-Key` replay and writes audit/outbox/event rows.
+- `GET /department-requests` and `GET /department-requests/:id` read by role, routing code, patient, department, assignee, priority, status and overdue filter; events are append-only.
+- `PATCH /department-requests/:id` changes priority, due date, instructions and escalation policy under optimistic version checks.
+- `POST /department-requests/:id/transitions` enforces domain transitions, department/requester separation of duties, mandatory decline/cancel reasons and terminal immutability.
+- `POST /department-requests/:id/assign` assigns or clears an active staff member and records assigned/reassigned events.
+- `GET /department-queues` and `GET /department-queues/:departmentId` expose authoritative `department_id` queues; `/work-queues/:department` now also returns `requests` for laboratory, imaging, theatre, pharmacy, procedure/nursing/maternity and other routing codes without changing its existing `items`.
+
+Due and escalation flags are computed deterministically from `due_at` and status (`departmentRequestIsOverdue`, `departmentRequestNeedsEscalation`) rather than stored, so queue, detail and future reports cannot disagree. The department work-queue page renders and transitions these requests. No escalation background runner or cross-department E2E journey exists yet.
+
+DEC-03 remains pending: the routing authority and compatibility/deprecation policy is engineering-implemented but not an approved product decision. Formal Phase 1 acceptance is still pending; this work does not authorize responsibility-based enforcement or replace legacy role authorization. Migration 171 was applied only to the local synthetic `medveris_test` database.
 
 ## Queues
 
@@ -833,8 +859,8 @@ Exit: flags-off staging, smoke/E2E, rollback/restore/monitoring and release reco
 | ENH-002 | Define responsibility catalog and role mapping | Specify responsibilities, role mappings, designations and permission ceilings. | P1 | ENH-001; DEC-01/02 | Every role mapped; unknown permissions denied; clinical authority not inferred from title. | 1 | Mapping implemented; designation workflow deferred by user; independent review pending | Product, Security, Clinical |
 | ENH-003 | Implement scoped assignment lifecycle | Add responsibility/grant lifecycle, scope, audit, RLS and idempotent backfill; retain designations as non-authoritative records pending an approved workflow. | P1 | ENH-002 | Lifecycle and revocation tests pass; cross-tenant scope rejected; backfill reconciles; designation workflow disposition is recorded. | 1 | Responsibility/grant implementation complete; designation workflow deferred; formal acceptance pending | Security, Clinical, Product |
 | ENH-004 | Prove shadow parity and access review | Implement effective composition, `/me`, shadow comparison and read-only access review. | P0 | ENH-003 | Zero unexplained parity differences; report reviewed; enforcement remains off. | 1 | Reporting implemented; contextual parity review pending | Security, Product, Clinical |
-| ENH-005 | Design departmental request model | Define kinds, authorizers, references, transitions and standalone encounter policy. | P1 | ENH-004; DEC-03 | Standalone requests exist without fabricated encounters; negatives pass. | 2 | Persistence foundation implemented in migration 171; API/lifecycle and authorization review remain | Clinical, Operations, Security |
-| ENH-006 | Deliver department queues | Add routing, ownership, due dates, escalation, queue API/UI and legacy compatibility. | P1 | ENH-005 | Queue API/E2E pass; canonical records are preserved. | 2 | Not started | Clinical, Operations, Product |
+| ENH-005 | Design departmental request model | Define kinds, authorizers, references, transitions and standalone encounter policy. | P1 | ENH-004; DEC-03 | Standalone requests exist without fabricated encounters; negatives pass. | 2 | Persistence, API and lifecycle implemented with standalone and negative tests; DEC-03 and authorization review remain | Clinical, Operations, Security |
+| ENH-006 | Deliver department queues | Add routing, ownership, due dates, escalation, queue API/UI and legacy compatibility. | P1 | ENH-005 | Queue API/E2E pass; canonical records are preserved. | 2 | API/UI implemented; escalation runner and E2E pending | Clinical, Operations, Product |
 | ENH-007 | Resolve DEC-07 and protect the existing identifier implementation | Compare MVS, MV and hybrid options; document compatibility and migration consequences; preserve migration 161 unchanged pending an owner decision. | P0 | ENH-001; DEC-07/08 | Explicit owner decision and compatibility plan; no new schema, generator, backfill, alias migration or dependent feature before approval. | 3 | **Deferred: DEC-07; existing migration 161 is not approval** | Product, Clinical, Security/Privacy, MPI/Interop |
 | ENH-008 | Build patient workspace and discovery | Implement workspace, discovery, visibility, audit, consent/proxy/break-glass and merge redirects. | P1 | ENH-004/006/007 | Visibility/discovery/merge tests pass; usability evidence recorded. | 3 | Not started | Clinical, Privacy/Security, Product |
 | ENH-009 | Approve finance account and payment policy | Resolve recurrence, account scope, payer rules, anonymous sales and terms. | P0 | ENH-001; DEC-05/09/10 | Finance-approved policy and reconciliation examples pass. | 4 | Not started | Finance, Product, Legal |

@@ -237,6 +237,22 @@ Migration 161 is part of the implementation base and has documented disposable l
 | Blockers | Department request API, negative route-authorization coverage, ownership/transition rules, due/escalation behavior, and department queue integration remain; Phase 1 formal acceptance is pending |
 | Next step | Implement the request API and department-scoped authorization using existing legacy roles; preserve `/work-queues/:department` compatibility and do not enable RBAC enforcement |
 
+### Step DEPT-002 — Add request API, lifecycle and department queues
+
+| Field | Required information |
+|---|---|
+| Roadmap phase | Phase 2 |
+| Step ID | DEPT-002 |
+| Scope | Expose the migrated request model through create/read/update/assign/transition APIs, enforce department/requester separation of duties, add idempotency and optimistic concurrency, add authoritative department queues and `department_id` routing while preserving `/work-queues/:department`, and render requests in the department work-queue page |
+| Files changed | `apps/api/src/routes/department-requests.ts` (new), `apps/api/src/app.ts`, `apps/api/src/routes/workflow.ts`, `apps/web/src/pages/WorkQueuePage.tsx`, `apps/web/src/lib/types.ts`, `packages/contracts/src/index.ts`, `packages/domain/src/workflow.ts`, `tests/integration/department-requests-api.test.ts` (new), `ENHANCEMENTS.md`, this log |
+| Migration | None new. Migration 171 already present; applied only to local synthetic `medveris_test` |
+| Tests | `tests/integration/department-requests-api.test.ts`: 10 passed; `tests/integration/workflow-payments.test.ts`: 13 passed; `tests/integration/department-requests.test.ts`: 3 passed; `npm run typecheck`: passed; targeted ESLint on changed files: passed; `git diff --check`: passed |
+| Security | Existing legacy role checks remain authoritative; no shadow responsibility or RBAC enforcement path is consumed. Clinical request kinds require a clinician actor and exactly one canonical record. Reads and transitions are restricted by routing code; assignment requires active staff membership; tenant RLS still filters rows. Due/escalation flags are computed from status and `due_at`, not stored. No hosted migration, backfill, deployment or staging change |
+| Commit | `8e7cb63` |
+| Status | API, lifecycle, queues and work-queue UI implemented. DEC-03 routing authority remains pending; no escalation background runner and no cross-department E2E journey |
+| Blockers | DEC-03 decision; Phase 1 formal review; escalation runner; department queue E2E; independent authorization review of routing/queue semantics |
+| Next step | Record DEC-03 and Phase 1 review outcomes, then add the escalation runner and department-queue E2E journey before claiming Phase 2 exit criteria |
+
 ## Implementation rules
 
 - Preserve `tests/unit/e2e-env.test.ts` unchanged in implementation commits.
