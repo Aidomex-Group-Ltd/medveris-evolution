@@ -8,7 +8,6 @@ import { writeAudit } from "../lib/audit.js";
 import { NotFoundError } from "../lib/errors.js";
 import { legalAcceptanceStatus } from "../lib/legal.js";
 import {
-  composePersistedResponsibilityShadow,
   permissionsForRoles,
   responsibilityShadowForRoles,
 } from "@medveris/authz";
@@ -48,7 +47,9 @@ meRoutes.get("/me/capabilities", async (c) => {
   const auth = requireStaff(c);
   const activeTenant = auth.activeTenant!;
   const responsibilities = responsibilityShadowForRoles(activeTenant.roles);
-  const data = await withActor(c, async (tx) => {
+  const shadowAuthorization = auth.shadowAuthorization;
+  if (!shadowAuthorization) throw new Error("Shadow capability context was not loaded");
+  await withActor(c, async (tx) => {
     await writeAudit(tx, c.get("deps").config, {
       tenantId: activeTenant.id,
       actorKind: "staff",
@@ -59,41 +60,7 @@ meRoutes.get("/me/capabilities", async (c) => {
       resourceId: activeTenant.membershipId,
       ...auditMeta(c),
     });
-    const assignments = await tx`
-      select sr.id, sr.responsibility_code, r.name as responsibility_name, r.clinical, r.scoped,
-             sr.status, sr.source_kind, sr.source_legacy_role, sr.scope_department_id, sr.scope_unit_id,
-             sr.starts_at, sr.expires_at, sr.created_at, sr.updated_at
-        from staff_responsibilities sr
-        join responsibilities r on r.code = sr.responsibility_code
-       where sr.tenant_id = ${activeTenant.id} and sr.membership_id = ${activeTenant.membershipId}
-       order by sr.updated_at desc, sr.responsibility_code
-    `;
-    const grants = await tx`
-      select id, permission_code, effect, scope_department_id, scope_unit_id, status,
-             starts_at, expires_at, requested_at, approved_at, revoked_at
-        from permission_grants
-       where tenant_id = ${activeTenant.id} and membership_id = ${activeTenant.membershipId}
-       order by updated_at desc, permission_code
-    `;
-    return { assignments, grants };
   });
-  const shadowComposition = composePersistedResponsibilityShadow(
-    activeTenant.roles,
-    data.assignments.map((row) => ({
-      responsibilityCode: String(row.responsibilityCode),
-      status: String(row.status),
-      sourceKind: String(row.sourceKind),
-      startsAt: row.startsAt as Date,
-      expiresAt: (row.expiresAt as Date | null) ?? null,
-    })),
-    data.grants.map((row) => ({
-      permissionCode: String(row.permissionCode),
-      effect: String(row.effect),
-      status: String(row.status),
-      startsAt: row.startsAt as Date,
-      expiresAt: (row.expiresAt as Date | null) ?? null,
-    })),
-  );
 
   return c.json({
     shadowOnly: true,
@@ -103,9 +70,9 @@ meRoutes.get("/me/capabilities", async (c) => {
     scope: activeTenant.scope ?? null,
     legacyPermissions: [...permissionsForRoles(activeTenant.roles)].sort(),
     responsibilityProjection: responsibilities,
-    shadowComposition,
-    assignments: data.assignments,
-    permissionGrants: data.grants,
+    shadowComposition: shadowAuthorization.composition,
+    assignments: shadowAuthorization.assignments,
+    permissionGrants: shadowAuthorization.permissionGrants,
   });
 });
 

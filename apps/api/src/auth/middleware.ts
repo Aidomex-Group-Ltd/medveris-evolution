@@ -7,7 +7,7 @@ import { annotate } from "../lib/observability.js";
 import type { ActorContext, Role } from "@medveris/authz";
 import { ForbiddenError, UnauthorizedError } from "../lib/errors.js";
 import type { AppBaseDeps, AppBindings, AppDeps, AppEnv, AuthContext } from "../types.js";
-import { loadAuthContext, revokeSession, SESSION_COOKIE, type NewSession } from "./session.js";
+import { loadAuthContext, loadResponsibilityShadowContext, revokeSession, SESSION_COOKIE, type NewSession } from "./session.js";
 
 export function setSessionCookie(c: Context<AppEnv>, session: NewSession): void {
   setCookie(c, SESSION_COOKIE, session.token, {
@@ -42,6 +42,9 @@ export function authMiddleware(deps: AppBaseDeps): MiddlewareHandler<AppEnv> {
       } catch {
         auth = null;
       }
+    }
+    if (auth && c.req.method === "GET" && c.req.path.endsWith("/me/capabilities")) {
+      auth.shadowAuthorization = await loadResponsibilityShadowContext(requestDeps.sql, auth);
     }
     c.set("auth", auth);
     if (auth && ["POST", "PUT", "PATCH", "DELETE"].includes(c.req.method) && isCsrfProtected(c.req.path)) {

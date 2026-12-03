@@ -2008,6 +2008,27 @@ export const roleGrantDecisionSchema = z.object({
   reason: z.string().trim().min(10).max(2000),
 });
 
+export const responsibilityRequestSchema = z.object({
+  membershipId: uuidSchema,
+  responsibilityCode: z.string().trim().regex(/^[a-z][a-z0-9_]{1,63}$/),
+  departmentId: uuidSchema.optional().nullable(),
+  unitId: uuidSchema.optional().nullable(),
+  reason: z.string().trim().min(10).max(2000),
+  startsAt: z.string().datetime().optional(),
+  expiresAt: z.string().datetime().optional().nullable(),
+});
+
+export const permissionGrantRequestSchema = z.object({
+  membershipId: uuidSchema,
+  permissionCode: z.string().trim().min(2).max(128).regex(/^[a-z][a-z0-9._-]+$/),
+  effect: z.enum(["allow", "deny"]),
+  departmentId: uuidSchema.optional().nullable(),
+  unitId: uuidSchema.optional().nullable(),
+  reason: z.string().trim().min(10).max(2000),
+  startsAt: z.string().datetime().optional(),
+  expiresAt: z.string().datetime().optional().nullable(),
+});
+
 export const careTeamAssignmentSchema = z.object({
   patientId: uuidSchema,
   userId: uuidSchema.optional().nullable(),

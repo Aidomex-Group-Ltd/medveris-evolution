@@ -1,16 +1,20 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { createSql, withContext } from "@medveris/db";
+import { maybeExpireRbacShadowGrants } from "../../apps/jobs/src/rbac.js";
 
 const runtimeUrl = process.env.DATABASE_URL;
 const migrationUrl = process.env.MIGRATION_DATABASE_URL;
-if (!runtimeUrl || !migrationUrl) throw new Error("DATABASE_URL and MIGRATION_DATABASE_URL are required");
+const jobsUrl = process.env.JOBS_DATABASE_URL;
+if (!runtimeUrl || !migrationUrl || !jobsUrl) throw new Error("DATABASE_URL, MIGRATION_DATABASE_URL and JOBS_DATABASE_URL are required");
 
 const runtimeSql = createSql(runtimeUrl, { max: 1 });
 const migrationSql = createSql(migrationUrl, { max: 1 });
+const jobsSql = createSql(jobsUrl, { max: 1 });
 
 afterAll(async () => {
   await runtimeSql.end({ timeout: 5 });
   await migrationSql.end({ timeout: 5 });
+  await jobsSql.end({ timeout: 5 });
 });
 
 describe("responsibility shadow persistence isolation", () => {
@@ -44,6 +48,21 @@ describe("responsibility shadow persistence isolation", () => {
         `;
       });
     }
+
+    await expect(withContext(runtimeSql, {
+      tenantId: tenantA,
+      userId: userA,
+      membershipId: membershipA,
+      actorKind: "staff",
+      roles: ["facility_admin"],
+    }, async (tx) => tx`
+      insert into staff_responsibilities (
+        id, tenant_id, membership_id, responsibility_code, status, source_kind, requested_by, request_reason
+      ) values (
+        ${crypto.randomUUID()}, ${tenantB}, ${membershipB}, 'facility_operations', 'requested', 'manual',
+        ${userA}, 'Cross-tenant RBAC request must be denied'
+      )
+    `)).rejects.toThrow();
 
     const firstBackfill = await migrationSql`select * from app.backfill_shadow_responsibilities()`;
     const secondBackfill = await migrationSql`select * from app.backfill_shadow_responsibilities()`;
@@ -273,5 +292,79 @@ describe("responsibility shadow persistence isolation", () => {
              app.rbac_in_scope(null, ${otherDepartment}) as other_unit
     `);
     expect(unitResults[0]).toMatchObject({ sameUnit: true, otherUnit: false });
+  });
+
+  it("expires due shadow records only through the system job actor", async () => {
+    const tenantId = crypto.randomUUID();
+    const userId = crypto.randomUUID();
+    const membershipId = crypto.randomUUID();
+    await migrationSql`
+      insert into tenants (id, name, slug)
+      values (${tenantId}, 'RBAC Expiry Test', ${`rbac-expiry-${tenantId}`})
+    `;
+    await migrationSql`
+      insert into users (id, email, password_hash, display_name, given_name, family_name)
+      values (${userId}, ${`${userId}@example.test`}, 'test-hash', 'RBAC Expiry', 'RBAC', 'Expiry')
+    `;
+    await withContext(migrationSql, { tenantId, userId, actorKind: "system", roles: ["facility_admin"] }, async (tx) => {
+      await tx`
+        insert into memberships (id, tenant_id, user_id, roles)
+        values (${membershipId}, ${tenantId}, ${userId}, ARRAY['facility_admin']::text[])
+      `;
+    });
+
+    const expiredResponsibilityId = crypto.randomUUID();
+    const activeResponsibilityId = crypto.randomUUID();
+    const expiredGrantId = crypto.randomUUID();
+    await withContext(runtimeSql, {
+      tenantId, userId, membershipId, actorKind: "staff", roles: ["facility_admin"],
+    }, async (tx) => {
+      await tx`
+        insert into staff_responsibilities (
+          id, tenant_id, membership_id, responsibility_code, status, source_kind, requested_by,
+          request_reason, starts_at, expires_at
+        ) values
+          (${expiredResponsibilityId}, ${tenantId}, ${membershipId}, 'facility_operations', 'requested', 'manual',
+           ${userId}, 'Synthetic due responsibility for expiry test', now() - interval '2 days', now() - interval '1 day'),
+          (${activeResponsibilityId}, ${tenantId}, ${membershipId}, 'facility_governance', 'requested', 'manual',
+           ${userId}, 'Synthetic active responsibility for expiry test', now(), now() + interval '1 day')
+      `;
+      await tx`
+        insert into permission_grants (
+          id, tenant_id, membership_id, permission_code, effect, status, requested_by,
+          request_reason, starts_at, expires_at
+        ) values (
+          ${expiredGrantId}, ${tenantId}, ${membershipId}, 'clinical.record.read_authorized', 'deny',
+          'requested', ${userId}, 'Synthetic due permission grant for expiry test',
+          now() - interval '2 days', now() - interval '1 day'
+        )
+      `;
+    });
+
+    const result = await maybeExpireRbacShadowGrants(jobsSql, Date.now() + 10 * 60_000);
+    expect(result.error).toBeNull();
+    expect(result.responsibilities).toBeGreaterThanOrEqual(1);
+    expect(result.permissionGrants).toBeGreaterThanOrEqual(1);
+
+    const state = await withContext(runtimeSql, {
+      tenantId, userId, membershipId, actorKind: "staff", roles: ["facility_admin"],
+    }, async (tx) => tx`
+      select id, status, expired_at from staff_responsibilities
+       where membership_id = ${membershipId}
+      union all
+      select id, status, expired_at from permission_grants
+       where membership_id = ${membershipId}
+    `);
+    expect(state).toContainEqual(expect.objectContaining({ id: expiredResponsibilityId, status: "expired" }));
+    expect(state).toContainEqual(expect.objectContaining({ id: expiredGrantId, status: "expired" }));
+    expect(state).toContainEqual(expect.objectContaining({ id: activeResponsibilityId, status: "requested" }));
+    expect(state.filter((row) => row.status === "expired").every((row) => row.expiredAt)).toBe(true);
+
+    await expect(withContext(runtimeSql, {
+      tenantId, userId, membershipId, actorKind: "staff", roles: ["facility_admin"],
+    }, async (tx) => tx`
+      update staff_responsibilities set status = 'expired', expired_at = now()
+       where id = ${activeResponsibilityId}
+    `)).rejects.toThrow();
   });
 });

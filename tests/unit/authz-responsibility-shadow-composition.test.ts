@@ -142,4 +142,75 @@ describe("responsibility shadow composition", () => {
     expect(result.permissions.every((permission) => new Set<string>(result.legacyPermissions).has(permission))).toBe(true);
     expect(result.permissions).not.toContain("clinical.note.sign");
   });
+
+  it("keeps scoped effects separate and excludes grants outside the membership scope", () => {
+    const now = new Date("2026-03-01T00:00:00.000Z");
+    const result = composePersistedResponsibilityShadow(
+      ["nurse"],
+      [
+        {
+          responsibilityCode: "nursing",
+          status: "shadow",
+          sourceKind: "legacy_membership",
+          startsAt: "2026-02-01T00:00:00.000Z",
+          expiresAt: null,
+        },
+        {
+          responsibilityCode: "radiology_reporting",
+          status: "approved",
+          sourceKind: "manual",
+          scopeDepartmentId: "department-b",
+          scopeUnitId: null,
+          startsAt: "2026-02-01T00:00:00.000Z",
+          expiresAt: null,
+        },
+      ],
+      [
+        {
+          permissionCode: "clinical.record.read_authorized",
+          effect: "deny",
+          status: "approved",
+          scopeDepartmentId: "department-a",
+          scopeUnitId: null,
+          startsAt: "2026-02-01T00:00:00.000Z",
+          expiresAt: null,
+        },
+        {
+          permissionCode: "clinical.record.read_authorized",
+          effect: "deny",
+          status: "approved",
+          scopeDepartmentId: "department-b",
+          scopeUnitId: null,
+          startsAt: "2026-02-01T00:00:00.000Z",
+          expiresAt: null,
+        },
+      ],
+      now,
+      { departmentId: "department-a", unitId: null },
+    );
+
+    expect(result.scopeViolations).toEqual([
+      {
+        source: "responsibility",
+        code: "radiology_reporting",
+        scopeDepartmentId: "department-b",
+        scopeUnitId: null,
+      },
+      {
+        source: "permission_grant",
+        code: "clinical.record.read_authorized",
+        scopeDepartmentId: "department-b",
+        scopeUnitId: null,
+      },
+    ]);
+    expect(result.scopedGrantEffects).toEqual([{
+      permissionCode: "clinical.record.read_authorized",
+      effect: "deny",
+      scopeDepartmentId: "department-a",
+      scopeUnitId: null,
+    }]);
+    expect(result.denied).toEqual([]);
+    expect(result.matchesLegacyBundle).toBe(true);
+    expect(result.permissions).toEqual(result.legacyPermissions);
+  });
 });

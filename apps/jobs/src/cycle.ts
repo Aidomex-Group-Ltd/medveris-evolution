@@ -6,6 +6,7 @@ import { checkpointAllTenants, type CheckpointResult } from "./integrity.js";
 import { handleEvent, relayOutbox, type QueueProducer, type RealtimeSink, type RelayResult } from "./queue.js";
 import { runBillingCycle, type BillingCycleResult } from "./billing.js";
 import { maybeExpireStaleGrants, type GrantExpiryResult } from "./grants.js";
+import { maybeExpireRbacShadowGrants, type RbacExpiryResult } from "./rbac.js";
 import { maybePurgeExpiredExports, type ExportPurgeResult } from "./exports.js";
 import { maybeFlagSecurityAnomaly, type SecurityAnomalyResult } from "./security.js";
 
@@ -22,6 +23,8 @@ export interface JobsCycleResult {
   notificationsError: string | null;
   grants: GrantExpiryResult | null;
   grantsError: string | null;
+  rbac: RbacExpiryResult | null;
+  rbacError: string | null;
   exports: ExportPurgeResult | null;
   exportsError: string | null;
   security: SecurityAnomalyResult | null;
@@ -66,6 +69,11 @@ async function maybeScanNotifications(sql: Sql): Promise<{ notifications: number
 async function maybeRunGrants(sql: Sql, signingKey: string, keyId: string): Promise<{ grants: GrantExpiryResult | null; grantsError: string | null }> {
   const result = await maybeExpireStaleGrants(sql, signingKey, keyId);
   return { grants: result, grantsError: result.error };
+}
+
+async function maybeRunRbacExpiry(sql: Sql): Promise<{ rbac: RbacExpiryResult | null; rbacError: string | null }> {
+  const result = await maybeExpireRbacShadowGrants(sql);
+  return { rbac: result, rbacError: result.error };
 }
 
 async function maybeRunExportPurge(sql: Sql): Promise<{ exports: ExportPurgeResult | null; exportsError: string | null }> {
@@ -134,6 +142,7 @@ export async function runJobsCycle(
   const billing = await maybeRunBilling(sql);
   const notifications = await maybeScanNotifications(sql);
   const grants = await maybeRunGrants(sql, signingKey, keyId);
+  const rbacExpiry = await maybeRunRbacExpiry(sql);
   const exports = await maybeRunExportPurge(sql);
   const security = await maybeFlagSecurityAnomaly(sql).catch((error: unknown) => {
     logEvent("error", "security_anomaly_failed", errorFields(error, false));
@@ -142,8 +151,8 @@ export async function runJobsCycle(
   const securityPart = { security, securityError: security?.error ?? null };
   try {
     const checkpoints = await checkpointAllTenants(sql, signingKey, keyId);
-    return { processed, relay, reclaimed, backlog, checkpoints, checkpointError: null, ...billing, ...notifications, ...grants, ...exports, ...securityPart };
+    return { processed, relay, reclaimed, backlog, checkpoints, checkpointError: null, ...billing, ...notifications, ...grants, ...rbacExpiry, ...exports, ...securityPart };
   } catch (error) {
-    return { processed, relay, reclaimed, backlog, checkpoints: [], checkpointError: (error as Error).message, ...billing, ...notifications, ...grants, ...exports, ...securityPart };
+    return { processed, relay, reclaimed, backlog, checkpoints: [], checkpointError: (error as Error).message, ...billing, ...notifications, ...grants, ...rbacExpiry, ...exports, ...securityPart };
   }
 }

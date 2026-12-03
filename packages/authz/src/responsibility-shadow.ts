@@ -98,6 +98,8 @@ export interface PersistedResponsibilityCandidate {
   responsibilityCode: string;
   status: string;
   sourceKind: string;
+  scopeDepartmentId?: string | null;
+  scopeUnitId?: string | null;
   startsAt: Date | string;
   expiresAt: Date | string | null;
 }
@@ -106,8 +108,17 @@ export interface PersistedPermissionGrantCandidate {
   permissionCode: string;
   effect: string;
   status: string;
+  scopeDepartmentId?: string | null;
+  scopeUnitId?: string | null;
   startsAt: Date | string;
   expiresAt: Date | string | null;
+}
+
+export interface ShadowScopeViolation {
+  source: "responsibility" | "permission_grant";
+  code: string;
+  scopeDepartmentId: string | null;
+  scopeUnitId: string | null;
 }
 
 export interface PersistedResponsibilityShadowResult {
@@ -123,6 +134,13 @@ export interface PersistedResponsibilityShadowResult {
   ignoredUnknown: string[];
   denied: string[];
   exceedsCeiling: string[];
+  scopedGrantEffects: Array<{
+    permissionCode: string;
+    effect: "allow" | "deny";
+    scopeDepartmentId: string | null;
+    scopeUnitId: string | null;
+  }>;
+  scopeViolations: ShadowScopeViolation[];
   matchesLegacyBundle: boolean;
 }
 
@@ -168,11 +186,33 @@ export function composePersistedResponsibilityShadow(
   assignments: readonly PersistedResponsibilityCandidate[],
   grants: readonly PersistedPermissionGrantCandidate[],
   now = new Date(),
+  membershipScope: { departmentId: string | null; unitId: string | null } = { departmentId: null, unitId: null },
 ): PersistedResponsibilityShadowResult {
   const projection = responsibilityShadowForRoles(roles);
   const activeAssignments = assignments.filter((assignment) =>
     (assignment.status === "shadow" || assignment.status === "approved")
     && isActiveAt(assignment.startsAt, assignment.expiresAt, now));
+  const activeGrants = grants.filter((grant) =>
+    grant.status === "approved" && isActiveAt(grant.startsAt, grant.expiresAt, now));
+  const scopeViolations: ShadowScopeViolation[] = [
+    ...activeAssignments
+      .filter((assignment) => assignment.sourceKind === "manual" && !isWithinMembershipScope(membershipScope, assignment))
+      .map((assignment) => ({
+        source: "responsibility" as const,
+        code: assignment.responsibilityCode,
+        scopeDepartmentId: assignment.scopeDepartmentId ?? null,
+        scopeUnitId: assignment.scopeUnitId ?? null,
+      })),
+    ...activeGrants
+      .filter((grant) => !isWithinMembershipScope(membershipScope, grant))
+      .map((grant) => ({
+        source: "permission_grant" as const,
+        code: grant.permissionCode,
+        scopeDepartmentId: grant.scopeDepartmentId ?? null,
+        scopeUnitId: grant.scopeUnitId ?? null,
+      })),
+  ];
+  const violationKeys = new Set(scopeViolations.map(scopeViolationKey));
   const persistedLegacyResponsibilities = uniqueResponsibilityCodes(activeAssignments
     .filter((assignment) => assignment.sourceKind === "legacy_membership" || assignment.sourceKind === "legacy_role_grant")
     .map((assignment) => assignment.responsibilityCode));
@@ -181,20 +221,31 @@ export function composePersistedResponsibilityShadow(
   const persisted = new Set(persistedLegacyResponsibilities);
   const missingResponsibilities = expectedResponsibilities.filter((code) => !persisted.has(code));
   const additionalResponsibilities = persistedLegacyResponsibilities.filter((code) => !expected.has(code));
-  const activeGrants = grants.filter((grant) =>
-    grant.status === "approved" && isActiveAt(grant.startsAt, grant.expiresAt, now));
   const permissionCandidates = responsibilityPermissionCandidates();
   const responsibilityPermissions = activeAssignments.flatMap((assignment) => {
+    if (assignment.sourceKind === "manual" && violationKeys.has(scopeViolationKey({
+      source: "responsibility",
+      code: assignment.responsibilityCode,
+      scopeDepartmentId: assignment.scopeDepartmentId ?? null,
+      scopeUnitId: assignment.scopeUnitId ?? null,
+    }))) return [];
     const code = RESPONSIBILITY_CODES.find((candidate) => candidate === assignment.responsibilityCode);
     return code ? [...permissionCandidates[code]] : [];
   });
+  const inScopeGrants = activeGrants.filter((grant) => !violationKeys.has(scopeViolationKey({
+    source: "permission_grant",
+    code: grant.permissionCode,
+    scopeDepartmentId: grant.scopeDepartmentId ?? null,
+    scopeUnitId: grant.scopeUnitId ?? null,
+  })));
+  const globalGrants = inScopeGrants.filter((grant) => !grant.scopeDepartmentId && !grant.scopeUnitId);
   const composition = composeShadowPermissionGrants({
     baseline: projection.compatibilityPermissions,
     allows: [
       ...responsibilityPermissions,
-      ...activeGrants.filter((grant) => grant.effect === "allow").map((grant) => grant.permissionCode),
+      ...globalGrants.filter((grant) => grant.effect === "allow").map((grant) => grant.permissionCode),
     ],
-    denies: activeGrants.filter((grant) => grant.effect === "deny").map((grant) => grant.permissionCode),
+    denies: globalGrants.filter((grant) => grant.effect === "deny").map((grant) => grant.permissionCode),
     ceiling: projection.permissions,
   });
   const legacy = new Set<string>(projection.permissions);
@@ -215,8 +266,36 @@ export function composePersistedResponsibilityShadow(
     ignoredUnknown: composition.ignoredUnknown,
     denied: composition.denied,
     exceedsCeiling: composition.exceedsCeiling,
+    scopedGrantEffects: inScopeGrants
+      .filter((grant) => grant.scopeDepartmentId || grant.scopeUnitId)
+      .map((grant) => ({
+        permissionCode: grant.permissionCode,
+        effect: grant.effect === "deny" ? "deny" as const : "allow" as const,
+        scopeDepartmentId: grant.scopeDepartmentId ?? null,
+        scopeUnitId: grant.scopeUnitId ?? null,
+      })),
+    scopeViolations,
     matchesLegacyBundle: missingPermissions.length === 0 && additionalPermissions.length === 0,
   };
+}
+
+function scopeViolationKey(violation: ShadowScopeViolation): string {
+  return `${violation.source}:${violation.code}:${violation.scopeDepartmentId ?? ""}:${violation.scopeUnitId ?? ""}`;
+}
+
+function isWithinMembershipScope(
+  membership: { departmentId: string | null; unitId: string | null },
+  grant: { scopeDepartmentId?: string | null; scopeUnitId?: string | null },
+): boolean {
+  if (!membership.departmentId && !membership.unitId) return true;
+  const grantDepartmentId = grant.scopeDepartmentId ?? null;
+  const grantUnitId = grant.scopeUnitId ?? null;
+  if (!grantDepartmentId && !grantUnitId) return false;
+  if (membership.unitId) {
+    return grantUnitId === membership.unitId
+      && (!grantDepartmentId || grantDepartmentId === membership.departmentId);
+  }
+  return grantDepartmentId === membership.departmentId;
 }
 
 function uniqueResponsibilityCodes(values: readonly string[]): ResponsibilityCode[] {

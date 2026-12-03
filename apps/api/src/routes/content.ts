@@ -12,17 +12,20 @@ import {
   opportunityCreateSchema,
   opportunityDecisionSchema,
   opportunityUpdateSchema,
+  permissionGrantRequestSchema,
   roleGrantDecisionSchema,
   roleGrantRequestSchema,
+  responsibilityRequestSchema,
   uuidSchema,
 } from "@medveris/contracts";
-import { permissionsForRoles, type Permission } from "@medveris/authz";
+import { isKnownPermission, permissionsForRoles, ROLES, withImpliedRoles, type Permission, type Role } from "@medveris/authz";
 import { assertInvitable } from "../services/invitations.js";
 import { isPlatformOperator, requireAuth, requireStaff, withActor, withPlatformActor } from "../auth/middleware.js";
 import { requestActor, requestAudit, requireRows } from "../lib/actor.js";
 import { ensureMatch, parseJson } from "../lib/http.js";
 import { writeAudit, writeOutbox } from "../lib/audit.js";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../lib/errors.js";
+import { assertDepartmentInScope } from "../lib/scope.js";
 import type { AppEnv } from "../types.js";
 
 export const contentRoutes = new Hono<AppEnv>();
@@ -34,6 +37,54 @@ function requirePermission(c: Parameters<typeof requireStaff>[0], permission: Pe
   if (!permissionsForRoles(actor.roles).has(permission)) {
     throw new ForbiddenError(`Permission ${permission} is required for this operation`);
   }
+}
+
+async function normalizeRbacScope(
+  tx: Tx,
+  c: Parameters<typeof requireStaff>[0],
+  departmentId?: string | null,
+  unitId?: string | null,
+): Promise<{ departmentId: string | null; unitId: string | null }> {
+  const tenantId = c.get("auth")!.activeTenant!.id;
+  let resolvedDepartmentId = departmentId ?? null;
+  const resolvedUnitId = unitId ?? null;
+  if (resolvedUnitId) {
+    const [unit] = await tx`
+      select department_id from units where id = ${resolvedUnitId} and tenant_id = ${tenantId}
+    `;
+    if (!unit) throw new ValidationError("The unit does not belong to this facility");
+    if (resolvedDepartmentId && resolvedDepartmentId !== unit.departmentId) {
+      throw new ValidationError("The unit does not belong to the selected department");
+    }
+    resolvedDepartmentId = String(unit.departmentId);
+  }
+  await assertDepartmentInScope(tx, c, resolvedDepartmentId, resolvedUnitId);
+  const scoped = await tx`
+    select app.rbac_in_scope(${resolvedDepartmentId}, ${resolvedUnitId}) as allowed
+  `;
+  if (!scoped[0]?.allowed) throw new ForbiddenError("The requested responsibility scope is outside your authorization");
+  return { departmentId: resolvedDepartmentId, unitId: resolvedUnitId };
+}
+
+function assertRbacScopeWithinMembership(
+  membership: { scopeDepartmentId: string | null; scopeUnitId: string | null },
+  scope: { departmentId: string | null; unitId: string | null },
+): void {
+  if (membership.scopeUnitId && scope.unitId !== membership.scopeUnitId) {
+    throw new ForbiddenError("The requested scope exceeds the target membership's unit scope");
+  }
+  if (membership.scopeDepartmentId && scope.departmentId !== membership.scopeDepartmentId) {
+    throw new ForbiddenError("The requested scope exceeds the target membership's department scope");
+  }
+}
+
+function assertRbacDates(startsAt?: string, expiresAt?: string | null): { startsAt: Date; expiresAt: Date | null } {
+  const start = startsAt ? new Date(startsAt) : new Date();
+  const end = expiresAt ? new Date(expiresAt) : null;
+  if (end && end.getTime() <= start.getTime()) {
+    throw new ValidationError("The expiry must be later than the start time");
+  }
+  return { startsAt: start, expiresAt: end };
 }
 
 function limitFrom(c: Parameters<typeof requireAuth>[0]): number {
@@ -942,6 +993,236 @@ contentRoutes.post("/admin/role-grants/:id/decision", async (c) => {
     }
     await writeAudit(tx, c.get("deps").config, requestAudit(c, `role_grant.${body.decision}`, {
       resourceType: "RoleGrant", resourceId: id, metadata: { reason: body.reason },
+    }));
+  });
+  return c.json({ ok: true });
+});
+
+contentRoutes.post("/admin/responsibilities", async (c) => {
+  requireStaff(c);
+  requirePermission(c, "role_grant.request");
+  const auth = c.get("auth")!;
+  const body = await parseJson(c, responsibilityRequestSchema);
+  const dates = assertRbacDates(body.startsAt, body.expiresAt);
+  const id = crypto.randomUUID();
+  await withActor(c, async (tx) => {
+    const member = await requireRows(await tx`
+      select id, scope_department_id, scope_unit_id from memberships
+       where id = ${body.membershipId} and tenant_id = ${auth.activeTenant!.id} and status = 'active'
+    `, "The membership is not active in this facility");
+    const [responsibility] = await tx`
+      select code, scoped from responsibilities where code = ${body.responsibilityCode}
+    `;
+    if (!responsibility) throw new ValidationError("Unknown responsibility code");
+    const scope = await normalizeRbacScope(tx, c, body.departmentId, body.unitId);
+    if (responsibility.scoped && !scope.departmentId && !scope.unitId) {
+      throw new ValidationError("This responsibility requires a department or unit scope");
+    }
+    assertRbacScopeWithinMembership({
+      scopeDepartmentId: (member.scopeDepartmentId as string | null) ?? null,
+      scopeUnitId: (member.scopeUnitId as string | null) ?? null,
+    }, scope);
+    const rows = await tx`
+      insert into staff_responsibilities (
+        id, tenant_id, membership_id, responsibility_code, scope_department_id, scope_unit_id,
+        status, source_kind, requested_by, request_reason, starts_at, expires_at
+      ) values (
+        ${id}, ${auth.activeTenant!.id}, ${body.membershipId}, ${body.responsibilityCode},
+        ${scope.departmentId}, ${scope.unitId}, 'requested', 'manual', ${auth.user.id},
+        ${body.reason}, ${dates.startsAt}, ${dates.expiresAt}
+      ) on conflict do nothing returning id
+    `;
+    if (!rows[0]) throw new ConflictError("An active request already exists for this responsibility and scope");
+    await writeAudit(tx, c.get("deps").config, requestAudit(c, "rbac.responsibility.request", {
+      resourceType: "StaffResponsibility", resourceId: id,
+      metadata: { membershipId: body.membershipId, responsibilityCode: body.responsibilityCode, reason: body.reason },
+    }));
+  });
+  return c.json({ ok: true, request: { id } }, 201);
+});
+
+contentRoutes.post("/admin/responsibilities/:id/decision", async (c) => {
+  requireStaff(c);
+  requirePermission(c, "role_grant.approve");
+  const auth = c.get("auth")!;
+  const id = uuidSchema.parse(c.req.param("id"));
+  const body = await parseJson(c, roleGrantDecisionSchema);
+  await withActor(c, async (tx) => {
+    const row = await requireRows(await tx`
+      select id, status, requested_by, membership_id, starts_at, expires_at, scope_department_id, scope_unit_id
+        from staff_responsibilities
+       where id = ${id} and tenant_id = ${auth.activeTenant!.id} and source_kind = 'manual'
+       for update
+    `, "Responsibility request not found");
+    await normalizeRbacScope(tx, c, row.scopeDepartmentId as string | null, row.scopeUnitId as string | null);
+    if (body.decision !== "revoked" && String(row.requestedBy) === auth.user.id) {
+      throw new ForbiddenError("Separation of duties: you cannot review your own responsibility request");
+    }
+    if (body.decision === "revoked") {
+      if (row.status !== "requested" && row.status !== "approved") throw new ConflictError("Only requested or approved responsibilities can be revoked");
+      await tx`
+        update staff_responsibilities
+           set status = 'revoked', revoked_by = ${auth.user.id}, revoked_at = now(),
+               revoke_reason = ${body.reason}, updated_at = now()
+         where id = ${id}
+      `;
+    } else {
+      if (row.status !== "requested") throw new ConflictError("Only requested responsibilities can be decided");
+      if (row.expiresAt && new Date(row.expiresAt as Date).getTime() <= Date.now()) {
+        throw new ConflictError("The responsibility request has expired");
+      }
+      if (body.decision === "approved") {
+        const membership = await requireRows(await tx`
+          select id, scope_department_id, scope_unit_id from memberships
+           where id = ${row.membershipId} and tenant_id = ${auth.activeTenant!.id} and status = 'active'
+        `, "The target membership is no longer active");
+        assertRbacScopeWithinMembership({
+          scopeDepartmentId: (membership.scopeDepartmentId as string | null) ?? null,
+          scopeUnitId: (membership.scopeUnitId as string | null) ?? null,
+        }, {
+          departmentId: (row.scopeDepartmentId as string | null) ?? null,
+          unitId: (row.scopeUnitId as string | null) ?? null,
+        });
+        await tx`
+          update staff_responsibilities
+             set status = 'approved', approved_by = ${auth.user.id}, approved_at = now(),
+                 approval_reason = ${body.reason}, updated_at = now()
+           where id = ${id}
+        `;
+      } else {
+        await tx`
+          update staff_responsibilities
+             set status = 'rejected', rejected_by = ${auth.user.id}, rejected_at = now(),
+                 rejection_reason = ${body.reason}, updated_at = now()
+           where id = ${id}
+        `;
+      }
+    }
+    await writeAudit(tx, c.get("deps").config, requestAudit(c, `rbac.responsibility.${body.decision}`, {
+      resourceType: "StaffResponsibility", resourceId: id, metadata: { reason: body.reason },
+    }));
+  });
+  return c.json({ ok: true });
+});
+
+contentRoutes.post("/admin/permission-grants", async (c) => {
+  requireStaff(c);
+  requirePermission(c, "role_grant.request");
+  const auth = c.get("auth")!;
+  const body = await parseJson(c, permissionGrantRequestSchema);
+  if (!isKnownPermission(body.permissionCode)) throw new ValidationError("Unknown permission code");
+  const dates = assertRbacDates(body.startsAt, body.expiresAt);
+  const id = crypto.randomUUID();
+  await withActor(c, async (tx) => {
+    const member = await requireRows(await tx`
+      select id, scope_department_id, scope_unit_id from memberships
+       where id = ${body.membershipId} and tenant_id = ${auth.activeTenant!.id} and status = 'active'
+    `, "The membership is not active in this facility");
+    const scope = await normalizeRbacScope(tx, c, body.departmentId, body.unitId);
+    assertRbacScopeWithinMembership({
+      scopeDepartmentId: (member.scopeDepartmentId as string | null) ?? null,
+      scopeUnitId: (member.scopeUnitId as string | null) ?? null,
+    }, scope);
+    const rows = await tx`
+      insert into permission_grants (
+        id, tenant_id, membership_id, permission_code, effect, scope_department_id, scope_unit_id,
+        status, requested_by, request_reason, starts_at, expires_at
+      ) values (
+        ${id}, ${auth.activeTenant!.id}, ${body.membershipId}, ${body.permissionCode}, ${body.effect},
+        ${scope.departmentId}, ${scope.unitId}, 'requested', ${auth.user.id}, ${body.reason},
+        ${dates.startsAt}, ${dates.expiresAt}
+      ) on conflict do nothing returning id
+    `;
+    if (!rows[0]) throw new ConflictError("An active request already exists for this permission and scope");
+    await writeAudit(tx, c.get("deps").config, requestAudit(c, "rbac.permission_grant.request", {
+      resourceType: "PermissionGrant", resourceId: id,
+      metadata: { membershipId: body.membershipId, permissionCode: body.permissionCode, effect: body.effect, reason: body.reason },
+    }));
+  });
+  return c.json({ ok: true, request: { id } }, 201);
+});
+
+contentRoutes.post("/admin/permission-grants/:id/decision", async (c) => {
+  requireStaff(c);
+  requirePermission(c, "role_grant.approve");
+  const auth = c.get("auth")!;
+  const id = uuidSchema.parse(c.req.param("id"));
+  const body = await parseJson(c, roleGrantDecisionSchema);
+  await withActor(c, async (tx) => {
+    const row = await requireRows(await tx`
+      select id, status, requested_by, starts_at, expires_at, membership_id, permission_code,
+             effect, scope_department_id, scope_unit_id
+        from permission_grants
+       where id = ${id} and tenant_id = ${auth.activeTenant!.id}
+       for update
+    `, "Permission grant request not found");
+    await normalizeRbacScope(tx, c, row.scopeDepartmentId as string | null, row.scopeUnitId as string | null);
+    if (body.decision !== "revoked" && String(row.requestedBy) === auth.user.id) {
+      throw new ForbiddenError("Separation of duties: you cannot review your own permission request");
+    }
+    if (body.decision === "revoked") {
+      if (row.status !== "requested" && row.status !== "approved") throw new ConflictError("Only requested or approved permission grants can be revoked");
+      await tx`
+        update permission_grants
+           set status = 'revoked', revoked_by = ${auth.user.id}, revoked_at = now(),
+               revoke_reason = ${body.reason}, updated_at = now()
+         where id = ${id}
+      `;
+    } else {
+      if (row.status !== "requested") throw new ConflictError("Only requested permission grants can be decided");
+      if (row.expiresAt && new Date(row.expiresAt as Date).getTime() <= Date.now()) {
+        throw new ConflictError("The permission request has expired");
+      }
+      if (body.decision === "approved") {
+        const activeMembership = await requireRows(await tx`
+          select id, scope_department_id, scope_unit_id from memberships
+           where id = ${row.membershipId} and tenant_id = ${auth.activeTenant!.id} and status = 'active'
+        `, "The target membership is no longer active");
+        assertRbacScopeWithinMembership({
+          scopeDepartmentId: (activeMembership.scopeDepartmentId as string | null) ?? null,
+          scopeUnitId: (activeMembership.scopeUnitId as string | null) ?? null,
+        }, {
+          departmentId: (row.scopeDepartmentId as string | null) ?? null,
+          unitId: (row.scopeUnitId as string | null) ?? null,
+        });
+        const permissionCode = String(row.permissionCode);
+        if (!isKnownPermission(permissionCode)) throw new ValidationError("The permission code is no longer recognized");
+        if (row.effect === "allow") {
+          const membership = await requireRows(await tx`
+            select roles from memberships
+             where id = ${row.membershipId} and tenant_id = ${auth.activeTenant!.id} and status = 'active'
+          `, "The target membership is no longer active");
+          const grantedRoles = await tx`
+            select role from role_grants
+             where tenant_id = ${auth.activeTenant!.id}
+               and user_id = (select user_id from memberships where id = ${row.membershipId})
+               and status = 'approved' and starts_at <= now() and (expires_at is null or expires_at > now())
+          `;
+          const targetRoles = [
+            ...(membership.roles as string[]),
+            ...grantedRoles.map((grant) => String(grant.role)),
+          ].filter((role): role is Role => ROLES.includes(role as Role));
+          if (!permissionsForRoles(withImpliedRoles(targetRoles)).has(permissionCode)) {
+            throw new ConflictError("An allow grant cannot exceed the target membership's legacy permission ceiling");
+          }
+        }
+        await tx`
+          update permission_grants
+             set status = 'approved', approved_by = ${auth.user.id}, approved_at = now(),
+                 approval_reason = ${body.reason}, updated_at = now()
+           where id = ${id}
+        `;
+      } else {
+        await tx`
+          update permission_grants
+             set status = 'rejected', rejected_by = ${auth.user.id}, rejected_at = now(),
+                 rejection_reason = ${body.reason}, updated_at = now()
+           where id = ${id}
+        `;
+      }
+    }
+    await writeAudit(tx, c.get("deps").config, requestAudit(c, `rbac.permission_grant.${body.decision}`, {
+      resourceType: "PermissionGrant", resourceId: id, metadata: { reason: body.reason },
     }));
   });
   return c.json({ ok: true });

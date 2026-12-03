@@ -149,6 +149,116 @@ describe("permission-aware workspaces, content and access governance", () => {
     expect((await call(nurse, "/api/v1/admin/access-review")).status).toBe(403);
   });
 
+  it("enforces independent shadow responsibility and permission-grant lifecycle", async () => {
+    const adminMe = await expectOk(await call(admin, "/api/v1/me"));
+    const nurseMe = await expectOk(await call(nurse, "/api/v1/me"));
+    const target = nurseMe.memberships.find((membership: any) => membership.tenantId === adminMe.activeTenant.id);
+    expect(target).toBeDefined();
+    const priorReview = await expectOk(await call(admin, "/api/v1/admin/access-review"));
+    for (const row of priorReview.responsibilities) {
+      if (
+        row.membershipId === target.id
+        && row.sourceKind === "manual"
+        && ["facility_operations", "facility_governance", "content_manage"].includes(row.responsibilityCode)
+        && ["requested", "approved"].includes(row.status)
+      ) {
+        await expectOk(await call(admin, `/api/v1/admin/responsibilities/${row.id}/decision`, {
+          method: "POST", body: JSON.stringify({ decision: "revoked", reason: "Reset synthetic lifecycle test fixture" }),
+        }));
+      }
+    }
+
+    const responsibilityBody = {
+      membershipId: target.id,
+      responsibilityCode: "facility_operations",
+      reason: "Synthetic responsibility lifecycle integration test",
+    };
+    expect((await call(nurse, "/api/v1/admin/responsibilities", {
+      method: "POST", body: JSON.stringify(responsibilityBody),
+    })).status).toBe(403);
+
+    const responsibility = await expectOk(await call(hr, "/api/v1/admin/responsibilities", {
+      method: "POST", body: JSON.stringify(responsibilityBody),
+    }), 201);
+    const selfRequested = await expectOk(await call(admin, "/api/v1/admin/responsibilities", {
+      method: "POST",
+      body: JSON.stringify({
+        ...responsibilityBody,
+        responsibilityCode: "facility_governance",
+        reason: "Synthetic separation of duties integration test",
+      }),
+    }), 201);
+    const selfApproval = await call(admin, `/api/v1/admin/responsibilities/${selfRequested.request.id}/decision`, {
+      method: "POST", body: JSON.stringify({ decision: "approved", reason: "A requester cannot approve their own assignment" }),
+    });
+    expect(selfApproval.status).toBe(403);
+    await expectOk(await call(admin, `/api/v1/admin/responsibilities/${selfRequested.request.id}/decision`, {
+      method: "POST", body: JSON.stringify({ decision: "revoked", reason: "Self-requested fixture is closed after review" }),
+    }));
+
+    await expectOk(await call(admin, `/api/v1/admin/responsibilities/${responsibility.request.id}/decision`, {
+      method: "POST", body: JSON.stringify({ decision: "approved", reason: "Independent facility approval recorded" }),
+    }));
+    const duplicate = await call(hr, "/api/v1/admin/responsibilities", {
+      method: "POST", body: JSON.stringify(responsibilityBody),
+    });
+    expect(duplicate.status).toBe(409);
+
+    await expectOk(await call(admin, `/api/v1/admin/responsibilities/${responsibility.request.id}/decision`, {
+      method: "POST", body: JSON.stringify({ decision: "revoked", reason: "Synthetic assignment revocation test" }),
+    }));
+    const rejectedRequest = await expectOk(await call(hr, "/api/v1/admin/responsibilities", {
+      method: "POST",
+      body: JSON.stringify({
+        ...responsibilityBody,
+        responsibilityCode: "content_manage",
+        reason: "Synthetic rejected responsibility request",
+      }),
+    }), 201);
+    await expectOk(await call(admin, `/api/v1/admin/responsibilities/${rejectedRequest.request.id}/decision`, {
+      method: "POST", body: JSON.stringify({ decision: "rejected", reason: "Synthetic independent rejection decision" }),
+    }));
+
+    const permissionRequest = await expectOk(await call(hr, "/api/v1/admin/permission-grants", {
+      method: "POST",
+      body: JSON.stringify({
+        membershipId: target.id,
+        permissionCode: "clinical.record.read_authorized",
+        effect: "allow",
+        reason: "Synthetic permission grant lifecycle integration test",
+      }),
+    }), 201);
+    await expectOk(await call(admin, `/api/v1/admin/permission-grants/${permissionRequest.request.id}/decision`, {
+      method: "POST", body: JSON.stringify({ decision: "approved", reason: "Permission remains within the legacy ceiling" }),
+    }));
+
+    const overCeiling = await expectOk(await call(hr, "/api/v1/admin/permission-grants", {
+      method: "POST",
+      body: JSON.stringify({
+        membershipId: target.id,
+        permissionCode: "platform.operations.manage",
+        effect: "allow",
+        reason: "Synthetic out-of-ceiling permission test",
+      }),
+    }), 201);
+    const deniedCeiling = await call(admin, `/api/v1/admin/permission-grants/${overCeiling.request.id}/decision`, {
+      method: "POST", body: JSON.stringify({ decision: "approved", reason: "Out-of-ceiling permissions must not be approved" }),
+    });
+    expect(deniedCeiling.status).toBe(409);
+    await expectOk(await call(admin, `/api/v1/admin/permission-grants/${overCeiling.request.id}/decision`, {
+      method: "POST", body: JSON.stringify({ decision: "rejected", reason: "Out-of-ceiling permission request rejected" }),
+    }));
+
+    await expectOk(await call(admin, `/api/v1/admin/permission-grants/${permissionRequest.request.id}/decision`, {
+      method: "POST", body: JSON.stringify({ decision: "revoked", reason: "Synthetic permission grant revocation test" }),
+    }));
+    const capabilities = await expectOk(await call(nurse, "/api/v1/me/capabilities"));
+    expect(capabilities.assignments.some((row: any) => row.id === responsibility.request.id && row.status === "revoked")).toBe(true);
+    expect(capabilities.assignments.some((row: any) => row.id === rejectedRequest.request.id && row.status === "rejected")).toBe(true);
+    expect(capabilities.permissionGrants.some((row: any) => row.id === permissionRequest.request.id && row.status === "revoked")).toBe(true);
+    expect(capabilities.shadowOnly).toBe(true);
+  });
+
   it("drafts, independently reviews and publishes scoped content", async () => {
     const created = await expectOk(await call(admin, "/api/v1/content/editorial/items", {
       method: "POST",

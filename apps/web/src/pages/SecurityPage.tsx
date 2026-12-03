@@ -38,6 +38,8 @@ interface ShadowCapabilities {
     missingPermissions: string[];
     additionalPermissions: string[];
     exceedsCeiling: string[];
+    scopeViolations: Array<{ source: string; code: string }>;
+    scopedGrantEffects: Array<{ permissionCode: string; effect: "allow" | "deny" }>;
     matchesLegacyBundle: boolean;
   };
   assignments: Array<{
@@ -134,10 +136,15 @@ export function SecurityPage() {
                 <div className="mv-stat"><span>Candidate responsibilities</span><strong>{capabilities.data.responsibilityProjection.responsibilityCodes.length}</strong><span>{capabilities.data.assignments.length} persisted shadow records</span></div>
                 <div className="mv-stat"><span>Persisted shadow parity</span><strong>{capabilities.data.shadowComposition.matchesLegacyBundle ? "Matched" : "Review"}</strong><span>{capabilities.data.shadowComposition.missingPermissions.length} missing · {capabilities.data.shadowComposition.additionalPermissions.length} additional</span></div>
               </div>
-              {capabilities.data.shadowComposition.missingResponsibilities.length || capabilities.data.shadowComposition.exceedsCeiling.length ? (
+              {capabilities.data.shadowComposition.missingResponsibilities.length || capabilities.data.shadowComposition.exceedsCeiling.length || capabilities.data.shadowComposition.scopeViolations.length ? (
                 <Notice tone="warning" title="Shadow parity needs review">
-                  {capabilities.data.shadowComposition.missingResponsibilities.length} missing responsibility mappings · {capabilities.data.shadowComposition.exceedsCeiling.length} permissions outside the legacy ceiling.
+                  {capabilities.data.shadowComposition.missingResponsibilities.length} missing responsibility mappings · {capabilities.data.shadowComposition.exceedsCeiling.length} permissions outside the legacy ceiling · {capabilities.data.shadowComposition.scopeViolations.length} scope violations.
                 </Notice>
+              ) : null}
+              {capabilities.data.shadowComposition.scopedGrantEffects.length ? (
+                <p className="mv-small mv-muted">
+                  {capabilities.data.shadowComposition.scopedGrantEffects.length} scoped permission effects are reported separately and do not alter the workspace-wide shadow permission set.
+                </p>
               ) : null}
               <p className="mv-small mv-muted">
                 Scope: department {capabilities.data.scope?.departmentId ?? "unrestricted"} · unit {capabilities.data.scope?.unitId ?? "unrestricted"}
