@@ -107,8 +107,24 @@ MVS migration 161 is part of the implementation base and has documented disposab
 | Security | Shadow metadata only; existing role bundles, authorization paths, routes and database policies are unchanged |
 | Commit | `9aa6419fd127bce095c9cad34b8b6917db467e50` |
 | Status | Complete |
-| Blockers | Exact per-responsibility permission partitioning, scope-aware assignments, and contextual shadow parity remain |
-| Next step | Design an exact permission partition with no authority expansion; keep role authorization unchanged |
+| Blockers | Assignment persistence/lifecycle, scope-aware composition, contextual parity, and review of candidate permission partitions remain |
+| Next step | Add the conservative shadow permission projection with exact legacy-bundle parity and deny/allow-ceiling composition |
+
+### Step RBAC-004 — Add conservative responsibility permission projection
+
+| Field | Required information |
+|---|---|
+| Roadmap phase | Phase 1 |
+| Step ID | RBAC-004 |
+| Scope | Derive each candidate responsibility's common legacy permissions, preserve all remaining permissions in role-specific compatibility sets, and expose deny-precedence/allow-ceiling composition for shadow analysis |
+| Files changed | `packages/authz/src/responsibility-shadow.ts`, `packages/authz/src/index.ts`, `tests/unit/authz-responsibility-shadow-composition.test.ts`, `ENHANCEMENTS.md`, this log |
+| Migration | None |
+| Tests | Focused authz suite: 8 files / 126 tests passed; `npm run typecheck`: passed; targeted ESLint: passed with 0 warnings; `git diff --check`: passed |
+| Security | Shadow-only; unknown grants and allows outside the supplied ceiling are excluded; no request authorization consumes the result |
+| Commit | Pending |
+| Status | Complete |
+| Blockers | Persistence, assignment lifecycle, scope rules and contextual parity remain |
+| Next step | Add tenant-scoped responsibility and grant persistence without enabling authorization |
 
 ## Implementation rules
 

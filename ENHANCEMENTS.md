@@ -405,7 +405,7 @@ Required concepts:
 
 ## Shadow-only status
 
-The branch contains a versioned descriptive responsibility catalog (RBAC-002), a shadow-only mapping of legacy role names to candidate responsibilities or documented compatibility exceptions (RBAC-003), and a legacy permission snapshot/comparison helper (RBAC-001). `legacyResponsibilitySnapshotsForRoles` in commit `a875a6c` is only a shadow projection. `LEGACY_ROLE_RESPONSIBILITY_MAP` does not assign permissions, compose effective actors, or change authorization. Exact permission partitioning and parity review remain outstanding; none of this work establishes runtime enforcement or completes Phase 1.
+The branch contains a versioned descriptive responsibility catalog (RBAC-002), a shadow-only mapping of legacy role names to candidate responsibilities or documented compatibility exceptions (RBAC-003), and a conservative permission projection (RBAC-004). Candidate responsibility bundles contain only permissions shared by every mapped legacy role; remaining permissions stay in a per-role compatibility set. The projection preserves exact legacy permission bundles without adding authority, but its conceptual partition still requires review. `legacyResponsibilitySnapshotsForRoles` in commit `a875a6c` remains a snapshot helper. None of this work changes authorization or completes Phase 1.
 
 Enforcement, privilege escalation and migration of route policy must remain disabled until:
 
