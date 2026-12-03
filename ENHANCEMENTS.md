@@ -95,11 +95,12 @@ The user explicitly approved DEC-01 through DEC-10 and selected MVS for DEC-07. 
 - Migration `040_pharmacy_pos.sql` establishes pharmacy POS foundations.
 - Migration `160` reasserts RLS on master pricing tables.
 - Migration `161` implements MVS patient identification.
+- Implementation migrations `162`–`166` add responsibility metadata, staff designations, shadow responsibility assignments, permission-grant records, access-review events, scoped review policies, and security-definer synchronization/reconciliation for legacy memberships and approved role grants. They have been applied only to the local synthetic `medveris_test` database.
 
 **Partially implemented**
 
 - Migration `161_patient_identification.sql` is present on the implementation baseline and implements the approved MVS identifier slice.
-- No migration in the implementation baseline implements responsibilities or department requests.
+- Migrations `162`–`166` persist shadow-only responsibility metadata and keep mapped assignments synchronized with membership roles/status and approved role grants; a migration-only backfill reports expected/actual counts. Runtime authorization does not consume these records, and hosted migration state is unverified.
 - The separate enhancement worktree contains draft migrations numbered `161_flexible_rbac.sql`, `162_departmental_requests.sql` and `163_patient_number_and_aliases.sql`; these are not part of this branch and must not be copied as-is. Any new migration must follow the actual baseline, where 161 is already used.
 
 **Missing**
@@ -168,19 +169,20 @@ The branch implementation includes:
 
 - Department/unit scope exists in memberships and some route logic.
 - Role grants support expiry and approval but effective grant scope is incomplete.
-- The implementation branch now contains `legacyResponsibilitySnapshotsForRoles` and `compareLegacyPermissionBundle`; both are **shadow analysis only** and do not authorize any request.
-- A versioned descriptive catalog and candidate/compatibility-exception map cover legacy roles, but neither assigns permissions, composes effective authority, nor serves as an authorization source.
+- The implementation branch contains `legacyResponsibilitySnapshotsForRoles`, `compareLegacyPermissionBundle` and `responsibilityShadowForRoles`; all are **shadow analysis only** and do not authorize any request.
+- A versioned catalog, candidate/compatibility-exception role map, tenant-RLS shadow assignment schema and audit triggers exist. Migration-only reconciliation and source-change synchronization are idempotent for mapped candidates; user-managed assignment lifecycle APIs are not implemented.
 - Separate enhancement-worktree drafts contain permission-bearing catalog definitions, assignment tables and composition; these have not passed this branch's validation and must not be copied wholesale.
 
 **Missing**
 
-- Idempotent role-to-responsibility migration.
+- Runtime effective actor composition from persisted responsibility and grant assignments.
 - Effective actor composition in runtime/session state.
 - `/me` capabilities and scopes.
 - Canonical protected-route decision point.
 - `app.has_permission` and `app.in_scope` enforcement across routes/RLS.
-- Access-review API/UI.
-- Audit triggers for all assignment and override lifecycle changes.
+- Assignment request/approval/revoke/expiry APIs and lifecycle enforcement.
+- Read-only access-review API/UI and `/me` shadow capability reporting.
+- Approval/revocation lifecycle tests and ongoing legacy-role reconciliation.
 
 Enforcement must remain disabled until shadow parity is demonstrated and approved.
 
@@ -405,7 +407,7 @@ Required concepts:
 
 ## Shadow-only status
 
-The branch contains a versioned descriptive responsibility catalog (RBAC-002), a shadow-only mapping of legacy role names to candidate responsibilities or documented compatibility exceptions (RBAC-003), and a conservative permission projection (RBAC-004). Candidate responsibility bundles contain only permissions shared by every mapped legacy role; remaining permissions stay in a per-role compatibility set. The projection preserves exact legacy permission bundles without adding authority, but its conceptual partition still requires review. `legacyResponsibilitySnapshotsForRoles` in commit `a875a6c` remains a snapshot helper. None of this work changes authorization or completes Phase 1.
+The branch contains a versioned descriptive responsibility catalog (RBAC-002), shadow-only legacy-role mapping (RBAC-003), a conservative permission projection (RBAC-004), and tenant-scoped persistence/reconciliation (RBAC-005). Candidate responsibility bundles contain only permissions shared by every mapped legacy role; remaining permissions stay in a per-role compatibility set. The projection preserves exact legacy permission bundles without adding authority, but its conceptual partition still requires review. Migrations 162–166 synchronize persisted legacy candidate rows as `shadow` only; they are not an authorization source. Migration 165 exposes the reconciliation function to the migrator role only. `legacyResponsibilitySnapshotsForRoles` in commit `a875a6c` remains a snapshot helper. None of this work changes request authorization or completes Phase 1.
 
 Enforcement, privilege escalation and migration of route policy must remain disabled until:
 

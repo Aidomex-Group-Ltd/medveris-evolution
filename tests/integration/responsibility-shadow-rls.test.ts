@@ -1,0 +1,277 @@
+import { afterAll, describe, expect, it } from "vitest";
+import { createSql, withContext } from "@medveris/db";
+
+const runtimeUrl = process.env.DATABASE_URL;
+const migrationUrl = process.env.MIGRATION_DATABASE_URL;
+if (!runtimeUrl || !migrationUrl) throw new Error("DATABASE_URL and MIGRATION_DATABASE_URL are required");
+
+const runtimeSql = createSql(runtimeUrl, { max: 1 });
+const migrationSql = createSql(migrationUrl, { max: 1 });
+
+afterAll(async () => {
+  await runtimeSql.end({ timeout: 5 });
+  await migrationSql.end({ timeout: 5 });
+});
+
+describe("responsibility shadow persistence isolation", () => {
+  it("backfills shadow rows and restricts runtime reads to the active membership and tenant", async () => {
+    const tenantA = crypto.randomUUID();
+    const tenantB = crypto.randomUUID();
+    const userA = crypto.randomUUID();
+    const userB = crypto.randomUUID();
+    const membershipA = crypto.randomUUID();
+    const membershipB = crypto.randomUUID();
+
+    await migrationSql`
+      insert into tenants (id, name, slug)
+      values (${tenantA}, 'RBAC Shadow Test A', ${`rbac-shadow-a-${tenantA}`}),
+             (${tenantB}, 'RBAC Shadow Test B', ${`rbac-shadow-b-${tenantB}`})
+    `;
+    await migrationSql`
+      insert into users (id, email, password_hash, display_name, given_name, family_name)
+      values (${userA}, ${`${userA}@example.test`}, 'test-hash', 'RBAC Test A', 'RBAC', 'Test A'),
+             (${userB}, ${`${userB}@example.test`}, 'test-hash', 'RBAC Test B', 'RBAC', 'Test B')
+    `;
+
+    for (const [tenantId, userId, membershipId] of [
+      [tenantA, userA, membershipA],
+      [tenantB, userB, membershipB],
+    ] as const) {
+      await withContext(migrationSql, { tenantId, userId, actorKind: "system", roles: ["nurse"] }, async (tx) => {
+        await tx`
+          insert into memberships (id, tenant_id, user_id, roles)
+          values (${membershipId}, ${tenantId}, ${userId}, ARRAY['nurse']::text[])
+        `;
+      });
+    }
+
+    const firstBackfill = await migrationSql`select * from app.backfill_shadow_responsibilities()`;
+    const secondBackfill = await migrationSql`select * from app.backfill_shadow_responsibilities()`;
+    expect(firstBackfill[0]?.expectedMembershipAssignments).toBe(firstBackfill[0]?.actualMembershipAssignments);
+    expect(firstBackfill[0]?.expectedRoleGrantAssignments).toBe(firstBackfill[0]?.actualRoleGrantAssignments);
+    expect(secondBackfill[0]?.actualMembershipAssignments).toBe(firstBackfill[0]?.actualMembershipAssignments);
+    expect(secondBackfill[0]?.actualRoleGrantAssignments).toBe(firstBackfill[0]?.actualRoleGrantAssignments);
+
+    const ownRows = await withContext(runtimeSql, {
+      tenantId: tenantA,
+      userId: userA,
+      membershipId: membershipA,
+      actorKind: "staff",
+      roles: ["nurse"],
+    }, async (tx) => tx`
+      select id, tenant_id, membership_id, responsibility_code, status
+        from staff_responsibilities
+       where tenant_id = ${tenantA}
+    `);
+    expect(ownRows).toHaveLength(1);
+    expect(ownRows[0]).toEqual(expect.objectContaining({
+      tenantId: tenantA,
+      membershipId: membershipA,
+      responsibilityCode: "nursing",
+      status: "shadow",
+    }));
+
+    const crossTenantRows = await withContext(runtimeSql, {
+      tenantId: tenantA,
+      userId: userA,
+      membershipId: membershipA,
+      actorKind: "staff",
+      roles: ["nurse"],
+    }, async (tx) => tx`
+      select id from staff_responsibilities where tenant_id = ${tenantB}
+    `);
+    expect(crossTenantRows).toEqual([]);
+
+    const events = await withContext(runtimeSql, {
+      tenantId: tenantA,
+      userId: userA,
+      membershipId: membershipA,
+      actorKind: "staff",
+      roles: ["nurse"],
+    }, async (tx) => tx`
+      select resource_id, action from access_review_events
+       where subject_membership_id = ${membershipA}
+    `);
+    expect(events).toContainEqual(expect.objectContaining({
+      resourceId: ownRows[0]?.id,
+      action: "rbac.staff_responsibilities.insert",
+    }));
+    expect(events).toHaveLength(1);
+
+    const updatedMembership = await withContext(migrationSql, {
+      tenantId: tenantA,
+      userId: userA,
+      membershipId: membershipB,
+      actorKind: "staff",
+      roles: ["facility_admin"],
+    }, async (tx) => tx`
+      update memberships
+         set roles = ARRAY['clinician']::text[]
+       where id = ${membershipA}
+      returning roles
+    `);
+    expect(updatedMembership).toHaveLength(1);
+    const changedMembershipRows = await withContext(runtimeSql, {
+      tenantId: tenantA,
+      userId: userA,
+      membershipId: membershipA,
+      actorKind: "staff",
+      roles: ["clinician"],
+    }, async (tx) => tx`
+      select responsibility_code, source_legacy_role, status
+        from staff_responsibilities
+       where membership_id = ${membershipA}
+         and source_kind = 'legacy_membership'
+    `);
+    expect(changedMembershipRows).toContainEqual(expect.objectContaining({
+      responsibilityCode: "nursing",
+      sourceLegacyRole: "nurse",
+      status: "expired",
+    }));
+    expect(changedMembershipRows).toContainEqual(expect.objectContaining({
+      responsibilityCode: "clinical_care",
+      sourceLegacyRole: "clinician",
+      status: "shadow",
+    }));
+
+    const roleGrantId = crypto.randomUUID();
+    await withContext(migrationSql, {
+      tenantId: tenantA,
+      userId: userB,
+      actorKind: "staff",
+      roles: ["facility_admin"],
+    }, async (tx) => tx`
+      insert into role_grants (
+        id, tenant_id, user_id, role, status, requested_by, approved_by
+      ) values (
+        ${roleGrantId}, ${tenantA}, ${userA}, 'nurse', 'approved', ${userA}, ${userB}
+      )
+    `);
+    const roleGrantRows = await withContext(runtimeSql, {
+      tenantId: tenantA,
+      userId: userA,
+      membershipId: membershipA,
+      actorKind: "staff",
+      roles: ["clinician"],
+    }, async (tx) => tx`
+      select responsibility_code, source_legacy_role, status
+        from staff_responsibilities
+       where source_role_grant_id = ${roleGrantId}
+    `);
+    expect(roleGrantRows).toEqual([
+      expect.objectContaining({
+        responsibilityCode: "nursing",
+        sourceLegacyRole: "nurse",
+        status: "shadow",
+      }),
+    ]);
+
+    await withContext(migrationSql, {
+      tenantId: tenantA,
+      userId: userB,
+      actorKind: "staff",
+      roles: ["facility_admin"],
+    }, async (tx) => tx`
+      update role_grants
+         set expires_at = now() + interval '1 day'
+       where id = ${roleGrantId}
+    `);
+    const refreshedRoleGrant = await withContext(runtimeSql, {
+      tenantId: tenantA,
+      userId: userA,
+      membershipId: membershipA,
+      actorKind: "staff",
+      roles: ["clinician"],
+    }, async (tx) => tx`
+      select expires_at
+        from staff_responsibilities
+       where source_role_grant_id = ${roleGrantId}
+    `);
+    expect(refreshedRoleGrant[0]?.expiresAt).toBeInstanceOf(Date);
+
+    await withContext(migrationSql, {
+      tenantId: tenantA,
+      userId: userB,
+      actorKind: "staff",
+      roles: ["facility_admin"],
+    }, async (tx) => tx`
+      update role_grants
+         set role = 'clinician'
+       where id = ${roleGrantId}
+    `);
+    const changedRoleGrantRows = await withContext(runtimeSql, {
+      tenantId: tenantA,
+      userId: userA,
+      membershipId: membershipA,
+      actorKind: "staff",
+      roles: ["clinician"],
+    }, async (tx) => tx`
+      select responsibility_code, source_legacy_role, status
+        from staff_responsibilities
+       where source_role_grant_id = ${roleGrantId}
+    `);
+    expect(changedRoleGrantRows).toContainEqual(expect.objectContaining({
+      responsibilityCode: "nursing",
+      sourceLegacyRole: "nurse",
+      status: "expired",
+    }));
+    expect(changedRoleGrantRows).toContainEqual(expect.objectContaining({
+      responsibilityCode: "clinical_care",
+      sourceLegacyRole: "clinician",
+      status: "shadow",
+    }));
+
+    await withContext(migrationSql, {
+      tenantId: tenantA,
+      userId: userB,
+      actorKind: "staff",
+      roles: ["facility_admin"],
+    }, async (tx) => tx`
+      update role_grants
+         set status = 'revoked', revoked_at = now()
+       where id = ${roleGrantId}
+    `);
+    const revokedRoleGrant = await withContext(runtimeSql, {
+      tenantId: tenantA,
+      userId: userA,
+      membershipId: membershipA,
+      actorKind: "staff",
+      roles: ["clinician"],
+    }, async (tx) => tx`
+      select status, expired_at
+        from staff_responsibilities
+       where source_role_grant_id = ${roleGrantId}
+    `);
+    expect(revokedRoleGrant).toHaveLength(2);
+    expect(revokedRoleGrant.every((row) => row.status === "expired" && row.expiredAt instanceof Date)).toBe(true);
+
+    const departmentScope = crypto.randomUUID();
+    const otherDepartment = crypto.randomUUID();
+    const departmentResults = await withContext(runtimeSql, {
+      tenantId: tenantA,
+      userId: userA,
+      membershipId: membershipA,
+      actorKind: "staff",
+      roles: ["department_admin"],
+      departmentId: departmentScope,
+    }, async (tx) => tx`
+      select app.rbac_in_scope(${departmentScope}, null) as same_department,
+             app.rbac_in_scope(${otherDepartment}, null) as other_department
+    `);
+    expect(departmentResults[0]).toMatchObject({ sameDepartment: true, otherDepartment: false });
+
+    const unitScope = crypto.randomUUID();
+    const unitResults = await withContext(runtimeSql, {
+      tenantId: tenantA,
+      userId: userA,
+      membershipId: membershipA,
+      actorKind: "staff",
+      roles: ["unit_lead"],
+      unitId: unitScope,
+    }, async (tx) => tx`
+      select app.rbac_in_scope(null, ${unitScope}) as same_unit,
+             app.rbac_in_scope(null, ${otherDepartment}) as other_unit
+    `);
+    expect(unitResults[0]).toMatchObject({ sameUnit: true, otherUnit: false });
+  });
+});

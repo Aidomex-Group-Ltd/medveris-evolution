@@ -126,6 +126,22 @@ MVS migration 161 is part of the implementation base and has documented disposab
 | Blockers | Persistence, assignment lifecycle, scope rules and contextual parity remain |
 | Next step | Add tenant-scoped responsibility and grant persistence without enabling authorization |
 
+### Step RBAC-005 — Persist and reconcile shadow responsibility assignments
+
+| Field | Required information |
+|---|---|
+| Roadmap phase | Phase 1 |
+| Step ID | RBAC-005 |
+| Scope | Persist responsibility/designation/grant metadata, expose tenant-scoped read policies and audit events, synchronize mapped legacy membership/role-grant candidates as shadow rows, and reconcile expected/actual counts |
+| Files changed | `packages/db/migrations/162_rbac_responsibility_shadow.sql`, `163_rbac_responsibility_shadow_backfill.sql`, `164_rbac_scoped_access_review.sql`, `165_rbac_shadow_reconciliation.sql`, `166_rbac_shadow_sync_refresh.sql`, `tests/integration/responsibility-shadow-rls.test.ts`, `ENHANCEMENTS.md`, this log |
+| Migration | `162`–`166` applied to the local synthetic `medveris_test` database only; no hosted database was accessed |
+| Tests | `responsibility-shadow-rls.test.ts`: 1 integration test passed, covering reconciliation idempotence/count parity, tenant-filtered reads, membership role-change expiry/replacement, role-grant approval/revocation/role/expiry synchronization, audit events and department/unit scope helpers |
+| Security | `medveris_runtime` has SELECT-only access to shadow records; synchronization functions are `SECURITY DEFINER` owned by `medveris_exchange`, revoked from `PUBLIC`; only `medveris_migrator` can execute full backfill/reconciliation; no request authorization consumes shadow records |
+| Commit | Pending |
+| Status | Local validation complete; implementation changes remain uncommitted |
+| Blockers | Manual assignment lifecycle, persisted runtime composition, `/me` shadow capabilities, access-review API/UI and full Phase 1 acceptance remain |
+| Next step | Implement controlled assignment lifecycle and read-only shadow reporting without enabling enforcement |
+
 ## Implementation rules
 
 - Preserve `tests/unit/e2e-env.test.ts` unchanged in implementation commits.
