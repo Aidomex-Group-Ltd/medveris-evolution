@@ -94,6 +94,38 @@ export interface PermissionGrantCompositionResult {
   exceedsCeiling: string[];
 }
 
+export interface PersistedResponsibilityCandidate {
+  responsibilityCode: string;
+  status: string;
+  sourceKind: string;
+  startsAt: Date | string;
+  expiresAt: Date | string | null;
+}
+
+export interface PersistedPermissionGrantCandidate {
+  permissionCode: string;
+  effect: string;
+  status: string;
+  startsAt: Date | string;
+  expiresAt: Date | string | null;
+}
+
+export interface PersistedResponsibilityShadowResult {
+  shadowOnly: true;
+  legacyPermissions: Permission[];
+  permissions: string[];
+  expectedResponsibilities: ResponsibilityCode[];
+  persistedLegacyResponsibilities: ResponsibilityCode[];
+  missingResponsibilities: ResponsibilityCode[];
+  additionalResponsibilities: ResponsibilityCode[];
+  missingPermissions: Permission[];
+  additionalPermissions: string[];
+  ignoredUnknown: string[];
+  denied: string[];
+  exceedsCeiling: string[];
+  matchesLegacyBundle: boolean;
+}
+
 /**
  * Composes shadow grants with deny precedence and an explicit allow ceiling.
  * Unknown grant strings and allows outside the ceiling are excluded.
@@ -129,6 +161,77 @@ export function composeShadowPermissionGrants(input: PermissionGrantComposition)
     denied: [...denied].filter(isKnownPermission).sort(),
     exceedsCeiling: [...exceedsCeiling].sort(),
   };
+}
+
+export function composePersistedResponsibilityShadow(
+  roles: readonly Role[],
+  assignments: readonly PersistedResponsibilityCandidate[],
+  grants: readonly PersistedPermissionGrantCandidate[],
+  now = new Date(),
+): PersistedResponsibilityShadowResult {
+  const projection = responsibilityShadowForRoles(roles);
+  const activeAssignments = assignments.filter((assignment) =>
+    (assignment.status === "shadow" || assignment.status === "approved")
+    && isActiveAt(assignment.startsAt, assignment.expiresAt, now));
+  const persistedLegacyResponsibilities = uniqueResponsibilityCodes(activeAssignments
+    .filter((assignment) => assignment.sourceKind === "legacy_membership" || assignment.sourceKind === "legacy_role_grant")
+    .map((assignment) => assignment.responsibilityCode));
+  const expectedResponsibilities = projection.responsibilityCodes;
+  const expected = new Set(expectedResponsibilities);
+  const persisted = new Set(persistedLegacyResponsibilities);
+  const missingResponsibilities = expectedResponsibilities.filter((code) => !persisted.has(code));
+  const additionalResponsibilities = persistedLegacyResponsibilities.filter((code) => !expected.has(code));
+  const activeGrants = grants.filter((grant) =>
+    grant.status === "approved" && isActiveAt(grant.startsAt, grant.expiresAt, now));
+  const permissionCandidates = responsibilityPermissionCandidates();
+  const responsibilityPermissions = activeAssignments.flatMap((assignment) => {
+    const code = RESPONSIBILITY_CODES.find((candidate) => candidate === assignment.responsibilityCode);
+    return code ? [...permissionCandidates[code]] : [];
+  });
+  const composition = composeShadowPermissionGrants({
+    baseline: projection.compatibilityPermissions,
+    allows: [
+      ...responsibilityPermissions,
+      ...activeGrants.filter((grant) => grant.effect === "allow").map((grant) => grant.permissionCode),
+    ],
+    denies: activeGrants.filter((grant) => grant.effect === "deny").map((grant) => grant.permissionCode),
+    ceiling: projection.permissions,
+  });
+  const legacy = new Set<string>(projection.permissions);
+  const composed = new Set(composition.permissions);
+  const missingPermissions = projection.permissions.filter((permission) => !composed.has(permission));
+  const additionalPermissions = composition.permissions.filter((permission) => !legacy.has(permission));
+
+  return {
+    shadowOnly: true,
+    legacyPermissions: projection.permissions,
+    permissions: composition.permissions,
+    expectedResponsibilities,
+    persistedLegacyResponsibilities,
+    missingResponsibilities,
+    additionalResponsibilities,
+    missingPermissions,
+    additionalPermissions,
+    ignoredUnknown: composition.ignoredUnknown,
+    denied: composition.denied,
+    exceedsCeiling: composition.exceedsCeiling,
+    matchesLegacyBundle: missingPermissions.length === 0 && additionalPermissions.length === 0,
+  };
+}
+
+function uniqueResponsibilityCodes(values: readonly string[]): ResponsibilityCode[] {
+  return [...new Set(values)]
+    .filter((value): value is ResponsibilityCode =>
+      RESPONSIBILITY_CODES.some((candidate) => candidate === value))
+    .sort();
+}
+
+function isActiveAt(startsAt: Date | string, expiresAt: Date | string | null, now: Date): boolean {
+  const starts = startsAt instanceof Date ? startsAt.getTime() : Date.parse(startsAt);
+  const expires = expiresAt === null ? null : expiresAt instanceof Date ? expiresAt.getTime() : Date.parse(expiresAt);
+  return Number.isFinite(starts)
+    && starts <= now.getTime()
+    && (expires === null || (Number.isFinite(expires) && expires > now.getTime()));
 }
 
 function effectiveRoles(roles: readonly Role[]): Role[] {

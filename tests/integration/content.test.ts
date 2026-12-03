@@ -132,6 +132,8 @@ describe("permission-aware workspaces, content and access governance", () => {
     expect(capabilities.roles).toContain("nurse");
     expect(capabilities.legacyPermissions).toContain("clinical.record.read_authorized");
     expect(capabilities.responsibilityProjection.shadowOnly).toBe(true);
+    expect(capabilities.shadowComposition.shadowOnly).toBe(true);
+    expect(capabilities.shadowComposition.matchesLegacyBundle).toBe(true);
     expect(Array.isArray(capabilities.assignments)).toBe(true);
     expect(Array.isArray(capabilities.permissionGrants)).toBe(true);
 

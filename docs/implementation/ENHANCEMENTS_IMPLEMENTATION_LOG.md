@@ -158,6 +158,22 @@ MVS migration 161 is part of the implementation base and has documented disposab
 | Blockers | Manual responsibility assignment lifecycle, effective actor composition, persisted scopes, broad parity review and enforcement acceptance remain |
 | Next step | Implement lifecycle APIs with independent approval and negative authorization tests; keep enforcement disabled |
 
+### Step RBAC-007 — Compose persisted shadow state and report parity
+
+| Field | Required information |
+|---|---|
+| Roadmap phase | Phase 1 |
+| Step ID | RBAC-007 |
+| Scope | Compose persisted active responsibility assignments and approved permission grants as shadow data; compare assignment drift and permission parity against the current legacy permission ceiling |
+| Files changed | `packages/authz/src/responsibility-shadow.ts`, `apps/api/src/routes/me.ts`, `apps/web/src/pages/SecurityPage.tsx`, `tests/unit/authz-responsibility-shadow-composition.test.ts`, `tests/integration/content.test.ts`, `ENHANCEMENTS.md`, this log |
+| Migration | None |
+| Tests | Persisted composition unit suite: 7 tests passed, including parity across every current role, missing/expired assignment detection, deny precedence, future grant exclusion and ceiling protection; targeted capability integration passed; typecheck and web build passed |
+| Security | Composition is explicitly `shadowOnly`; only approved time-valid grants are considered; unknown/out-of-ceiling allows are rejected; legacy permissions remain returned and authoritative; no request guard consumes the composition |
+| Commit | Pending |
+| Status | Functional shadow-composition slice validated; full Phase 1 remains incomplete |
+| Blockers | Assignment request/approval/revoke/expiry lifecycle, actor/session integration, broad role/contextual parity review and enforcement acceptance remain |
+| Next step | Implement assignment lifecycle with database-enforced separation of duties and negative authorization tests |
+
 ## Implementation rules
 
 - Preserve `tests/unit/e2e-env.test.ts` unchanged in implementation commits.

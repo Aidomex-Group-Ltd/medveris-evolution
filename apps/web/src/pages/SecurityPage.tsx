@@ -29,6 +29,17 @@ interface ShadowCapabilities {
     missingPermissions: string[];
     additionalPermissions: string[];
   };
+  shadowComposition: {
+    permissions: string[];
+    expectedResponsibilities: string[];
+    persistedLegacyResponsibilities: string[];
+    missingResponsibilities: string[];
+    additionalResponsibilities: string[];
+    missingPermissions: string[];
+    additionalPermissions: string[];
+    exceedsCeiling: string[];
+    matchesLegacyBundle: boolean;
+  };
   assignments: Array<{
     id: string;
     responsibilityCode: string;
@@ -121,8 +132,13 @@ export function SecurityPage() {
               <div className="mv-grid mv-grid--3">
                 <div className="mv-stat"><span>Legacy roles</span><strong>{capabilities.data.roles.length}</strong><span>{capabilities.data.roles.join(", ")}</span></div>
                 <div className="mv-stat"><span>Candidate responsibilities</span><strong>{capabilities.data.responsibilityProjection.responsibilityCodes.length}</strong><span>{capabilities.data.assignments.length} persisted shadow records</span></div>
-                <div className="mv-stat"><span>Permission-bundle parity</span><strong>{capabilities.data.responsibilityProjection.matchesLegacyBundle ? "Matched" : "Review"}</strong><span>{capabilities.data.responsibilityProjection.missingPermissions.length} missing · {capabilities.data.responsibilityProjection.additionalPermissions.length} additional</span></div>
+                <div className="mv-stat"><span>Persisted shadow parity</span><strong>{capabilities.data.shadowComposition.matchesLegacyBundle ? "Matched" : "Review"}</strong><span>{capabilities.data.shadowComposition.missingPermissions.length} missing · {capabilities.data.shadowComposition.additionalPermissions.length} additional</span></div>
               </div>
+              {capabilities.data.shadowComposition.missingResponsibilities.length || capabilities.data.shadowComposition.exceedsCeiling.length ? (
+                <Notice tone="warning" title="Shadow parity needs review">
+                  {capabilities.data.shadowComposition.missingResponsibilities.length} missing responsibility mappings · {capabilities.data.shadowComposition.exceedsCeiling.length} permissions outside the legacy ceiling.
+                </Notice>
+              ) : null}
               <p className="mv-small mv-muted">
                 Scope: department {capabilities.data.scope?.departmentId ?? "unrestricted"} · unit {capabilities.data.scope?.unitId ?? "unrestricted"}
               </p>

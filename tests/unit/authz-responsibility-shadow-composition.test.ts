@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ROLES,
   compareLegacyPermissionBundle,
+  composePersistedResponsibilityShadow,
   composeShadowPermissionGrants,
   responsibilityShadowForRoles,
 } from "@medveris/authz";
@@ -49,5 +50,96 @@ describe("responsibility shadow composition", () => {
       denied: ["patient.lookup.exact"],
       exceedsCeiling: ["clinical.note.sign"],
     });
+  });
+
+  it("reconciles persisted legacy assignments and preserves exact permission parity", () => {
+    const now = new Date("2026-03-01T00:00:00.000Z");
+    for (const role of ROLES) {
+      const expectedCodes = responsibilityShadowForRoles([role]).responsibilityCodes;
+      const assignments = expectedCodes.map((responsibilityCode) => ({
+        responsibilityCode,
+        status: "shadow",
+        sourceKind: "legacy_membership",
+        startsAt: "2026-02-01T00:00:00.000Z",
+        expiresAt: null,
+      }));
+      const roleResult = composePersistedResponsibilityShadow([role], assignments, [], now);
+      expect(roleResult.matchesLegacyBundle, role).toBe(true);
+      expect(roleResult.missingResponsibilities, role).toEqual([]);
+      expect(roleResult.missingPermissions, role).toEqual([]);
+    }
+
+    const result = composePersistedResponsibilityShadow(
+      ["nurse"],
+      [{
+        responsibilityCode: "nursing",
+        status: "shadow",
+        sourceKind: "legacy_membership",
+        startsAt: "2026-02-01T00:00:00.000Z",
+        expiresAt: null,
+      }],
+      [],
+      now,
+    );
+
+    expect(result.shadowOnly).toBe(true);
+    expect(result.matchesLegacyBundle).toBe(true);
+    expect(result.permissions).toEqual(result.legacyPermissions);
+    expect(result.missingResponsibilities).toEqual([]);
+    expect(result.missingPermissions).toEqual([]);
+  });
+
+  it("reports missing or expired assignments and applies approved denies without changing legacy authority", () => {
+    const now = new Date("2026-03-01T00:00:00.000Z");
+    const result = composePersistedResponsibilityShadow(
+      ["nurse"],
+      [{
+        responsibilityCode: "nursing",
+        status: "expired",
+        sourceKind: "legacy_membership",
+        startsAt: "2026-02-01T00:00:00.000Z",
+        expiresAt: "2026-02-28T00:00:00.000Z",
+      }],
+      [{
+        permissionCode: "clinical.record.read_authorized",
+        effect: "deny",
+        status: "approved",
+        startsAt: "2026-02-01T00:00:00.000Z",
+        expiresAt: null,
+      }],
+      now,
+    );
+
+    expect(result.missingResponsibilities).toEqual(["nursing"]);
+    expect(result.denied).toEqual(["clinical.record.read_authorized"]);
+    expect(result.permissions).not.toContain("clinical.record.read_authorized");
+    expect(result.legacyPermissions).toContain("clinical.record.read_authorized");
+    expect(result.matchesLegacyBundle).toBe(false);
+  });
+
+  it("ignores future grants and keeps responsibility additions inside the legacy permission ceiling", () => {
+    const now = new Date("2026-03-01T00:00:00.000Z");
+    const result = composePersistedResponsibilityShadow(
+      ["nurse"],
+      [{
+        responsibilityCode: "radiology_reporting",
+        status: "approved",
+        sourceKind: "manual",
+        startsAt: "2026-02-01T00:00:00.000Z",
+        expiresAt: null,
+      }],
+      [{
+        permissionCode: "clinical.note.sign",
+        effect: "allow",
+        status: "approved",
+        startsAt: "2026-04-01T00:00:00.000Z",
+        expiresAt: null,
+      }],
+      now,
+    );
+
+    expect(result.exceedsCeiling).toEqual(expect.arrayContaining(["radiology.report.sign"]));
+    expect(result.permissions.every((permission) => new Set<string>(result.legacyPermissions).has(permission))).toBe(true);
+    expect(result.permissions).not.toContain("clinical.note.sign");
   });
 });

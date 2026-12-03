@@ -7,7 +7,11 @@ import { auditMeta, parseJson, requestMeta } from "../lib/http.js";
 import { writeAudit } from "../lib/audit.js";
 import { NotFoundError } from "../lib/errors.js";
 import { legalAcceptanceStatus } from "../lib/legal.js";
-import { permissionsForRoles, responsibilityShadowForRoles } from "@medveris/authz";
+import {
+  composePersistedResponsibilityShadow,
+  permissionsForRoles,
+  responsibilityShadowForRoles,
+} from "@medveris/authz";
 import type { AppEnv } from "../types.js";
 
 export const meRoutes = new Hono<AppEnv>();
@@ -73,6 +77,23 @@ meRoutes.get("/me/capabilities", async (c) => {
     `;
     return { assignments, grants };
   });
+  const shadowComposition = composePersistedResponsibilityShadow(
+    activeTenant.roles,
+    data.assignments.map((row) => ({
+      responsibilityCode: String(row.responsibilityCode),
+      status: String(row.status),
+      sourceKind: String(row.sourceKind),
+      startsAt: row.startsAt as Date,
+      expiresAt: (row.expiresAt as Date | null) ?? null,
+    })),
+    data.grants.map((row) => ({
+      permissionCode: String(row.permissionCode),
+      effect: String(row.effect),
+      status: String(row.status),
+      startsAt: row.startsAt as Date,
+      expiresAt: (row.expiresAt as Date | null) ?? null,
+    })),
+  );
 
   return c.json({
     shadowOnly: true,
@@ -82,6 +103,7 @@ meRoutes.get("/me/capabilities", async (c) => {
     scope: activeTenant.scope ?? null,
     legacyPermissions: [...permissionsForRoles(activeTenant.roles)].sort(),
     responsibilityProjection: responsibilities,
+    shadowComposition,
     assignments: data.assignments,
     permissionGrants: data.grants,
   });
