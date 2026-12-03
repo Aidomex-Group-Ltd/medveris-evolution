@@ -151,7 +151,7 @@ MVS migration 161 is part of the implementation base and has documented disposab
 | Scope | Add self-scoped `/me/capabilities`, extend the existing read-only `/admin/access-review` response, and display shadow assignments, permission-grant records and audit evidence in the Security and Content governance screens |
 | Files changed | `apps/api/src/routes/me.ts`, `apps/api/src/routes/content.ts`, `apps/web/src/pages/SecurityPage.tsx`, `apps/web/src/pages/ContentPage.tsx`, `tests/integration/content.test.ts`, `ENHANCEMENTS.md`, this log |
 | Migration | None |
-| Tests | Focused capabilities/access-review integration test passed; typecheck, targeted ESLint and `npm run build:web` passed. The full `content.test.ts` run had 5 passing tests and one unrelated care-team fixture failure (`formatPatientNumber is not a function`); it is not counted as a passing suite. |
+| Tests | At RBAC-006, the full `content.test.ts` run had 5 passing tests and one care-team fixture failure (`formatPatientNumber is not a function`). This historical result is superseded by RBAC-008, where the full file passed all 7 tests on commit `7ceaf17512e52c8c83ec518f19edc97b33a200fc`. |
 | Security | `/me/capabilities` requires an active staff context and returns only the caller's membership rows; admin review requires existing `audit.read` permission and database RLS; audit output omits before/after snapshots; all new capability data is explicitly labeled shadow-only |
 | Commit | `f1567b6` |
 | Status | Complete as a read-only reporting slice; full Phase 1 remains incomplete |
@@ -173,6 +173,22 @@ MVS migration 161 is part of the implementation base and has documented disposab
 | Status | Complete as a shadow-composition slice; full Phase 1 remains incomplete |
 | Blockers | Assignment request/approval/revoke/expiry lifecycle, actor/session integration, broad role/contextual parity review and enforcement acceptance remain |
 | Next step | Implement assignment lifecycle with database-enforced separation of duties and negative authorization tests |
+
+### Step RBAC-008 — Complete shadow lifecycle, scope guards and capability context
+
+| Field | Required information |
+|---|---|
+| Roadmap phase | Phase 1 |
+| Step ID | RBAC-008 |
+| Scope | Add controlled manual responsibility and permission-grant request/decision/revocation APIs; enforce independent review, immutable lifecycle transitions, active membership and scope constraints; expire due shadow records through a restricted jobs function; attach scope-aware persisted composition only to `GET /me/capabilities` |
+| Files changed | `apps/api/src/auth/middleware.ts`, `apps/api/src/auth/session.ts`, `apps/api/src/routes/content.ts`, `apps/api/src/routes/me.ts`, `apps/api/src/types.ts`, `apps/jobs/src/cycle.ts`, `apps/jobs/src/rbac.ts`, `apps/web/src/pages/SecurityPage.tsx`, `packages/authz/src/responsibility-shadow.ts`, `packages/contracts/src/index.ts`, migrations `167`–`170`, and focused tests |
+| Migration | `167`–`170` applied to the local synthetic `medveris_test` database only; no hosted database, staging or production was accessed |
+| Tests | On commit `7ceaf17512e52c8c83ec518f19edc97b33a200fc`: 8 authorization/responsibility unit files, 130 tests passed; `responsibility-shadow-rls.test.ts`, 2 tests passed; `content.test.ts`, 7 tests passed; `npm run typecheck`, targeted ESLint, `npm run build:web`, `npm run build:api` and `git diff --check` passed |
+| Security | Lifecycle records remain shadow-only. Existing role permissions remain authoritative. The scope-aware composition is loaded only for `GET /me/capabilities` and is not consumed by route authorization or RLS. For this lifecycle, `medveris_jobs` receives execution only on `app.expire_rbac_shadow_records()`; migrations 167–170 do not enable protected-route enforcement |
+| Commit | `7ceaf17512e52c8c83ec518f19edc97b33a200fc` |
+| Status | Shadow-mode engineering implementation complete; formal Phase 1 acceptance and independent Security/Product/Clinical review remain pending |
+| Blockers | Contextual actor/resource parity and responsibility permission partitioning require review. The user explicitly deferred a manual or credential-synchronized `staff_designations` workflow on 2026-12-03; designation records remain non-authoritative and table-only |
+| Next step | Record the review and acceptance evidence; keep enforcement disabled. Do not start dependent phases until their Phase 1 review prerequisite is met |
 
 ## Implementation rules
 
