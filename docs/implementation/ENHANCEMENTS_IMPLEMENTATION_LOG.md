@@ -153,8 +153,8 @@ MVS migration 161 is part of the implementation base and has documented disposab
 | Migration | None |
 | Tests | Focused capabilities/access-review integration test passed; typecheck, targeted ESLint and `npm run build:web` passed. The full `content.test.ts` run had 5 passing tests and one unrelated care-team fixture failure (`formatPatientNumber is not a function`); it is not counted as a passing suite. |
 | Security | `/me/capabilities` requires an active staff context and returns only the caller's membership rows; admin review requires existing `audit.read` permission and database RLS; audit output omits before/after snapshots; all new capability data is explicitly labeled shadow-only |
-| Commit | Pending |
-| Status | Functional slice validated; full Phase 1 remains incomplete |
+| Commit | `f1567b6` |
+| Status | Complete as a read-only reporting slice; full Phase 1 remains incomplete |
 | Blockers | Manual responsibility assignment lifecycle, effective actor composition, persisted scopes, broad parity review and enforcement acceptance remain |
 | Next step | Implement lifecycle APIs with independent approval and negative authorization tests; keep enforcement disabled |
 
