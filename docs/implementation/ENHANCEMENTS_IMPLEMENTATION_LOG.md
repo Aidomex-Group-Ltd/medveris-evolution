@@ -105,7 +105,7 @@ MVS migration 161 is part of the implementation base and has documented disposab
 | Migration | None |
 | Tests | Focused responsibility suites: 3 files, 8 tests passed; `npm run typecheck`: passed; targeted ESLint: passed with 0 warnings; `git diff --check`: passed |
 | Security | Shadow metadata only; existing role bundles, authorization paths, routes and database policies are unchanged |
-| Commit | Pending |
+| Commit | `9aa6419fd127bce095c9cad34b8b6917db467e50` |
 | Status | Complete |
 | Blockers | Exact per-responsibility permission partitioning, scope-aware assignments, and contextual shadow parity remain |
 | Next step | Design an exact permission partition with no authority expansion; keep role authorization unchanged |
