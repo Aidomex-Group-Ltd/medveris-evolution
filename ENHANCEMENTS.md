@@ -3,7 +3,7 @@
 - **Document owner:** Medveris Product and Engineering
 - **Status:** Working implementation roadmap; not blanket implementation authorization
 - **Last updated:** 2026-12-03
-- **Revision:** 9
+- **Revision:** 10
 - **Current implementation branch:** `feat/enhancements-implementation`, based on `origin/master` at `555808f097bf3010665bcff744b9060b947db02e`
 - **Implementation baseline inspected:** `origin/master` at `555808f097bf3010665bcff744b9060b947db02e`
 - **Controlled implementation briefing reconciled:** 2026-12-03
@@ -857,6 +857,7 @@ Exit: flags-off staging, smoke/E2E, rollback/restore/monitoring and release reco
 | Phase 0 approval | Latest user response keeps DEC-01–DEC-10 pending and defers DEC-07; a prior approval claim named Tom Developer based on user-reported delegation | Latest response supersedes the approval status; the delegation claim is unverified and is not approval evidence |
 | Phase 0 decision log | The decision log preserves the prior approval claim as historical and records the latest pending status and per-decision questions/options | Treat only the current status section as authoritative; do not infer any product or environment authorization |
 | Assumptions ASM-01/09/10/11 | These identifiers are not present in the inspected tracked roadmap, decision register or available audit material | Obtain the exact source passage and owner before assigning options, status or implementation dependencies |
+| Supplemental platform-audit questions | The platform audit raises ten additional questions; several findings are historical or now have code-level implementations, while external readiness and owner decisions remain unverified | See the AUD-01–AUD-10 provenance crosswalk in `docs/architecture/PHASE0_ENHANCEMENTS_DECISION_LOG.md`; it adds no approvals or implementation authorization |
 | MVS implementation | Migration 161 and MVS slice are present on implementation base `555808f` | Preserve existing implementation; no duplicate schema/generator or hosted backfill |
 | Implementation process | Controlled briefing calls for independently tested, committed slices | Follow dependencies; staging/production and merge remain separately authorized |
 | Hosted patient migration | MVS migration application to hosted environments is unverified | Inspect the authorized environment migration ledger only after separate authorization |
@@ -871,6 +872,7 @@ Exit: flags-off staging, smoke/E2E, rollback/restore/monitoring and release reco
 - All eight phases are represented with status, dependencies and exit criteria.
 - DEC-01–DEC-10 are pending and DEC-07 is deferred; the MVS implementation is explicitly distinguished from product approval.
 - ASM-01/09/10/11 were not found in the repository's tracked roadmap/decision/audit files; their source text is required before they can be resolved.
+- The supplemental AUD-01–AUD-10 crosswalk distinguishes historical audit claims from current repository evidence and leaves owner decisions and external/hosted state unverified.
 - Phase 1 implementation evidence and the user's designation-workflow deferral are recorded; review and enforcement gates remain explicit.
 - Production restrictions are explicit throughout.
 - No application source, migration or deployment instruction is included as authorization.

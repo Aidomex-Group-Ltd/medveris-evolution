@@ -73,6 +73,22 @@
 
 Migration 161 is part of the implementation base and has documented disposable local-test evidence. This does not constitute DEC-07 approval. Hosted migration state remains unverified and unauthorized.
 
+### Step PM-004 — Cross-check supplementary platform-audit questions
+
+| Field | Required information |
+|---|---|
+| Roadmap phase | Phase 0 |
+| Step ID | PM-004 |
+| Scope | Crosswalk the platform audit's ten unresolved questions against current repository evidence; distinguish historical audit claims from implemented code surfaces and unverified external/hosted state without adding approvals or expanding implementation scope |
+| Files changed | `ENHANCEMENTS.md`, `docs/architecture/PHASE0_ENHANCEMENTS_DECISION_LOG.md`, this log |
+| Migration | None |
+| Tests | Documentation consistency review; `git diff --check` |
+| Security | Documentation only; no source, authorization, RLS, provider config, credential, hosted, staging or production behavior changed |
+| Commit | To be recorded after this documentation change is committed |
+| Status | Documentation prepared; commit and post-commit verification pending |
+| Blockers | Owner dispositions and independent review remain pending; external provider and production status were not verified |
+| Next step | Keep all audit follow-ups informational until the authorized owners decide scope and provide evidence |
+
 ## Phase 1 — Responsibility-based RBAC foundation
 
 ### Step RBAC-001 — Add legacy responsibility shadow projection and bundle comparison
