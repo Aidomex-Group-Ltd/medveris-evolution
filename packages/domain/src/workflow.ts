@@ -53,6 +53,89 @@ export function assertRecommendationTransition(from: RecommendationStatus, to: R
   }
 }
 
+/**
+ * Departmental requests route work to an authoritative department (and optional unit) while the
+ * canonical order, prescription, referral or follow-up record keeps its own meaning and history.
+ * Standalone administrative requests are patient-level and must not fabricate an encounter.
+ */
+export const DEPARTMENT_REQUEST_KINDS = ["administrative", "clinical-order", "prescription", "referral", "result-follow-up"] as const;
+export type DepartmentRequestKind = (typeof DEPARTMENT_REQUEST_KINDS)[number];
+
+export const DEPARTMENT_REQUEST_ROUTING_CODES = [
+  "nursing", "maternity", "laboratory", "imaging", "pharmacy", "theatre", "procedure", "finance", "records", "other",
+] as const;
+export type DepartmentRequestRoutingCode = (typeof DEPARTMENT_REQUEST_ROUTING_CODES)[number];
+
+export const DEPARTMENT_REQUEST_STATUSES = ["requested", "accepted", "in-progress", "completed", "declined", "cancelled"] as const;
+export type DepartmentRequestStatus = (typeof DEPARTMENT_REQUEST_STATUSES)[number];
+
+/** Statuses in which a department request still occupies its queue. */
+export const OPEN_DEPARTMENT_REQUEST_STATUSES: readonly DepartmentRequestStatus[] = ["requested", "accepted", "in-progress"];
+
+const departmentRequestTransitions: Record<DepartmentRequestStatus, readonly DepartmentRequestStatus[]> = {
+  requested: ["accepted", "in-progress", "completed", "declined", "cancelled"],
+  accepted: ["in-progress", "completed", "declined", "cancelled"],
+  "in-progress": ["completed", "declined"],
+  completed: [],
+  declined: [],
+  cancelled: [],
+};
+
+export type DepartmentRequestActor = "department" | "requester";
+
+const REQUESTER_REQUEST_STATUSES: readonly DepartmentRequestStatus[] = ["cancelled"];
+const DEPARTMENT_REQUEST_DECISIONS: readonly DepartmentRequestStatus[] = ["accepted", "in-progress", "completed", "declined"];
+
+export function canTransitionDepartmentRequest(from: DepartmentRequestStatus, to: DepartmentRequestStatus): boolean {
+  return departmentRequestTransitions[from]?.includes(to) ?? false;
+}
+
+/**
+ * The receiving department progresses the work; the requesting side may only withdraw it before
+ * work starts. Reassignment, priority and due-date changes are separately authorized updates.
+ */
+export function assertDepartmentRequestTransition(
+  from: DepartmentRequestStatus,
+  to: DepartmentRequestStatus,
+  actor: DepartmentRequestActor,
+): void {
+  if (to === "cancelled" && from === "in-progress") throw new DomainError("Work has started; ask the department to decline it instead");
+  if (!canTransitionDepartmentRequest(from, to)) throw new DomainError(`A ${from} request cannot become ${to}`);
+  const allowed = actor === "requester" ? REQUESTER_REQUEST_STATUSES : DEPARTMENT_REQUEST_DECISIONS;
+  if (!allowed.includes(to)) {
+    throw new DomainError(actor === "requester"
+      ? "Only the receiving department can accept, start, complete or decline this request"
+      : "Only the requesting side can cancel this request; decline it instead");
+  }
+}
+
+/** Deterministic overdue/escalation evaluation so every queue and report agrees. */
+export function departmentRequestIsOverdue(
+  status: DepartmentRequestStatus | string,
+  dueAt: string | Date | null | undefined,
+  now: Date = new Date(),
+): boolean {
+  if (!dueAt) return false;
+  if (!OPEN_DEPARTMENT_REQUEST_STATUSES.includes(status as DepartmentRequestStatus)) return false;
+  const due = dueAt instanceof Date ? dueAt : new Date(dueAt);
+  if (Number.isNaN(due.getTime())) return false;
+  return due.getTime() < now.getTime();
+}
+
+/** An open request at or within `windowMs` of its due time needs escalation attention. */
+export function departmentRequestNeedsEscalation(
+  status: DepartmentRequestStatus | string,
+  dueAt: string | Date | null | undefined,
+  now: Date = new Date(),
+  windowMs = 60 * 60 * 1000,
+): boolean {
+  if (!dueAt) return false;
+  if (!OPEN_DEPARTMENT_REQUEST_STATUSES.includes(status as DepartmentRequestStatus)) return false;
+  const due = dueAt instanceof Date ? dueAt : new Date(dueAt);
+  if (Number.isNaN(due.getTime())) return false;
+  return due.getTime() - now.getTime() <= windowMs;
+}
+
 export const BILLABLE_ITEM_TYPES = ["service", "procedure", "supply", "pharmacy-item"] as const;
 export type BillableItemType = (typeof BILLABLE_ITEM_TYPES)[number];
 

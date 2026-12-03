@@ -413,6 +413,21 @@ export interface QueueItem extends Recommendation {
   visit: { id: string; state: string; reason: string | null; openedAt: string };
 }
 
+export interface DepartmentQueueRequest {
+  id: string;
+  routingCode: string;
+  requestKind: string;
+  description: string;
+  priority: "routine" | "urgent" | "emergency";
+  status: RecommendationStatus;
+  dueAt: string | null;
+  overdue: boolean;
+  assignedTo: string | null;
+  version: number;
+  createdAt: string;
+  patient: { id: string; publicId: string; patientNumber?: string | null; givenName: string; familyName: string };
+}
+
 export interface VisitBoardEntry {
   id: string;
   state: string;

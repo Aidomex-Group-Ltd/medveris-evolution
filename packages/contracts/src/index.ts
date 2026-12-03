@@ -3,6 +3,9 @@ import {
   BILLABLE_ITEM_TYPES,
   CARE_LEVEL_CODES,
   CATALOGUE_CATEGORIES,
+  DEPARTMENT_REQUEST_KINDS,
+  DEPARTMENT_REQUEST_ROUTING_CODES,
+  DEPARTMENT_REQUEST_STATUSES,
   FACILITY_PRICE_CURRENCIES,
   HMIS_AGE_BANDS,
   HMIS_METRICS,
@@ -1125,6 +1128,72 @@ export const recommendationTransitionSchema = z.object({
 });
 
 export const workQueueQuerySchema = z.object({
+  status: z.enum(["open", "completed", "closed", "all"]).default("open"),
+  limit: z.coerce.number().int().min(1).max(200).default(100),
+});
+
+// ---------------------------------------------------------------- departmental requests
+
+/**
+ * A departmental request routes work to an authoritative department. Clinical kinds must carry a
+ * canonical record; administrative kinds are patient-level and never fabricate an encounter.
+ */
+export const departmentRequestCreateSchema = z.object({
+  patientId: uuidSchema,
+  encounterId: uuidSchema.nullable().optional(),
+  departmentId: uuidSchema,
+  unitId: uuidSchema.nullable().optional(),
+  routingCode: z.enum(DEPARTMENT_REQUEST_ROUTING_CODES),
+  requestKind: z.enum(DEPARTMENT_REQUEST_KINDS).default("administrative"),
+  description: z.string().trim().min(2).max(300),
+  instructions: z.string().trim().max(4000).optional().or(z.literal("")),
+  authorizationBasis: z.string().trim().min(5).max(1000).optional().or(z.literal("")),
+  authorizingClinicianId: uuidSchema.nullable().optional(),
+  serviceOrderId: uuidSchema.nullable().optional(),
+  medicationOrderId: uuidSchema.nullable().optional(),
+  pharmacyPrescriptionId: uuidSchema.nullable().optional(),
+  referralId: uuidSchema.nullable().optional(),
+  followUpId: uuidSchema.nullable().optional(),
+  priority: z.enum(["routine", "urgent", "emergency"]).default("routine"),
+  assignedTo: uuidSchema.nullable().optional(),
+  dueAt: z.string().datetime({ offset: true }).nullable().optional(),
+  escalationPolicy: z.string().trim().max(200).optional().or(z.literal("")),
+  source: z.enum(["staff", "patient", "external", "system"]).default("staff"),
+});
+
+export const departmentRequestUpdateSchema = z.object({
+  expectedVersion: z.number().int().min(1),
+  priority: z.enum(["routine", "urgent", "emergency"]).optional(),
+  instructions: z.string().trim().max(4000).optional().or(z.literal("")),
+  dueAt: z.string().datetime({ offset: true }).nullable().optional(),
+  escalationPolicy: z.string().trim().max(200).optional().or(z.literal("")),
+});
+
+export const departmentRequestTransitionSchema = z.object({
+  status: z.enum(DEPARTMENT_REQUEST_STATUSES),
+  expectedVersion: z.number().int().min(1),
+  note: z.string().trim().max(4000).optional().or(z.literal("")),
+});
+
+export const departmentRequestAssignSchema = z.object({
+  expectedVersion: z.number().int().min(1),
+  assigneeUserId: uuidSchema.nullable(),
+  note: z.string().trim().max(2000).optional().or(z.literal("")),
+});
+
+export const departmentRequestQuerySchema = z.object({
+  patientId: uuidSchema.optional(),
+  departmentId: uuidSchema.optional(),
+  assignedTo: uuidSchema.optional(),
+  routingCode: z.enum(DEPARTMENT_REQUEST_ROUTING_CODES).optional(),
+  requestKind: z.enum(DEPARTMENT_REQUEST_KINDS).optional(),
+  priority: z.enum(["routine", "urgent", "emergency"]).optional(),
+  status: z.enum(["open", "completed", "closed", "all"]).default("open"),
+  overdue: z.enum(["true", "false"]).optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(100),
+});
+
+export const departmentQueueQuerySchema = z.object({
   status: z.enum(["open", "completed", "closed", "all"]).default("open"),
   limit: z.coerce.number().int().min(1).max(200).default(100),
 });
