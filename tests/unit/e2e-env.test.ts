@@ -54,11 +54,11 @@ describe("loadE2eEnv", () => {
 
   it("allows CI-provided env vars without .env.test and forces test-only TOTP helper on", async () => {
     const dir = makeDir();
-    const env = { ...baseEnv(), DEV_SHOW_TOTP_SECRETS: "false" };
+    const env: NodeJS.ProcessEnv = { ...baseEnv(), DEV_SHOW_TOTP_SECRETS: "false" };
     const result = await loadE2eEnv(dir, env);
     expect(result.loadedEnvFile).toBeNull();
-    expect(env.APP_ENV).toBe("test");
-    expect(env.DEV_SHOW_TOTP_SECRETS).toBe("true");
+    expect(env["APP_ENV"]).toBe("test");
+    expect(env["DEV_SHOW_TOTP_SECRETS"]).toBe("true");
   });
 
   it("throws a useful error when required vars are missing and no env file exists", async () => {
