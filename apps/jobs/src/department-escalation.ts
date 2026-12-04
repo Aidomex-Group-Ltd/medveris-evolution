@@ -2,6 +2,7 @@ import type { Sql, Tx } from "@medveris/db";
 import { withContext } from "@medveris/db";
 import { departmentRequestNeedsEscalation, OPEN_DEPARTMENT_REQUEST_STATUSES } from "@medveris/domain";
 import { errorFields, logEvent, metric } from "@medveris/platform";
+import type { DispatchResult, OutboxEvent } from "./outbox.js";
 
 /**
  * Escalation sweep for open departmental requests.
@@ -106,6 +107,39 @@ async function escalateTenant(tx: Tx, tenantId: string, now: Date): Promise<numb
     escalated += 1;
   }
   return escalated;
+}
+
+/**
+ * Delivery half of the escalation: turns a `department.request.escalated` outbox event into inbox
+ * rows for the receiving department's leads (facility administrators when no lead is assigned).
+ *
+ * The dedupe key is the same request/due-date pair the sweep uses, so a redelivered event or a
+ * replayed outbox row cannot notify twice. The text is aggregate-only: it names the routing code,
+ * priority and due time, never a patient or a free-text request description.
+ */
+export async function handleDepartmentEscalationNotification(sql: Sql, event: OutboxEvent): Promise<DispatchResult> {
+  const requestId = event.aggregateId;
+  if (!event.tenantId || !requestId) return { handled: true, detail: "department-escalation-missing-scope" };
+  const payload = event.payload;
+  const routingCode = typeof payload.routingCode === "string" ? payload.routingCode : "department";
+  const priority = typeof payload.priority === "string" ? payload.priority : "routine";
+  const dueAt = typeof payload.dueAt === "string" ? payload.dueAt : null;
+  const dedupeKey = `department-escalation:${requestId}:${dueAt ?? "unknown"}`;
+  const title = `Overdue ${routingCode} request`;
+  const body = dueAt
+    ? `A ${priority} request in the ${routingCode} queue passed its due time of ${dueAt}. Review it in the department queue.`
+    : `A ${priority} request in the ${routingCode} queue is overdue. Review it in the department queue.`;
+
+  const rows = await withContext(sql, { tenantId: event.tenantId, actorKind: "system" }, (tx) => tx`
+    select app.enqueue_department_escalation_notification(
+      ${event.tenantId}, ${requestId}, ${title}, ${body}, ${dedupeKey}
+    ) as recipients`);
+  const recipients = Number(rows[0]?.recipients ?? 0);
+  if (recipients) metric("jobs.department_escalation_notifications", recipients, {});
+  return {
+    handled: true,
+    detail: recipients ? `department-escalation-notified:${recipients}` : "department-escalation-no-new-recipients",
+  };
 }
 
 export async function maybeEscalateDepartmentRequests(

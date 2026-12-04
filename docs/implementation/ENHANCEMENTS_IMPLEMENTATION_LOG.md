@@ -285,6 +285,22 @@ Migration 161 is part of the implementation base and has documented disposable l
 | Blockers | Playwright execution in CI; Clinical/Operations/Security sign-off of DEC-03; Phase 1 reviewer sign-off |
 | Next step | Run the department journey in CI, then record remaining Phase 1 review outcomes before Phase 3 decisions |
 
+### Step DEPT-004 — Deliver escalations to the inbox and execute the cross-department journey
+
+| Field | Required information |
+|---|---|
+| Roadmap phase | Phase 2 |
+| Step ID | DEPT-004 |
+| Scope | Turn `department.request.escalated` into durable inbox notifications through the outbox consumer; compose a dispatcher that handles both AI and escalation work; fix the journey's legal-acceptance gate and execute it in Chromium |
+| Files changed | `apps/jobs/src/department-escalation.ts`, `apps/jobs/src/dispatch.ts` (new), `apps/jobs/src/ai.ts`, `apps/jobs/src/index.ts`, `apps/api/src/worker.ts`, `packages/db/migrations/174_department_escalation_notifications.sql` (new), `tests/integration/department-escalation-notifications.test.ts` (new), `tests/integration/ai-jobs.test.ts`, `tests/e2e/department-requests.spec.ts`, `ENHANCEMENTS.md`, this log |
+| Migration | `174_department_escalation_notifications.sql` adds the `department-escalation` notification kind, the SECURITY DEFINER helper `app.enqueue_department_escalation_notification`, and read access for its owner. Applied only to the local synthetic `medveris_test` database |
+| Tests | `department-escalation-notifications.test.ts`: 2 passed (lead-only delivery, admin fallback, RLS visibility, consumer dedupe, replayed-event dedupe); `ai-jobs.test.ts` and `department-escalation.test.ts`: 4 passed after the dispatcher change; `tests/e2e/department-requests.spec.ts`: 1 journey passed in Chromium (39.6s); `npm run typecheck`: passed |
+| Security | Recipients are the department's active leads via `staff_persons`/`engagements`/`department_assignments`, falling back to facility administrators only when no lead is assigned. The helper is owned by `medveris_exchange` and `EXECUTE` is granted to the jobs and runtime roles, so the jobs role gains no workforce-table access. Notification text contains routing code, priority and due time only. The dedupe key is the request/due-date pair, so redelivery and replay cannot notify twice. No hosted migration, deployment or staging change; legacy role authorization is unchanged |
+| Commit | `DEPT-004` |
+| Status | Escalation delivery is exercised end to end through the real queue consumer and the journey is browser-verified locally. Phase 1 formal acceptance and DEC-03 named sign-off remain outstanding |
+| Blockers | Independent Phase 1 reviewer outcomes; DEC-03 Clinical/Operations/Security sign-off; CI scheduling of the Playwright journey |
+| Next step | Record reviewer and DEC-03 sign-offs, then schedule the journey in CI |
+
 ## Implementation rules
 
 - Preserve `tests/unit/e2e-env.test.ts` unchanged in implementation commits.

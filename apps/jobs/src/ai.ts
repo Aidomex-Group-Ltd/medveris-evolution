@@ -3,7 +3,7 @@ import { withContext } from "@medveris/db";
 import { runAi, type AiDependencies, type AiModelConfig, type AiRunInput } from "@medveris/ai";
 import { clinicalAiPrompt } from "@medveris/domain";
 import { errorFields, logEvent, metric } from "@medveris/platform";
-import { dispatchLocalEvent, type DispatchResult, type OutboxEvent } from "./outbox.js";
+import type { DispatchResult, OutboxEvent } from "./outbox.js";
 
 /**
  * Inference for AI jobs runs off the request path: the API only records the request and an outbox
@@ -67,11 +67,6 @@ export async function handleAiJobRequested(sql: Sql, runtime: AiJobRuntime | und
     // Retryable outage: surface to the outbox so the dead-letter path applies if it keeps failing.
     throw error;
   }
-}
-
-export function aiAwareDispatch(sql: Sql, runtime: AiJobRuntime | undefined): (event: OutboxEvent) => Promise<DispatchResult> {
-  return async (event: OutboxEvent) =>
-    event.eventType === "ai.job.requested" ? handleAiJobRequested(sql, runtime, event) : dispatchLocalEvent(event);
 }
 
 /**

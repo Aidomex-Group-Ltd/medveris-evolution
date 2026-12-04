@@ -203,8 +203,8 @@ Enforcement must remain disabled until shadow parity is demonstrated and approve
 - Migration 171 adds a standalone-capable request model with an optional encounter and ten routing codes.
 - `apps/api/src/routes/department-requests.ts` creates, lists, reads, updates, assigns and transitions requests with idempotency, optimistic versions and an append-only event trail; `GET /department-queues` and `GET /department-queues/:departmentId` are the authoritative queues.
 - `/work-queues/:department` preserves its existing `items` and additionally returns matching `requests` for compatibility.
-- Assignment/ownership, due dates and computed overdue/escalation flags are implemented; the scheduled escalation sweep appends one `escalated` event and outbox notification per request and due date.
-- The department work-queue page renders and transitions requests; a cross-department browser journey exists.
+- Assignment/ownership, due dates and computed overdue/escalation flags are implemented; the scheduled escalation sweep appends one `escalated` event and outbox notification per request and due date, and the outbox consumer turns that event into inbox rows for the department's active leads (facility administrators when no lead is assigned).
+- The department work-queue page renders and transitions requests; the cross-department browser journey passes against the local synthetic test database.
 
 **Missing or partial**
 
@@ -329,19 +329,22 @@ The new suite covers standalone request creation without an encounter, idempoten
 
 **Phase 1 review and Phase 2 completion verification (2026-12-04)**
 
-Verified locally against the synthetic `medveris_test` database with migrations `172` and `173` applied only there.
+Verified locally against the synthetic `medveris_test` database with migrations `172`–`174` applied only there.
 
 | Check | Result |
 |---|---|
 | Authorization/responsibility unit files, including the contextual parity matrix | 7 files, 69 tests passed |
 | `tests/integration/responsibility-shadow-rls.test.ts` | 2 tests passed |
 | `tests/integration/rbac-scope-containment.test.ts` (new) | 3 tests passed |
-| `tests/integration/department-escalation.test.ts` (new) | 1 test passed |
+| `tests/integration/department-escalation.test.ts` | 1 test passed |
+| `tests/integration/department-escalation-notifications.test.ts` (new) | 2 tests passed |
+| `tests/integration/ai-jobs.test.ts` and `department-escalation.test.ts` (dispatch regression) | 4 tests passed |
+| `tests/e2e/department-requests.spec.ts` (Chromium, local synthetic database) | 1 journey passed (39.6s) |
 | `npm run typecheck` | Passed |
 | Targeted ESLint on changed files | Passed |
 | `git diff --check` | Passed |
 
-Commits: `3f698cf` (contextual parity and database containment) and `88079f8` (escalation sweep and cross-department journey). The new Playwright journey `tests/e2e/department-requests.spec.ts` was typechecked and linted but **not executed**: this environment has no Chrome/Playwright browser installed, so cross-department queue behaviour is not yet browser-verified. The full repository/release suite was not run.
+Commits: `3f698cf` (contextual parity and database containment) and `88079f8` (escalation sweep and cross-department journey), followed by `DEPT-004` (escalation notification delivery). The Playwright journey `tests/e2e/department-requests.spec.ts` was executed against the local synthetic test database with Chromium and passed (1 journey, 39.6s): a clinician raises a laboratory and a pharmacy request for one patient, each receiving queue shows only its own request, both accept it, and the requester sees both accepted. CI wiring for the journey is still required. The full repository/release suite was not run.
 
 **Existing test infrastructure**
 
@@ -353,8 +356,7 @@ Commits: `3f698cf` (contextual parity and database containment) and `88079f8` (e
 **Missing tests**
 
 - Responsibility catalog and assignment lifecycle (covered by unit and integration tests; formal reviewer acceptance remains).
-- Department-queue browser journey execution in CI (the spec exists but was not run here).
-- Escalation delivery: notification consumption of `department.request.escalated` is not yet exercised end to end.
+- Department-queue browser journey execution in CI (the spec passes locally; CI scheduling is not configured).
 - Patient workspace, visibility and discovery.
 - Universal billing calculation/idempotency/snapshots/numbering.
 - Workflows A-G.
@@ -367,7 +369,7 @@ Commits: `3f698cf` (contextual parity and database containment) and `88079f8` (e
 |---|---|---|---|---|
 | 0 | Governance, approvals and baseline | **DEC-01–10 pending; DEC-07 deferred; not approved** | Owner decisions and evidence | Each decision has an accountable owner, recorded disposition and required evidence; baseline and known test finding documented |
 | 1 | RBAC and responsibility foundation | **Shadow-mode core, contextual parity and database containment implemented; designation deferral accepted; independent sign-off and formal acceptance pending; enforcement off** | DEC-01/02 pending; named Security/Product/Clinical reviewers required | Lifecycle, persistence, scope, expiry, `/me`, access-review, contextual parity and containment tests pass; designation deferral recorded; Security/Product/Clinical review signatures recorded; enforcement remains off |
-| 2 | Departmental requests and workflows | **API, lifecycle, queues, UI, escalation sweep and cross-department journey implemented; DEC-03 selected with role sign-off pending; journey not yet executed in CI** | Phase 1 formal acceptance; DEC-03 role sign-off | Request kinds/transitions, standalone support, queues, negative authorization tests, deterministic due/escalation behaviour and the queue journey pass |
+| 2 | Departmental requests and workflows | **API, lifecycle, queues, UI, escalation sweep, notification delivery and cross-department journey implemented; journey passed locally in Chromium; DEC-03 selected with role sign-off pending** | Phase 1 formal acceptance; DEC-03 role sign-off | Request kinds/transitions, standalone support, queues, negative authorization tests, deterministic due/escalation behaviour and the queue journey pass |
 | 3 | Patient identity, discovery and workspace | **Existing MVS identifier slice; DEC-07 deferred and remaining scope incomplete** | DEC-07/08 pending; Phase 2 | Authorized identifier/alias architecture is recorded; workspace/discovery/visibility/consent/merge tests pass |
 | 4 | Universal billing | **Legacy billing exists; enhancement scope incomplete** | DEC-05/09/10 pending and finance approval | Single invoice engine, policy, documents, terms and reconciliation pass |
 | 5 | UI consolidation | **Not started** | DEC-06 and Phases 2-4 | Six-area navigation, workspaces, redirects, parity and accessibility pass |
@@ -545,9 +547,9 @@ The API slice is now implemented in `apps/api/src/routes/department-requests.ts`
 - `POST /department-requests/:id/assign` assigns or clears an active staff member and records assigned/reassigned events.
 - `GET /department-queues` and `GET /department-queues/:departmentId` expose authoritative `department_id` queues; `/work-queues/:department` now also returns `requests` for laboratory, imaging, theatre, pharmacy, procedure/nursing/maternity and other routing codes without changing its existing `items`.
 
-Due and escalation flags are computed deterministically from `due_at` and status (`departmentRequestIsOverdue`, `departmentRequestNeedsEscalation`) rather than stored, so queue, detail and future reports cannot disagree. The department work-queue page renders and transitions these requests. The scheduled sweep in `apps/jobs/src/department-escalation.ts` appends one `escalated` event and one `department.request.escalated` outbox event per request and due date without changing the request or its version, and `tests/e2e/department-requests.spec.ts` exercises a cross-department journey (present but not executed in this environment).
+Due and escalation flags are computed deterministically from `due_at` and status (`departmentRequestIsOverdue`, `departmentRequestNeedsEscalation`) rather than stored, so queue, detail and future reports cannot disagree. The department work-queue page renders and transitions these requests. The scheduled sweep in `apps/jobs/src/department-escalation.ts` appends one `escalated` event and one `department.request.escalated` outbox event per request and due date without changing the request or its version. The outbox dispatcher (`apps/jobs/src/dispatch.ts`) routes that event to `handleDepartmentEscalationNotification`, which writes durable inbox rows through the SECURITY DEFINER helper `app.enqueue_department_escalation_notification` (migration 174) for the department's active leads, falling back to facility administrators when no lead is assigned. The notification text carries routing code, priority and due time only, and the request/due-date dedupe key means redelivery or replay cannot notify twice. `tests/e2e/department-requests.spec.ts` exercises a cross-department journey and passed when executed locally in Chromium.
 
-DEC-03 is selected by user direction recorded 2026-12-04: authoritative `department_id` with the routing code retained as a compatibility key. Named Clinical/Operations/Security sign-off is still required before any production department catalogue or routing migration. Formal Phase 1 acceptance is still pending; this work does not authorize responsibility-based enforcement or replace legacy role authorization. Migrations 171–173 were applied only to the local synthetic `medveris_test` database.
+DEC-03 is selected by user direction recorded 2026-12-04: authoritative `department_id` with the routing code retained as a compatibility key. Named Clinical/Operations/Security sign-off is still required before any production department catalogue or routing migration. Formal Phase 1 acceptance is still pending; this work does not authorize responsibility-based enforcement or replace legacy role authorization. Migrations 171–174 were applied only to the local synthetic `medveris_test` database.
 
 ## Queues
 

@@ -3,7 +3,8 @@ import { CircuitOpenError, errorFields, logEvent } from "@medveris/platform";
 import { runJobsCycle } from "../../jobs/src/cycle.js";
 import { syncContentFeeds } from "../../jobs/src/feeds/sync.js";
 import { consumeDeadLetters, consumeJobBatch, deadLetterJobIds, type QueueBatch } from "../../jobs/src/queue.js";
-import { aiAwareDispatch, type AiJobRuntime } from "../../jobs/src/ai.js";
+import { type AiJobRuntime } from "../../jobs/src/ai.js";
+import { outboxDispatch } from "../../jobs/src/dispatch.js";
 import { createOllamaClient, createLiveOllamaClient } from "./integrations/ollama.js";
 import { loadConfig, type AppConfig } from "./config.js";
 import { createApp } from "./app.js";
@@ -294,7 +295,7 @@ export default {
         realtimeEventTypes: config.realtime.eventTypes,
         relayBatchSize: config.jobs.relayBatchSize,
         perTenantBatchLimit: config.jobs.perTenantBatchLimit,
-        dispatch: aiAwareDispatch(sql, aiJobRuntime(config)),
+        dispatch: outboxDispatch(sql, aiJobRuntime(config)),
       });
       if (result.checkpointError) {
         console.error(JSON.stringify({ event: "checkpoint_failed", message: result.checkpointError }));
@@ -360,7 +361,7 @@ export default {
         dlq: env.JOBS_DLQ ?? null,
         realtime: env.REALTIME && config.realtime.enabled ? new DurableRealtimePublisher(env.REALTIME) : null,
         realtimeEventTypes: config.realtime.eventTypes,
-        dispatch: aiAwareDispatch(sql, aiJobRuntime(config)),
+        dispatch: outboxDispatch(sql, aiJobRuntime(config)),
       });
       logEvent("info", "job_batch", { queue: batch.queue, messages: batch.messages.length, ...counts });
     } catch (error) {
