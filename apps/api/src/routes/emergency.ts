@@ -7,7 +7,7 @@ import {
   uuidSchema,
 } from "@medveris/contracts";
 import { assertEmergencyAccess } from "@medveris/authz";
-import { canTransitionEncounter, randomPatientPublicId, type EncounterState } from "@medveris/domain";
+import { canTransitionEncounter, localMedicalRecordNumber, randomPatientPublicId, type EncounterState } from "@medveris/domain";
 import type { Tx } from "@medveris/db";
 import { requireStaff, withStaffActor } from "../auth/middleware.js";
 import { requestActor, requestAudit, requireRows } from "../lib/actor.js";
@@ -111,8 +111,9 @@ emergencyRoutes.post("/emergency/cases", async (c) => {
           'temporary-emergency', ${auth.activeTenant!.id})
       `;
       await tx`
-        insert into tenant_patient_links (id, tenant_id, patient_id)
-        values (${crypto.randomUUID()}, ${auth.activeTenant!.id}, ${patientId})
+        insert into tenant_patient_links (id, tenant_id, patient_id, local_mrn)
+        values (${crypto.randomUUID()}, ${auth.activeTenant!.id}, ${patientId},
+          ${localMedicalRecordNumber(auth.activeTenant!.slug, publicId)})
       `;
     }
     if (body.assignedUserId) await ensureClinicalMember(tx, auth.activeTenant!.id, body.assignedUserId, "Assigned clinician");

@@ -13,7 +13,7 @@ import {
   newbornStatusUpdateSchema,
   uuidSchema,
 } from "@medveris/contracts";
-import { validateLabourObservation } from "@medveris/domain";
+import { localMedicalRecordNumber, randomPatientPublicId, validateLabourObservation } from "@medveris/domain";
 import { assertWardAccess } from "@medveris/authz";
 import { requireStaff, withStaffActor } from "../auth/middleware.js";
 import { requestActor, requestAudit, requireRows } from "../lib/actor.js";
@@ -340,9 +340,21 @@ maternityRoutes.post("/maternity/newborns/:newbornId/patient", async (c) => {
     if (String(newborn.episode_id) !== String(body.episodeId)) throw new ValidationError("The episode id does not match the newborn record");
     // Create the newborn as a separate patient in the same facility.
     const patientId = newbornPatientId;
+    let publicId = randomPatientPublicId();
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const [clash] = await tx`select 1 from patients where public_id = ${publicId}`;
+      if (!clash) break;
+      publicId = randomPatientPublicId();
+    }
     await tx`
-      insert into patients (id, created_tenant_id, given_name, family_name, date_of_birth, sex, identity_confidence, assisted_without_contact_details, created_by, created_at, updated_at)
-      values (${patientId}, ${auth.activeTenant!.id}, ${body.givenName}, ${body.familyName}, ${new Date(body.dateOfBirth)}, ${body.sex}, ${body.identityConfidence}, false, ${auth.user.id}, now(), now())
+      insert into patients (id, public_id, created_tenant_id, given_name, family_name, date_of_birth, sex, identity_confidence, assisted_without_contact_details, created_by, created_at, updated_at)
+      values (${patientId}, ${publicId}, ${auth.activeTenant!.id}, ${body.givenName}, ${body.familyName}, ${new Date(body.dateOfBirth)}, ${body.sex}, ${body.identityConfidence}, false, ${auth.user.id}, now(), now())
+    `;
+    await tx`
+      insert into tenant_patient_links (id, tenant_id, patient_id, local_mrn)
+      values (${crypto.randomUUID()}, ${auth.activeTenant!.id}, ${patientId},
+        ${localMedicalRecordNumber(auth.activeTenant!.slug, publicId)})
+      on conflict (tenant_id, patient_id) do nothing
     `;
     await tx`
       update newborn_records set patient_id = ${patientId}, born_at = coalesce(${body.bornAt ? new Date(body.bornAt) : null}, born_at), weight_g = coalesce(${body.weightG ?? null}, weight_g), apgar_1 = coalesce(${body.apgar1 ?? null}, apgar_1), apgar_5 = coalesce(${body.apgar5 ?? null}, apgar_5), feeding = coalesce(${body.feeding || null}, feeding), notes = coalesce(${body.notes || null}, notes), updated_at = now()
