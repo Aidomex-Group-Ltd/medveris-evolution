@@ -13,13 +13,15 @@ import {
   newbornStatusUpdateSchema,
   uuidSchema,
 } from "@medveris/contracts";
-import { validateLabourObservation } from "@medveris/domain";
+import { localMedicalRecordNumber, randomPatientPublicId, validateLabourObservation } from "@medveris/domain";
 import { assertWardAccess } from "@medveris/authz";
 import { requireStaff, withStaffActor } from "../auth/middleware.js";
 import { requestActor, requestAudit, requireRows } from "../lib/actor.js";
 import { ensureMatch, parseJson } from "../lib/http.js";
 import { writeAudit, writeOutbox } from "../lib/audit.js";
 import { ConflictError, ValidationError } from "../lib/errors.js";
+import { retryOnUniqueViolation } from "../lib/idempotency.js";
+import { allocatePatientNumber } from "../services/patient-identity.js";
 import type { AppEnv } from "../types.js";
 
 export const maternityRoutes = new Hono<AppEnv>();
@@ -258,7 +260,7 @@ maternityRoutes.get("/maternity/episodes/:id/alerts", async (c) => {
        where la.episode_id = ${id}
        order by la.recorded_at desc
     `;
-    return { episodeId: id, patientId: String(episode.patient_id), alerts };
+    return { episodeId: id, patientId: String(episode.patientId), alerts };
   });
   await withStaffActor(c, async (tx) => writeAudit(tx, c.get("deps").config, requestAudit(c, "maternity.alerts.read", {
     subjectPatientId: String(data.patientId), resourceType: "LabourAlert", resourceId: id,
@@ -285,7 +287,7 @@ maternityRoutes.post("/maternity/episodes/:id/alerts", async (c) => {
       values (${alertId}, ${auth.activeTenant!.id}, ${id}, ${body.alert}, ${body.severity}, ${body.source}, ${body.note || null}, ${auth.user.id})
     `;
     await writeAudit(tx, c.get("deps").config, requestAudit(c, "maternity.alert.record", {
-      subjectPatientId: String(episode.patient_id), resourceType: "LabourAlert", resourceId: alertId,
+      subjectPatientId: String(episode.patientId), resourceType: "LabourAlert", resourceId: alertId,
       metadata: { severity: body.severity, source: body.source },
     }));
   });
@@ -313,7 +315,7 @@ maternityRoutes.patch("/maternity/newborns/:newbornId/status", async (c) => {
        where id = ${newbornId}
     `;
     await writeAudit(tx, c.get("deps").config, requestAudit(c, "maternity.newborn.status", {
-      subjectPatientId: String(newborn.patient_id), resourceType: "NewbornRecord", resourceId: newbornId,
+      subjectPatientId: String(newborn.patientId), resourceType: "NewbornRecord", resourceId: newbornId,
       metadata: { status: body.status },
     }));
   });
@@ -329,31 +331,50 @@ maternityRoutes.post("/maternity/newborns/:newbornId/patient", async (c) => {
   const auth = c.get("auth")!;
   const newbornId = uuidSchema.parse(c.req.param("newbornId"));
   const body = await parseJson(c, newbornPatientCreateSchema);
-  const newbornPatientId = crypto.randomUUID();
-  await withStaffActor(c, async (tx) => {
+  const result = await retryOnUniqueViolation(async () => withStaffActor(c, async (tx) => {
     const newborn = await requireRows(await tx`
       select nr.id, nr.tenant_id, nr.episode_id, nr.patient_id, nr.status, e.patient_id as mother_patient_id
         from newborn_records nr join maternity_episodes e on e.id = nr.episode_id
        where nr.id = ${newbornId} and nr.tenant_id = ${auth.activeTenant!.id}
+       for update
     `, "Newborn record not found");
-    if (newborn.patient_id) throw new ConflictError("A patient identity is already linked to this newborn record");
-    if (String(newborn.episode_id) !== String(body.episodeId)) throw new ValidationError("The episode id does not match the newborn record");
+    if (newborn.patientId) throw new ConflictError("A patient identity is already linked to this newborn record");
+    if (String(newborn.episodeId) !== String(body.episodeId)) throw new ValidationError("The episode id does not match the newborn record");
     // Create the newborn as a separate patient in the same facility.
-    const patientId = newbornPatientId;
+    const patientId = crypto.randomUUID();
+    let publicId = randomPatientPublicId();
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const [clash] = await tx`select 1 from patients where public_id = ${publicId}`;
+      if (!clash) break;
+      if (attempt === 4) throw new ConflictError("Unable to allocate a unique patient public ID");
+      publicId = randomPatientPublicId();
+    }
+    const allocation = await allocatePatientNumber(tx, auth.activeTenant!.id);
     await tx`
-      insert into patients (id, created_tenant_id, given_name, family_name, date_of_birth, sex, identity_confidence, assisted_without_contact_details, created_by, created_at, updated_at)
-      values (${patientId}, ${auth.activeTenant!.id}, ${body.givenName}, ${body.familyName}, ${new Date(body.dateOfBirth)}, ${body.sex}, ${body.identityConfidence}, false, ${auth.user.id}, now(), now())
+      insert into patients (id, public_id, patient_number, patient_number_tenant_id, patient_number_assigned_at, created_tenant_id, given_name, family_name, date_of_birth, sex, identity_confidence, identity_evidence, created_via)
+      values (${patientId}, ${publicId}, ${allocation.patientNumber}, ${auth.activeTenant!.id}, now(), ${auth.activeTenant!.id}, ${body.givenName}, ${body.familyName}, ${body.dateOfBirth}, ${body.sex}, ${body.identityConfidence}, 'Newborn registered from maternity episode', 'assisted-registration')
+    `;
+    // The link is required; do not silently omit it. A conflict here is a retryable race.
+    await tx`
+      insert into tenant_patient_links (id, tenant_id, patient_id, local_mrn)
+      values (${crypto.randomUUID()}, ${auth.activeTenant!.id}, ${patientId},
+        ${localMedicalRecordNumber(auth.activeTenant!.slug, publicId)})
     `;
     await tx`
-      update newborn_records set patient_id = ${patientId}, born_at = coalesce(${body.bornAt ? new Date(body.bornAt) : null}, born_at), weight_g = coalesce(${body.weightG ?? null}, weight_g), apgar_1 = coalesce(${body.apgar1 ?? null}, apgar_1), apgar_5 = coalesce(${body.apgar5 ?? null}, apgar_5), feeding = coalesce(${body.feeding || null}, feeding), notes = coalesce(${body.notes || null}, notes), updated_at = now()
+      update newborn_records set patient_id = ${patientId}, born_at = coalesce(${body.bornAt ? new Date(body.bornAt) : null}, born_at), weight_g = coalesce(${body.weightG ?? null}, weight_g), apgar_1 = coalesce(${body.apgar1 ?? null}, apgar_1), apgar_5 = coalesce(${body.apgar5 ?? null}, apgar_5), feeding = coalesce(${body.feeding || null}, feeding), notes = coalesce(${body.notes || null}, notes)
        where id = ${newbornId}
     `;
     await writeAudit(tx, c.get("deps").config, requestAudit(c, "maternity.newborn.patient.create", {
-      subjectPatientId: String(newborn.mother_patient_id), resourceType: "Patient", resourceId: patientId,
-      metadata: { newbornRecordId: newbornId, linkedFromEpisodeId: body.episodeId },
+      subjectPatientId: String(newborn.motherPatientId), resourceType: "Patient", resourceId: patientId,
+      metadata: { newbornRecordId: newbornId, linkedFromEpisodeId: body.episodeId, patientNumber: allocation.patientNumber },
     }));
-  });
-  return c.json({ ok: true, patientId: newbornPatientId }, 201);
+    return { patientId, patientNumber: allocation.patientNumber, publicId };
+  }), (constraint) =>
+    constraint === "patients_public_id_key" ||
+    constraint === "tenant_local_mrn_unique" ||
+    constraint === "tenant_patient_links_tenant_id_patient_id_key" ||
+    constraint === "patients_patient_number_unique");
+  return c.json({ ok: true, patientId: result.patientId, patientNumber: result.patientNumber, publicId: result.publicId }, 201);
 });
 
 // Antenatal care visits.
@@ -375,13 +396,13 @@ maternityRoutes.get("/maternity/episodes/:id/antenatal-visits", async (c) => {
     const last = visits[0] ?? null;
     return {
       episodeId: id,
-      patientId: String(episode.patient_id),
+      patientId: String(episode.patientId),
       visits,
       summary: {
         visitCount: visits.length,
-        lastVisitAt: last ? last.occurred_at : null,
-        riskLevel: last?.risk_level ?? episode.risk_level,
-        estimatedDueDate: episode.estimated_due_date ?? null,
+        lastVisitAt: last ? last.occurredAt : null,
+        riskLevel: last?.riskLevel ?? episode.riskLevel,
+        estimatedDueDate: episode.estimatedDueDate ?? null,
       },
     };
   });
@@ -414,13 +435,13 @@ maternityRoutes.post("/maternity/episodes/:id/antenatal-visits", async (c) => {
       insert into antenatal_visits (id, tenant_id, episode_id, occurred_at, gestational_age_weeks, lmp_date, edd, dating_basis, risk_level, blood_pressure_systolic, blood_pressure_diastolic, pulse, temperature_c, respiratory_rate, oxygen_saturation, weight_kg, height_cm, bmi, fundal_height_cm, fetal_heart_rate, fetal_position, fetal_lie, presentation, contractions_per_10_min, amniotic_fluid, cervix_dilatation_cm, cervix_effacement_percent, station, urine_protein, urine_sugar, hemoglobin_gdl, blood_group, rhesus, hiv_status, syphilis_status, malaria_status, received_tetanus_immunization, received_iron_folic_acid, received_intermittent_preventive_treatment, birth_preparement_counselling, danger_sign_counseling, breastfeeding_counseling, postnatal_plan, notes, recorded_by)
       values (${visitId}, ${auth.activeTenant!.id}, ${id}, ${new Date(body.occurredAt)}, ${body.gestationalAgeWeeks ?? null}, ${body.lmpDate ?? null}, ${body.edd ?? null}, ${body.datingBasis ?? null}, ${body.riskLevel ?? null}, ${body.bloodPressureSystolic ?? null}, ${body.bloodPressureDiastolic ?? null}, ${body.pulse ?? null}, ${body.temperatureC ?? null}, ${body.respiratoryRate ?? null}, ${body.oxygenSaturation ?? null}, ${body.weightKg ?? null}, ${body.heightCm ?? null}, ${body.bmi ?? null}, ${body.fundalHeightCm ?? null}, ${body.fetalHeartRate ?? null}, ${body.fetalPosition || null}, ${body.fetalLie || null}, ${body.presentation || null}, ${body.contractionsPer10Min ?? null}, ${body.amnioticFluid || null}, ${body.cervixDilatationCm ?? null}, ${body.cervixEffacementPercent ?? null}, ${body.station || null}, ${body.urineProtein || null}, ${body.urineSugar || null}, ${body.hemoglobinGdl ?? null}, ${body.bloodGroup || null}, ${body.rhesus || null}, ${body.hivStatus || null}, ${body.syphilisStatus || null}, ${body.malariaStatus || null}, ${body.receivedTetanusImmunization ?? null}, ${body.receivedIronFolicAcid ?? null}, ${body.receivedIntermittentPreventiveTreatment ?? null}, ${body.birthPreparednessCounselling ?? null}, ${body.dangerSignCounselling ?? null}, ${body.breastfeedingCounselling ?? null}, ${body.postnatalPlan || null}, ${body.notes || null}, ${auth.user.id})
     `;
-    if (body.riskLevel && body.riskLevel !== episode.risk_level) {
+    if (body.riskLevel && body.riskLevel !== episode.riskLevel) {
       await tx`
         update maternity_episodes set risk_level = ${body.riskLevel}, version = version + 1, updated_at = now() where id = ${id}
       `;
     }
     await writeAudit(tx, c.get("deps").config, requestAudit(c, "maternity.antenatal.visit", {
-      subjectPatientId: String(episode.patient_id), resourceType: "AntenatalVisit", resourceId: visitId,
+      subjectPatientId: String(episode.patientId), resourceType: "AntenatalVisit", resourceId: visitId,
       metadata: { riskLevel: body.riskLevel ?? null, gestationalAgeWeeks: body.gestationalAgeWeeks ?? null },
     }));
   });

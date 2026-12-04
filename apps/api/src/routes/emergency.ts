@@ -7,13 +7,14 @@ import {
   uuidSchema,
 } from "@medveris/contracts";
 import { assertEmergencyAccess } from "@medveris/authz";
-import { canTransitionEncounter, randomPatientPublicId, type EncounterState } from "@medveris/domain";
+import { canTransitionEncounter, localMedicalRecordNumber, randomPatientPublicId, type EncounterState } from "@medveris/domain";
 import type { Tx } from "@medveris/db";
 import { requireStaff, withStaffActor } from "../auth/middleware.js";
 import { requestActor, requestAudit, requireRows } from "../lib/actor.js";
 import { ensureMatch, parseJson } from "../lib/http.js";
 import { writeAudit, writeOutbox } from "../lib/audit.js";
 import { ConflictError, ValidationError } from "../lib/errors.js";
+import { retryOnUniqueViolation } from "../lib/idempotency.js";
 import { insertObservation } from "../services/clinical.js";
 import { allocatePatientNumber, ensurePatientNumber } from "../services/patient-identity.js";
 import type { AppEnv } from "../types.js";
@@ -86,7 +87,7 @@ emergencyRoutes.post("/emergency/cases", async (c) => {
   assertEmergencyAccess(requestActor(c));
   const auth = c.get("auth")!;
   const body = await parseJson(c, emergencyCaseSchema);
-  const result = await withStaffActor(c, async (tx) => {
+  const result = await retryOnUniqueViolation(async () => withStaffActor(c, async (tx) => {
     let patientId = body.patientId ?? null;
     let publicId: string | null = null;
     let patientNumber: string | null = null;
@@ -103,6 +104,7 @@ emergencyRoutes.post("/emergency/cases", async (c) => {
       for (let attempt = 0; attempt < 5; attempt++) {
         const clash = await tx`select 1 from patients where public_id = ${publicId}`;
         if (!clash[0]) break;
+        if (attempt === 4) throw new ConflictError("Unable to allocate a unique patient public ID");
         publicId = randomPatientPublicId();
       }
       patientId = crypto.randomUUID();
@@ -119,8 +121,9 @@ emergencyRoutes.post("/emergency/cases", async (c) => {
           'temporary-emergency', ${auth.activeTenant!.id})
       `;
       await tx`
-        insert into tenant_patient_links (id, tenant_id, patient_id)
-        values (${crypto.randomUUID()}, ${auth.activeTenant!.id}, ${patientId})
+        insert into tenant_patient_links (id, tenant_id, patient_id, local_mrn)
+        values (${crypto.randomUUID()}, ${auth.activeTenant!.id}, ${patientId},
+          ${localMedicalRecordNumber(auth.activeTenant!.slug, publicId!)})
       `;
     }
     if (body.assignedUserId) await ensureClinicalMember(tx, auth.activeTenant!.id, body.assignedUserId, "Assigned clinician");
@@ -144,7 +147,11 @@ emergencyRoutes.post("/emergency/cases", async (c) => {
       payload: { encounterId, patientId, patientNumber, arrivalMode: body.arrivalMode, temporaryIdentity },
     });
     return { id: caseId, encounterId, patientId, publicId, patientNumber, temporaryIdentity };
-  });
+  }), (constraint) =>
+    constraint === "patients_public_id_key" ||
+    constraint === "tenant_local_mrn_unique" ||
+    constraint === "tenant_patient_links_tenant_id_patient_id_key" ||
+    constraint === "patients_patient_number_unique");
   return c.json({ ok: true, case: result }, 201);
 });
 
