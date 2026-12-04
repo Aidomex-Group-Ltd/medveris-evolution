@@ -15,3 +15,27 @@ export function uniqueViolation(error: unknown): string | null {
   if (!error || typeof error !== "object" || (error as { code?: unknown }).code !== "23505") return null;
   return String((error as { constraint_name?: unknown }).constraint_name ?? "");
 }
+
+/**
+ * Run an operation that may fail with a unique-constraint violation, retrying the whole
+ * operation (which must be transactional and free of side effects outside the database)
+ * up to `maxAttempts` times. Only constraint violations accepted by `isRetryable` are
+ * retried; every other error propagates immediately.
+ */
+export async function retryOnUniqueViolation<T>(
+  operation: () => Promise<T>,
+  isRetryable: (constraint: string) => boolean = () => true,
+  maxAttempts = 5,
+): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    try {
+      return await operation();
+    } catch (error) {
+      const constraint = uniqueViolation(error);
+      if (constraint === null || !isRetryable(constraint) || attempt === maxAttempts - 1) throw error;
+      lastError = error;
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error("unique-constraint retry exhausted");
+}

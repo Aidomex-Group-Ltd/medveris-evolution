@@ -23,7 +23,7 @@ import { auditMeta, ensureMatch, parseJson, parseQuery, requestMeta } from "../l
 import { writeAudit, writeOutbox } from "../lib/audit.js";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../lib/errors.js";
 import { enforceRateLimit } from "../lib/rate-limit.js";
-import { idempotencyKey, uniqueViolation } from "../lib/idempotency.js";
+import { idempotencyKey, retryOnUniqueViolation, uniqueViolation } from "../lib/idempotency.js";
 import { resolveAttribution } from "../lib/scope.js";
 import { completeTriage, insertAllergy, insertObservation, validateClinicalCoding } from "../services/clinical.js";
 import type { AppEnv } from "../types.js";
@@ -58,7 +58,7 @@ receptionRoutes.post("/reception/patients", async (c) => {
   const deps = c.get("deps");
   const body = await parseJson(c, createPatientByStaffSchema);
   const meta = requestMeta(c);
-  const result = await withStaffActor(c, async (tx) => {
+  const result = await retryOnUniqueViolation(async () => withStaffActor(c, async (tx) => {
     // A client retry (network flap, double submit, replayed form) must not create a second patient.
     const idemKey = idempotencyKey(c);
     if (idemKey) {
@@ -74,6 +74,7 @@ receptionRoutes.post("/reception/patients", async (c) => {
     for (let i = 0; i < 5; i++) {
       const clash = await tx`select 1 from patients where public_id = ${publicId}`;
       if (!clash.length) break;
+      if (i === 4) throw new ConflictError("Unable to allocate a unique patient public ID");
       publicId = randomPatientPublicId();
     }
     const patientId = crypto.randomUUID();
@@ -135,7 +136,7 @@ receptionRoutes.post("/reception/patients", async (c) => {
       `;
     }
     return { payload, replayed: false };
-  });
+  }), (constraint) => constraint.includes("public_id") || constraint.includes("local_mrn") || constraint.includes("tenant_patient_links"));
   return c.json({ ok: true, patient: result.payload }, 201);
 });
 
