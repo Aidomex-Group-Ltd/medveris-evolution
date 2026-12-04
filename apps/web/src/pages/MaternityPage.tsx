@@ -5,12 +5,13 @@ import { formatDateTime } from "../lib/format";
 import { useAction } from "../lib/useAction";
 import { useQuery } from "../lib/useQuery";
 import { PatientPicker } from "../components/Pickers";
+import { PatientIdentifier } from "../components/PatientIdentifier";
 
 interface Episode {
   id: string; patientId: string; encounterId: string | null; gravidity: number | null; parity: number | null;
   estimatedDueDate: string | null; datingBasis: string | null; riskLevel: string; status: string;
   admittedAt: string | null; deliveredAt: string | null; closedAt: string | null; version: number; notes: string | null;
-  publicId: string; givenName: string; familyName: string; observationCount: number; newbornCount: number; hasDelivery: boolean;
+  publicId: string; patientNumber?: string | null; givenName: string; familyName: string; observationCount: number; newbornCount: number; hasDelivery: boolean;
 }
 interface Observation { id: string; templateType: string; clinicalOccurredAt: string; recordedAt: string; maternal: Record<string, unknown>; fetal: Record<string, unknown>; notes: string | null; lateEntry: boolean; recordedByName: string }
 interface Delivery { id: string; deliveredAt: string; mode: string; outcome: string; bloodLossMl: string | null; perineum: string | null; complications: string | null; notes: string | null }
@@ -72,7 +73,7 @@ export function MaternityPage() {
             <Table head={["Patient", "Risk", "Status", "Chart", ""]} caption="Maternity episodes">
               {episodes.data.episodes.map((row) => (
                 <tr key={row.id}>
-                  <td><strong>{row.familyName}, {row.givenName}</strong><div className="mv-small mv-muted mv-id">{row.publicId}</div></td>
+                  <td><strong>{row.familyName}, {row.givenName}</strong><div className="mv-small mv-muted"><PatientIdentifier patient={row} /></div></td>
                   <td><Badge tone={row.riskLevel === "high" ? "danger" : row.riskLevel === "moderate" ? "warning" : "info"}>{row.riskLevel}</Badge></td>
                   <td><Badge tone={row.status === "active" ? "info" : row.status === "delivered" ? "success" : "neutral"}>{row.status}</Badge></td>
                   <td>{row.observationCount} obs<div className="mv-small mv-muted">{row.hasDelivery ? "Delivered" : "No delivery"}</div></td>

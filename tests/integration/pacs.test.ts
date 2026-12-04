@@ -36,19 +36,33 @@ let studyId = "";
 let studyVersion = 1;
 let accession = "";
 let familyName = "";
+let studyPatientId = "";
 
-async function imagingStudy(name: string): Promise<{ id: string; accession: string; version: number }> {
-  const patient = await h.post(reception, "/api/v1/reception/patients", {
-    givenName: "Synthetic", familyName: name, dateOfBirth: "1992-06-15", sex: "female", identityConfidence: "confirmed-verbal",
-  });
-  const encounter = await h.post(reception, "/api/v1/encounters", { patientId: patient.patient.patientId, type: "walk-in", reason: "Synthetic imaging" });
+/**
+ * Registration refuses a second patient with identical identity details unless staff record why this
+ * is a different person, so each study that needs its own patient gets a distinct family name.
+ * A caller that needs the same patient passes its name in explicitly.
+ */
+/** A new imaging study for an existing patient, so a second study keeps the same PACS demographics. */
+async function studyForPatient(patientId: string): Promise<{ id: string; accession: string; version: number }> {
+  const encounter = await h.post(reception, "/api/v1/encounters", { patientId, type: "walk-in", reason: "Synthetic imaging" });
   const order = await h.post(clinician, "/api/v1/diagnostic-orders", {
-    patientId: patient.patient.patientId, encounterId: encounter.encounterId, orderType: "imaging", priority: "routine",
+    patientId, encounterId: encounter.encounterId, orderType: "imaging", priority: "routine",
     clinicalNote: "Synthetic head CT request.", items: [{ name: "CT head" }],
   });
   const detail = await h.expectOk(await h.call(radiographer, `/api/v1/diagnostic-orders/${order.order.id}`));
   const created = await h.post(radiographer, "/api/v1/radiology/studies", { orderItemId: detail.items[0].id, modality: "CT", bodySite: "Head" });
   return { id: created.study.id, accession: created.study.accession, version: 1 };
+}
+
+async function imagingStudy(
+  name = `Pacs${crypto.randomUUID().slice(0, 8)}`,
+): Promise<{ id: string; accession: string; version: number; familyName: string; patientId: string }> {
+  const patient = await h.post(reception, "/api/v1/reception/patients", {
+    givenName: "Synthetic", familyName: name, dateOfBirth: "1992-06-15", sex: "female", identityConfidence: "confirmed-verbal",
+  });
+  const patientId = patient.patient.patientId as string;
+  return { ...(await studyForPatient(patientId)), familyName: name, patientId };
 }
 
 beforeAll(async () => {
@@ -70,8 +84,7 @@ describe("PACS availability is decided by a stored verification run", () => {
   it("keeps a configured but never verified PACS unavailable and refuses PACS operations", async () => {
     const status = await h.expectOk(await h.call(radiographer, "/api/v1/radiology/images/status"));
     expect(status.images).toMatchObject({ state: "verification_failed", available: false });
-    familyName = `Pacs${Date.now()}`;
-    const study = await imagingStudy(familyName);
+    const study = await imagingStudy();
     const search = await h.call(radiographer, `/api/v1/radiology/studies/${study.id}/pacs-candidates`);
     expect(search.status).toBe(503);
     expect((await h.json(search)).error.details).toMatchObject({ integration: "dicomweb", state: "verification_failed" });
@@ -128,7 +141,9 @@ describe("PACS availability is decided by a stored verification run", () => {
 
 describe("linking a Medveris study to a PACS study", () => {
   it("registers new studies as pending once the PACS is available", async () => {
-    const study = await imagingStudy(familyName);
+    const study = await imagingStudy();
+    familyName = study.familyName;
+    studyPatientId = study.patientId;
     studyId = study.id;
     accession = study.accession;
     const detail = await h.expectOk(await h.call(radiographer, `/api/v1/radiology/studies/${studyId}`));
@@ -179,7 +194,7 @@ describe("linking a Medveris study to a PACS study", () => {
   });
 
   it("does not link the same PACS study to a second Medveris study at the facility", async () => {
-    const second = await imagingStudy(familyName);
+    const second = await studyForPatient(studyPatientId);
     const match = pacs.studies.at(-2)!;
     const conflict = await h.call(radiographer, `/api/v1/radiology/studies/${second.id}/pacs-link`, {
       method: "POST", body: JSON.stringify({ studyInstanceUid: match.studyInstanceUid, expectedVersion: second.version }),

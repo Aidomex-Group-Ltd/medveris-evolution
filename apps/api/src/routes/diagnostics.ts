@@ -102,7 +102,7 @@ diagnosticsRoutes.get("/diagnostic-orders", async (c) => {
   const status = c.req.query("status");
   const rows = await withStaffActor(c, async (tx) => tx`
     select o.id, o.patient_id, o.encounter_id, o.order_type, o.priority, o.clinical_note, o.status, o.version,
-           o.ordered_by, o.created_at, p.public_id, p.given_name, p.family_name, u.display_name as ordered_by_name,
+           o.ordered_by, o.created_at, p.public_id, p.patient_number, p.given_name, p.family_name, u.display_name as ordered_by_name,
            (select count(*)::int from service_order_items i where i.order_id = o.id) as item_count
       from service_orders o join patients p on p.id = o.patient_id join users u on u.id = o.ordered_by
      where o.tenant_id = ${auth.activeTenant!.id}
@@ -160,7 +160,7 @@ diagnosticsRoutes.get("/diagnostic-orders/:id", async (c) => {
   const id = uuidSchema.parse(c.req.param("id"));
   const data = await withStaffActor(c, async (tx) => {
     const order = await requireRows(await tx`
-      select o.*, p.public_id, p.given_name, p.family_name from service_orders o join patients p on p.id = o.patient_id
+      select o.*, p.public_id, p.patient_number, p.given_name, p.family_name from service_orders o join patients p on p.id = o.patient_id
        where o.id = ${id} and o.tenant_id = ${auth.activeTenant!.id}
     `, "Diagnostic order not found");
     const items = await tx`
@@ -540,7 +540,7 @@ diagnosticsRoutes.get("/diagnostic-reporting/worklist", async (c) => {
   const auth = c.get("auth")!;
   const rows = await withStaffActor(c, async (tx) => tx`
     select o.id, o.order_type, o.priority, o.clinical_note, o.status, o.created_at, o.assigned_reporter_id, o.reported_at,
-           p.public_id, p.given_name, p.family_name, u.display_name as assigned_reporter_name,
+           p.public_id, p.patient_number, p.given_name, p.family_name, u.display_name as assigned_reporter_name,
            (select count(*)::int from service_order_items i where i.order_id = o.id) as item_count,
            (select count(*)::int from service_order_items i where i.order_id = o.id and i.status not in ('resulted','cancelled')) as pending_items
       from service_orders o
@@ -591,7 +591,7 @@ diagnosticsRoutes.get("/critical-communications", async (c) => {
   const rows = await withStaffActor(c, async (tx) => tx`
     select c.id, c.result_id, c.recipient_user_id, c.method, c.notes, c.created_at, c.acknowledged_at,
            c.acknowledgement_note, r.value_num, r.value_text, r.unit_code, r.patient_id,
-           p.public_id, p.given_name, p.family_name, u.display_name as recipient_name, rv.display_name as acknowledged_by_name
+           p.public_id, p.patient_number, p.given_name, p.family_name, u.display_name as recipient_name, rv.display_name as acknowledged_by_name
       from critical_communications c
       join lab_results r on r.id = c.result_id
       join patients p on p.id = r.patient_id
@@ -688,7 +688,7 @@ diagnosticsRoutes.get("/diagnostic-reporting/releasable", async (c) => {
   const data = await withStaffActor(c, async (tx) => {
     const results = await tx`
       select r.id, 'laboratory' as kind, r.patient_id, r.verified_at, r.created_at, i.name as item_name,
-             p.public_id, p.given_name, p.family_name
+             p.public_id, p.patient_number, p.given_name, p.family_name
         from lab_results r
         join service_order_items i on i.id = r.order_item_id
         join patients p on p.id = r.patient_id
@@ -697,7 +697,7 @@ diagnosticsRoutes.get("/diagnostic-reporting/releasable", async (c) => {
     `;
     const reports = await tx`
       select r.id, 'imaging' as kind, r.patient_id, r.verified_at, r.created_at, i.name as item_name,
-             p.public_id, p.given_name, p.family_name
+             p.public_id, p.patient_number, p.given_name, p.family_name
         from diagnostic_reports r
         join service_order_items i on i.id = r.order_item_id
         join patients p on p.id = r.patient_id

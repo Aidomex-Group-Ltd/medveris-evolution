@@ -63,7 +63,7 @@ careRoutes.get("/care/follow-ups", async (c) => {
     select f.id, f.patient_id, f.encounter_id, f.due_date, f.instructions, f.status, f.version,
            f.status_note, f.status_changed_at, f.created_at,
            (f.status = 'pending' and f.due_date < current_date) as overdue,
-           p.public_id, p.given_name, p.family_name,
+           p.public_id, p.patient_number, p.given_name, p.family_name,
            u.display_name as author_name
       from follow_ups f
       join patients p on p.id = f.patient_id
@@ -138,7 +138,7 @@ careRoutes.get("/care/referrals", async (c) => {
   const rows = await withStaffActor(c, async (tx) => tx`
     select r.id, r.patient_id, r.encounter_id, r.to_facility, r.reason, r.priority, r.status, r.version,
            r.status_note, r.status_changed_at, r.created_at,
-           p.public_id, p.given_name, p.family_name,
+           p.public_id, p.patient_number, p.given_name, p.family_name,
            u.display_name as author_name,
            r.to_tenant_id, rt.name as to_tenant_name, g.id as share_id, g.categories as share_categories, g.expires_at as share_expires_at,
            g.revoked_at as share_revoked_at

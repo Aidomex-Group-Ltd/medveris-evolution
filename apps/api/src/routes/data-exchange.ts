@@ -6,6 +6,7 @@ import type { Tx } from "@medveris/db";
 import { requireStaff, withStaffActor } from "../auth/middleware.js";
 import { requestAudit } from "../lib/actor.js";
 import { writeAudit } from "../lib/audit.js";
+import { allocatePatientNumber } from "../services/patient-identity.js";
 import { AppError, ForbiddenError, NotFoundError, ValidationError } from "../lib/errors.js";
 import { auditMeta, parseJson } from "../lib/http.js";
 import { enforceRateLimit } from "../lib/rate-limit.js";
@@ -310,6 +311,7 @@ dataExchangeRoutes.post("/data/import", async (c) => {
     const applied: string[] = [];
     for (const row of valid) {
       const patientId = crypto.randomUUID();
+      const allocation = await allocatePatientNumber(tx, tenantId);
       let publicId = "";
       for (let attempt = 0; attempt < 5; attempt += 1) {
         const candidate = (await import("@medveris/domain")).randomPatientPublicId();
@@ -318,9 +320,11 @@ dataExchangeRoutes.post("/data/import", async (c) => {
       }
       if (!publicId) throw new AppError(409, "public_id_unavailable", "A patient identifier could not be allocated; nothing was imported");
       await tx`
-        insert into patients (id, public_id, given_name, family_name, date_of_birth, sex, email, phone,
+        insert into patients (id, public_id, patient_number, patient_number_tenant_id, patient_number_assigned_at,
+          given_name, family_name, date_of_birth, sex, email, phone,
           identity_confidence, identity_evidence, created_via, created_tenant_id)
-        values (${patientId}, ${publicId}, ${row.givenName}, ${row.familyName}, ${row.dateOfBirth}, ${row.sex},
+        values (${patientId}, ${publicId}, ${allocation.patientNumber}, ${tenantId}, now(),
+          ${row.givenName}, ${row.familyName}, ${row.dateOfBirth}, ${row.sex},
           ${row.email ?? null}, ${row.phone ?? null}, 'temporary', 'bulk import reviewed by facility staff',
           'import', ${tenantId})
       `;
@@ -365,7 +369,7 @@ interface ExportContext {
 async function exportRows(tx: Tx, dataset: Dataset, context: ExportContext): Promise<{ columns: string[]; rows: Record<string, unknown>[] }> {
   if (dataset === "patients") {
     const rows = await tx`
-      select p.public_id as "patientId", p.given_name as "givenName", p.family_name as "familyName",
+      select p.public_id as "patientId", p.patient_number as "patientNumber", p.given_name as "givenName", p.family_name as "familyName",
              p.date_of_birth as "dateOfBirth", p.sex,
              ${context.includeSensitive ? tx`p.phone` : tx`null`} as phone,
              ${context.includeSensitive ? tx`p.email` : tx`null`} as email,
@@ -378,13 +382,13 @@ async function exportRows(tx: Tx, dataset: Dataset, context: ExportContext): Pro
        limit ${MAX_EXPORT_ROWS}
     `;
     return {
-      columns: ["patientId", "givenName", "familyName", "dateOfBirth", "sex", "phone", "email", "registeredAt"],
+      columns: ["patientId", "patientNumber", "givenName", "familyName", "dateOfBirth", "sex", "phone", "email", "registeredAt"],
       rows,
     };
   }
   if (dataset === "appointments") {
     const rows = await tx`
-      select a.id, p.public_id as "patientId", a.start_at as "startAt", a.duration_minutes as "durationMinutes",
+      select a.id, p.public_id as "patientId", p.patient_number as "patientNumber", a.start_at as "startAt", a.duration_minutes as "durationMinutes",
              a.status, ${context.includeSensitive ? tx`a.reason` : tx`null`} as reason
         from appointments a join patients p on p.id = a.patient_id
        where a.tenant_id = ${context.tenantId}
@@ -393,10 +397,10 @@ async function exportRows(tx: Tx, dataset: Dataset, context: ExportContext): Pro
        order by a.start_at desc
        limit ${MAX_EXPORT_ROWS}
     `;
-    return { columns: ["id", "patientId", "startAt", "durationMinutes", "status", "reason"], rows };
+    return { columns: ["id", "patientId", "patientNumber", "startAt", "durationMinutes", "status", "reason"], rows };
   }
   const rows = await tx`
-    select i.number, i.status, i.currency, p.public_id as "patientId",
+    select i.number, i.status, i.currency, p.public_id as "patientId", p.patient_number as "patientNumber",
            d.name as department, u.name as unit,
            coalesce(sum(ii.amount), 0)::float8 as total,
            i.created_at as "createdAt"
@@ -410,11 +414,11 @@ async function exportRows(tx: Tx, dataset: Dataset, context: ExportContext): Pro
        ${context.unitId ? tx`and i.unit_id = ${context.unitId}` : tx``}
        ${context.start ? tx`and i.created_at >= ${context.start}` : tx``}
        ${context.end ? tx`and i.created_at <= ${context.end}` : tx``}
-     group by i.id, i.number, i.status, i.currency, p.public_id, d.name, u.name, i.created_at
+     group by i.id, i.number, i.status, i.currency, p.public_id, p.patient_number, d.name, u.name, i.created_at
      order by i.created_at desc
      limit ${MAX_EXPORT_ROWS}
   `;
-  return { columns: ["number", "status", "currency", "patientId", "department", "unit", "total", "createdAt"], rows };
+  return { columns: ["number", "status", "currency", "patientId", "patientNumber", "department", "unit", "total", "createdAt"], rows };
 }
 
 function renderExport(format: "csv" | "json", columns: string[], rows: Record<string, unknown>[]): string {

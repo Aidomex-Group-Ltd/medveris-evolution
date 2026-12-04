@@ -6,6 +6,7 @@ import { formatDateTime } from "../lib/format";
 import { PacsImagesPanel } from "../components/PacsImagesPanel";
 import { useAction } from "../lib/useAction";
 import { useQuery } from "../lib/useQuery";
+import { PatientIdentifier } from "../components/PatientIdentifier";
 
 interface TemplateField { key: string; label: string; section: "request" | "technique" | "findings" | "conclusion"; kind: "text" | "longtext" | "select"; required: boolean; options?: string[]; hint?: string }
 interface Definition { code: string; name: string; fields: TemplateField[]; measurementUnits: string[] }
@@ -17,7 +18,7 @@ interface ReportResponse {
     id: string; studyId: string; status: string; urgency: string; content: Content; draftVersion: number; signedVersion: number;
     definition: Definition; templateName: string; templateVersion: number; accession: string; modality: string; bodySite: string;
     acquisitionStatus: string; acquiredAt: string | null; protocol: string | null; priority: string; clinicalNote: string; orderedAt: string;
-    examination: string; publicId: string; givenName: string; familyName: string; dateOfBirth: string; sex: string;
+    examination: string; publicId: string; patientNumber?: string | null; givenName: string; familyName: string; dateOfBirth: string; sex: string;
     radiologistName: string | null; createdByName: string; signedAt: string | null; releasedAt: string | null;
   };
   versions: Array<{ version: number; kind: string; content: Content; contentHash: string; urgency: string; changeReason: string | null; signedAt: string; signedByName: string }>;
@@ -58,7 +59,7 @@ function ReportWorkspace({ data, reload }: { data: ReportResponse; reload: () =>
       <PacsImagesPanel studyId={report.studyId} />
       <Card title="Examination">
         <DataList items={[
-          { label: "Patient", value: <span>{report.givenName} {report.familyName} · <span className="mv-id">{report.publicId}</span> · DOB {report.dateOfBirth} · {report.sex}</span> },
+          { label: "Patient", value: <span>{report.givenName} {report.familyName} · <PatientIdentifier patient={report} /> · DOB {report.dateOfBirth} · {report.sex}</span> },
           { label: "Status", value: <span><Badge tone={signed ? "success" : "warning"}>{report.status}</Badge> {report.urgency !== "routine" ? <Badge tone="danger">{report.urgency}</Badge> : null} {report.releasedAt ? <Badge tone="success">released</Badge> : null}</span> },
           { label: "Modality / region", value: `${report.modality} · ${report.bodySite}` },
           { label: "Acquisition", value: `${report.acquisitionStatus}${report.acquiredAt ? ` at ${formatDateTime(report.acquiredAt)}` : ""}` },

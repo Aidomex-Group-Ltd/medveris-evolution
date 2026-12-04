@@ -1,5 +1,5 @@
 import type { DatabaseRouter, ShardAssignment, ShardRouter, Sql } from "@medveris/db";
-import type { Role } from "@medveris/authz";
+import type { PersistedResponsibilityShadowResult, Role } from "@medveris/authz";
 import type { AppConfig } from "./config.js";
 import type { DicomwebClient } from "./integrations/dicomweb.js";
 import type { FetchLike } from "./integrations/dhis2.js";
@@ -82,6 +82,42 @@ export interface AuthContext {
   mfaVerified: boolean;
   /** Membership id used by RLS write policies that need the caller's assigned row. */
   membershipId: string | null;
+  /** Request-scoped comparison context; deliberately not passed to authorization decisions. */
+  shadowAuthorization?: ResponsibilityShadowContext | null;
+}
+
+export interface ResponsibilityShadowContext {
+  shadowOnly: true;
+  composition: PersistedResponsibilityShadowResult;
+  assignments: Array<{
+    id: string;
+    responsibilityCode: string;
+    responsibilityName: string;
+    clinical: boolean;
+    scoped: boolean;
+    status: string;
+    sourceKind: string;
+    sourceLegacyRole: string | null;
+    scopeDepartmentId: string | null;
+    scopeUnitId: string | null;
+    startsAt: Date;
+    expiresAt: Date | null;
+    createdAt: Date;
+    updatedAt: Date;
+  }>;
+  permissionGrants: Array<{
+    id: string;
+    permissionCode: string;
+    effect: string;
+    scopeDepartmentId: string | null;
+    scopeUnitId: string | null;
+    status: string;
+    startsAt: Date;
+    expiresAt: Date | null;
+    requestedAt: Date;
+    approvedAt: Date | null;
+    revokedAt: Date | null;
+  }>;
 }
 
 export interface AppDeps {

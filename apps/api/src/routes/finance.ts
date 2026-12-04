@@ -439,7 +439,7 @@ financeRoutes.get("/encounters/:id/billable", async (c) => {
   const id = uuidSchema.parse(c.req.param("id"));
   const data = await withStaffActor(c, async (tx) => {
     const encounter = await requireRows(await tx`
-      select e.id, e.state, e.opened_at, e.patient_id, p.public_id, p.given_name, p.family_name
+      select e.id, e.state, e.opened_at, e.patient_id, p.public_id, p.patient_number, p.given_name, p.family_name
         from encounters e join patients p on p.id = e.patient_id where e.id = ${id} and e.tenant_id = ${tenantId}
     `, "Visit not found");
     const recommendations = await tx`
@@ -671,7 +671,7 @@ financeRoutes.get("/invoices", async (c) => {
   const status = c.req.query("status");
   const rows = await withStaffActor(c, async (tx) => tx`
     select i.id, i.number, i.patient_id, i.encounter_id, i.currency, i.status, i.notes, i.created_at, i.department_id, i.unit_id,
-           p.public_id, p.given_name, p.family_name,
+           p.public_id, p.patient_number, p.given_name, p.family_name,
            coalesce((select sum(ii.amount) from invoice_items ii where ii.invoice_id = i.id), 0) as total,
            coalesce((select sum(p.amount) from payments p where p.invoice_id = i.id and p.reversed_at is null), 0)
              - coalesce((select sum(r.amount) from payment_refunds r where r.invoice_id = i.id), 0) as paid
@@ -771,7 +771,7 @@ financeRoutes.get("/invoices/:id", async (c) => {
   const id = uuidSchema.parse(c.req.param("id"));
   const data = await withStaffActor(c, async (tx) => {
     const invoice = await requireRows(await tx`
-      select i.*, p.public_id, p.given_name, p.family_name from invoices i join patients p on p.id = i.patient_id
+      select i.*, p.public_id, p.patient_number, p.given_name, p.family_name from invoices i join patients p on p.id = i.patient_id
        where i.id = ${id} and i.tenant_id = ${auth.activeTenant!.id}
     `, "Invoice not found");
     const items = await tx`

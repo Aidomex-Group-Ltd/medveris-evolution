@@ -2,7 +2,8 @@ import { afterAll, describe, expect, it } from "vitest";
 import type { AiRunInput } from "@medveris/ai";
 import { createSql } from "@medveris/db";
 import { handleEvent } from "../../apps/jobs/src/queue.js";
-import { aiAwareDispatch, type AiJobRuntime } from "../../apps/jobs/src/ai.js";
+import { type AiJobRuntime } from "../../apps/jobs/src/ai.js";
+import { outboxDispatch } from "../../apps/jobs/src/dispatch.js";
 import { KAMPALA_TENANT, KAMPALA_FACILITY_SLUG, createHarness } from "./support.js";
 
 let behaviour: "ok" | "fail" = "ok";
@@ -38,7 +39,7 @@ const pump = async (jobId: string): Promise<number> => {
   const row = rows[0];
   if (!row) return 0;
   await handleEvent(
-    { sql: jobsSql, dlq: null, realtime: null, realtimeEventTypes: [], dispatch: aiAwareDispatch(jobsSql, runtime) },
+    { sql: jobsSql, dlq: null, realtime: null, realtimeEventTypes: [], dispatch: outboxDispatch(jobsSql, runtime) },
     {
       id: String(row.id),
       tenantId: row.tenantId == null ? null : String(row.tenantId),

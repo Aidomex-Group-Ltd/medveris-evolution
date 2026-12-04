@@ -289,7 +289,7 @@ inpatientRoutes.get("/admissions", async (c) => {
   const attendingUserId = c.req.query("attendingUserId");
   const rows = await withStaffActor(c, async (tx) => tx`
     select a.id, a.patient_id, a.encounter_id, a.ward_type, a.ward_id, a.status, a.version, a.reason, a.admitted_at,
-           a.discharged_at, p.public_id, p.given_name, p.family_name, u.display_name as attending_name,
+           a.discharged_at, p.public_id, p.patient_number, p.given_name, p.family_name, u.display_name as attending_name,
            b.label as bed_label, coalesce(wa.name, w.name) as ward_name
       from admissions a
       join patients p on p.id = a.patient_id
@@ -360,7 +360,7 @@ inpatientRoutes.get("/admissions/:id", async (c) => {
   const id = uuidSchema.parse(c.req.param("id"));
   const data = await withStaffActor(c, async (tx) => {
     const admission = await requireRows(await tx`
-      select a.*, p.public_id, p.given_name, p.family_name, p.date_of_birth, p.sex
+      select a.*, p.public_id, p.patient_number, p.given_name, p.family_name, p.date_of_birth, p.sex
         from admissions a join patients p on p.id = a.patient_id
        where a.id = ${id} and a.tenant_id = ${auth.activeTenant!.id}
     `, "Admission not found");

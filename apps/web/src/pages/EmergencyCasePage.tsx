@@ -10,6 +10,7 @@ import { EmergencyAccessPanel } from "../components/EmergencyAccessPanel";
 import { MemberPicker } from "../components/Pickers";
 import { TriagePanel } from "../components/TriagePanel";
 import type { Coding } from "../lib/types";
+import { PatientIdentifier } from "../components/PatientIdentifier";
 
 interface CaseRecord {
   id: string;
@@ -25,7 +26,7 @@ interface CaseRecord {
   state: string;
   encounterVersion: number;
   reason: string;
-  publicId: string;
+  publicId: string; patientNumber?: string | null;
   givenName: string;
   familyName: string;
   dateOfBirth: string;
@@ -76,7 +77,7 @@ export function EmergencyCasePage() {
         <div>
           <strong>{record.givenName} {record.familyName}</strong>
           <div className="mv-patient-banner__meta">
-            <span className="mv-id">{record.publicId}</span>
+            <PatientIdentifier patient={record} />
             <span>DOB {record.dateOfBirth}</span>
             <span>{record.sex}</span>
             <span>{record.identityConfidence.replaceAll("-", " ")}</span>

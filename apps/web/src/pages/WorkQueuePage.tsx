@@ -8,7 +8,8 @@ import { formatDateTime } from "../lib/format";
 import { useAction } from "../lib/useAction";
 import { useQuery } from "../lib/useQuery";
 import { departmentLabel } from "../lib/workspace";
-import type { QueueItem, RecommendationStatus, WorkflowDepartment } from "../lib/types";
+import type { DepartmentQueueRequest, QueueItem, RecommendationStatus, WorkflowDepartment } from "../lib/types";
+import { PatientIdentifier } from "../components/PatientIdentifier";
 
 type Filter = "open" | "completed" | "closed";
 
@@ -30,7 +31,7 @@ export function WorkQueuePage() {
   const { department = "" } = useParams();
   const valid = (WORKFLOW_DEPARTMENTS as readonly string[]).includes(department);
   const [filter, setFilter] = useState<Filter>("open");
-  const queue = useQuery<{ department: WorkflowDepartment; canWork: boolean; items: QueueItem[] }>(valid ? `/work-queues/${department}?status=${filter}` : null);
+  const queue = useQuery<{ department: WorkflowDepartment; canWork: boolean; items: QueueItem[]; requests?: DepartmentQueueRequest[] }>(valid ? `/work-queues/${department}?status=${filter}` : null);
   const action = useAction();
 
   useEffect(() => {
@@ -60,6 +61,24 @@ export function WorkQueuePage() {
     });
   }
 
+  async function moveRequest(item: DepartmentQueueRequest, status: RecommendationStatus, verb: string, note?: "required" | "optional") {
+    let text = "";
+    if (note) {
+      const answer = window.prompt(note === "required" ? `Why can ${label.toLowerCase()} not do “${item.description}”?` : `Completion note for “${item.description}” (optional)`);
+      if (answer === null) return;
+      text = answer.trim();
+      if (note === "required" && text.length < 3) {
+        action.setError("A reason of at least 3 characters is needed so the requester and the front desk know why.");
+        return;
+      }
+    }
+    await action.run(item.id, async () => {
+      await api(`/department-requests/${item.id}/transitions`, { method: "POST", body: { status, expectedVersion: item.version, note: text } });
+      queue.reload();
+      return `${item.description} for ${item.patient.givenName} ${item.patient.familyName}: ${verb.toLowerCase()}.`;
+    });
+  }
+
   return (
     <div className="mv-stack">
       <PageHeader
@@ -72,7 +91,40 @@ export function WorkQueuePage() {
       {action.error ? <ErrorState message={action.error} /> : null}
       {action.message ? <Notice tone="success">{action.message}</Notice> : null}
       {queue.data && !queue.data.canWork ? <Notice tone="info">You can see this queue but only {label.toLowerCase()} staff can update it.</Notice> : null}
-      {queue.loading && !queue.data ? <LoadingState label={`Loading the ${label.toLowerCase()} queue`} /> : queue.error ? <ErrorState message={queue.error} onRetry={queue.reload} /> : !queue.data?.items.length ? (
+      {queue.data?.requests?.length ? (
+        <section className="mv-stack" aria-label="Department requests">
+          <h2 className="mv-small mv-muted" style={{ margin: 0 }}>Department requests</h2>
+          {queue.data.requests.map((item) => (
+            <article key={item.id} className={`mv-queue-item${item.priority === "emergency" ? " mv-queue-item--emergency" : item.priority === "urgent" ? " mv-queue-item--urgent" : ""}`} aria-label={`${item.description} for ${item.patient.givenName} ${item.patient.familyName}`}>
+              <div className="mv-spread">
+                <div>
+                  <strong>{item.patient.givenName} {item.patient.familyName}</strong>
+                  <div className="mv-small mv-muted"><PatientIdentifier patient={item.patient} /> · {item.requestKind.replaceAll("-", " ")}</div>
+                </div>
+                <div className="mv-row"><PriorityBadge priority={item.priority} /><RequestStatusBadge status={item.status} /></div>
+              </div>
+              <div>
+                <strong>{item.description}</strong>
+                <div className="mv-small mv-muted">
+                  Raised {formatDateTime(item.createdAt)}
+                  {item.dueAt ? ` · Due ${formatDateTime(item.dueAt)}` : ""}
+                  {item.overdue ? " · Overdue" : ""}
+                  {item.assignedTo ? " · Assigned" : " · Unassigned"}
+                </div>
+              </div>
+              <div className="mv-row">
+                {queue.data!.canWork ? (NEXT[item.status] ?? []).map((next) => (
+                  <Button key={next.status} size="sm" variant={next.status === "declined" ? "ghost" : next.status === "completed" ? "primary" : "secondary"} disabled={action.busy !== null}
+                    onClick={() => void moveRequest(item, next.status, next.label, next.note).catch((cause: unknown) => action.setError(errorMessage(cause)))}>
+                    {action.busy === item.id ? "Saving…" : next.label}
+                  </Button>
+                )) : null}
+              </div>
+            </article>
+          ))}
+        </section>
+      ) : null}
+      {queue.loading && !queue.data ? <LoadingState label={`Loading the ${label.toLowerCase()} queue`} /> : queue.error ? <ErrorState message={queue.error} onRetry={queue.reload} /> : !queue.data?.items.length && !queue.data?.requests?.length ? (
         <EmptyState
           title={filter === "open" ? "Nothing waiting" : "Nothing here yet"}
           description={filter === "open" ? "New requests appear as soon as a clinician recommends them or reception logs a walk-in request." : "Completed and closed requests appear here."}
@@ -85,7 +137,7 @@ export function WorkQueuePage() {
               <div className="mv-spread">
                 <div>
                   <strong>{item.patient.givenName} {item.patient.familyName}</strong>
-                  <div className="mv-small mv-muted"><span className="mv-id">{item.patient.publicId}</span> · {item.patient.sex} · {age(item.patient.dateOfBirth)}</div>
+                  <div className="mv-small mv-muted"><PatientIdentifier patient={item.patient} /> · {item.patient.sex} · {age(item.patient.dateOfBirth)}</div>
                 </div>
                 <div className="mv-row"><PriorityBadge priority={item.priority} /><RequestStatusBadge status={item.status} /></div>
               </div>

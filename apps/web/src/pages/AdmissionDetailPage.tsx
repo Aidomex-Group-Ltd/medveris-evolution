@@ -10,7 +10,7 @@ import { MemberPicker } from "../components/Pickers";
 interface Admission {
   id: string; patientId: string; encounterId: string; wardType: string; status: string; version: number;
   reason: string; summary: string | null; dispositionReason: string | null; admittedAt: string; dischargedAt: string | null;
-  publicId: string; givenName: string; familyName: string; dateOfBirth: string; sex: string;
+  publicId: string; patientNumber?: string | null; givenName: string; familyName: string; dateOfBirth: string; sex: string;
 }
 interface Bed { id: string; wardId: string; label: string; status: string; version: number; wardName: string }
 interface BedAssignment { id: string; bedId: string; assignedAt: string; releasedAt: string | null; label: string; wardName: string }
@@ -112,7 +112,7 @@ export function AdmissionDetailPage() {
 
   return (
     <div className="mv-stack">
-      <PageHeader eyebrow="Inpatient" title={`${admission.givenName} ${admission.familyName}`} description={`${admission.publicId} · ${admission.reason}`} actions={<Link className="mv-button mv-button--ghost mv-button--sm" to="/wards">Back to wards</Link>} />
+      <PageHeader eyebrow="Inpatient" title={`${admission.givenName} ${admission.familyName}`} description={`PT ID: ${admission.patientNumber ?? admission.publicId} · ${admission.reason}`} actions={<Link className="mv-button mv-button--ghost mv-button--sm" to="/wards">Back to wards</Link>} />
       {action.error ? <ErrorState message={action.error} /> : null}
       {action.message ? <Notice tone="success">{action.message}</Notice> : null}
       <div className="mv-grid mv-grid--2">

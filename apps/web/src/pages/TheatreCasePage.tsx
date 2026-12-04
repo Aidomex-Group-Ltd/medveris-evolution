@@ -6,7 +6,7 @@ import { formatDateTime } from "../lib/format";
 import { useAction } from "../lib/useAction";
 import { useQuery } from "../lib/useQuery";
 
-interface CaseDetail { id: string; patientId: string; encounterId: string; admissionId: string | null; procedureName: string; laterality: string; site: string | null; urgency: string; scheduledAt: string; status: string; version: number; cancellationReason: string | null; emergencyExceptionReason: string | null; publicId: string; givenName: string; familyName: string; dateOfBirth: string; sex: string; theatreName: string | null }
+interface CaseDetail { id: string; patientId: string; encounterId: string; admissionId: string | null; procedureName: string; laterality: string; site: string | null; urgency: string; scheduledAt: string; status: string; version: number; cancellationReason: string | null; emergencyExceptionReason: string | null; publicId: string; patientNumber?: string | null; givenName: string; familyName: string; dateOfBirth: string; sex: string; theatreName: string | null }
 interface Preop { id: string; investigationsReviewed: boolean; fitness: string; notes: string | null; createdAt: string }
 interface ConsentRow { id: string; procedureConsent: boolean; siteMarked: boolean; consentReference: string; createdAt: string }
 interface ChecklistRow { id: string; stage: string; items: Record<string, boolean>; notes: string | null; createdAt: string }
@@ -129,7 +129,7 @@ export function TheatreCasePage() {
 
   return (
     <div className="mv-stack">
-      <PageHeader eyebrow="Theatre" title={record.procedureName} description={`${record.givenName} ${record.familyName} · ${record.publicId}`} actions={<Link className="mv-button mv-button--ghost mv-button--sm" to="/theatre">Back to theatre</Link>} />
+      <PageHeader eyebrow="Theatre" title={record.procedureName} description={`${record.givenName} ${record.familyName} · PT ID: ${record.patientNumber ?? record.publicId}`} actions={<Link className="mv-button mv-button--ghost mv-button--sm" to="/theatre">Back to theatre</Link>} />
       {action.error ? <ErrorState message={action.error} /> : null}
       {action.message ? <Notice tone="success">{action.message}</Notice> : null}
       <Card title="Case">

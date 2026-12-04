@@ -63,6 +63,7 @@ import { organizationsRoutes } from "./routes/organizations.js";
 import { procurementRoutes } from "./routes/procurement.js";
 import { ehmisRoutes } from "./routes/ehmis.js";
 import { workflowRoutes } from "./routes/workflow.js";
+import { departmentRequestRoutes } from "./routes/department-requests.js";
 import { workforceReferenceRoutes } from "./routes/workforce-reference.js";
 import { paymentCallbackRoutes } from "./routes/payment-callbacks.js";
 import { billingRoutes } from "./routes/billing.js";
@@ -216,6 +217,7 @@ export function createApp(deps: AppBaseDeps): Hono<AppEnv> {
   app.route("/api/v1", pharmacyPosRoutes);
   app.route("/api/v1", financeRoutes);
   app.route("/api/v1", workflowRoutes);
+  app.route("/api/v1", departmentRequestRoutes);
   app.route("/api/v1", paymentCallbackRoutes);
   app.route("/api/v1", billingRoutes);
   app.route("/api/v1", subscriptionCheckoutRoutes);

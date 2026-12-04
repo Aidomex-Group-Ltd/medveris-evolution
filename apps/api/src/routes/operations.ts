@@ -211,7 +211,7 @@ operationsRoutes.get("/porter/tasks", async (c) => {
   const rows = await withStaffActor(c, async (tx) => tx`
     select t.id, t.request_type, t.patient_id, t.encounter_id, t.from_location, t.to_location, t.status,
            t.identity_checked, t.specimen_custody, t.pickup_at, t.delivered_at, t.delay_reason, t.notes, t.created_at,
-           p.public_id, p.given_name, p.family_name, u.display_name as assigned_to_name
+           p.public_id, p.patient_number, p.given_name, p.family_name, u.display_name as assigned_to_name
       from porter_tasks t
       left join patients p on p.id = t.patient_id
       left join users u on u.id = t.assigned_to_user_id
@@ -302,7 +302,7 @@ operationsRoutes.get("/mortuary/cases", async (c) => {
   const rows = await withStaffActor(c, async (tx) => tx`
     select m.id, m.case_ref, m.patient_id, m.deceased_name, m.identity_status, m.received_at, m.received_from,
            m.storage_location, m.status, m.version, m.created_at,
-           p.public_id,
+           p.public_id, p.patient_number,
            (select count(*)::int from mortuary_movements x where x.case_id = m.id) as movement_count,
            exists (select 1 from mortuary_releases r where r.case_id = m.id) as released
       from mortuary_cases m left join patients p on p.id = m.patient_id
@@ -357,7 +357,7 @@ operationsRoutes.get("/mortuary/cases/:id", async (c) => {
   const id = uuidSchema.parse(c.req.param("id"));
   const data = await withStaffActor(c, async (tx) => {
     const record = await requireRows(await tx`
-      select m.*, p.public_id, p.given_name, p.family_name
+      select m.*, p.public_id, p.patient_number, p.given_name, p.family_name
         from mortuary_cases m left join patients p on p.id = m.patient_id
        where m.id = ${id} and m.tenant_id = ${auth.activeTenant!.id}
     `, "Mortuary case not found");

@@ -7,9 +7,10 @@ import { formatDateTime, futureIso } from "../lib/format";
 import { useAction } from "../lib/useAction";
 import { useQuery } from "../lib/useQuery";
 import { EncounterPicker, MemberPicker, PatientPicker } from "../components/Pickers";
+import { PatientIdentifier } from "../components/PatientIdentifier";
 
 interface Theatre { id: string; name: string; status: string }
-interface CaseRow { id: string; patientId: string; encounterId: string; admissionId: string | null; procedureName: string; laterality: string; site: string | null; urgency: string; scheduledAt: string; status: string; version: number; publicId: string; givenName: string; familyName: string; theatreName: string | null; surgeonName: string | null }
+interface CaseRow { id: string; patientId: string; encounterId: string; admissionId: string | null; procedureName: string; laterality: string; site: string | null; urgency: string; scheduledAt: string; status: string; version: number; publicId: string; patientNumber?: string | null; givenName: string; familyName: string; theatreName: string | null; surgeonName: string | null }
 
 export function TheatrePage() {
   const { me } = useAuth();
@@ -85,7 +86,7 @@ function Cases() {
           <Table head={["Patient", "Procedure", "Urgency", "Theatre", "Scheduled", "Status", ""]} caption="Theatre cases">
             {cases.data.cases.map((row) => (
               <tr key={row.id}>
-                <td><strong>{row.givenName} {row.familyName}</strong><div className="mv-small mv-muted mv-id">{row.publicId}</div></td>
+                <td><strong>{row.givenName} {row.familyName}</strong><div className="mv-small mv-muted"><PatientIdentifier patient={row} /></div></td>
                 <td>{row.procedureName}<div className="mv-small mv-muted">{row.laterality !== "not-applicable" ? `${row.laterality} · ` : ""}{row.site}</div></td>
                 <td><Badge tone={row.urgency === "emergency" ? "danger" : row.urgency === "urgent" ? "warning" : "neutral"}>{row.urgency}</Badge></td>
                 <td>{row.theatreName ?? "Unassigned"}<div className="mv-small mv-muted">{row.surgeonName}</div></td>

@@ -6,11 +6,12 @@ import { formatDate, formatDateTime, futureIso, todayInput } from "../lib/format
 import { useAction } from "../lib/useAction";
 import { useQuery } from "../lib/useQuery";
 import { EncounterPicker, MemberPicker, PatientPicker } from "../components/Pickers";
+import { PatientIdentifier } from "../components/PatientIdentifier";
 import { MedicineDropdown, type MedicineSelection } from "../components/medicine-dropdown/MedicineDropdown";
 
 interface Medicine { id: string; name: string; strength: string; form: string; route: string; stockQuantity: number }
 interface Review { decision: string; note: string }
-interface Order { id: string; patientId: string; encounterId: string; medicineId: string; doseText: string; route: string; frequency: string; durationDays: number | null; status: string; version: number; publicId: string; givenName: string; familyName: string; medicineName: string; strength: string; form: string; orderedByName: string; createdAt: string; latestReview: Review | null }
+interface Order { id: string; patientId: string; encounterId: string; medicineId: string; doseText: string; route: string; frequency: string; durationDays: number | null; status: string; version: number; publicId: string; patientNumber?: string | null; givenName: string; familyName: string; medicineName: string; strength: string; form: string; orderedByName: string; createdAt: string; latestReview: Review | null }
 interface Lot { id: string; medicineId: string; lotNumber: string; expiresOn: string; quantity: number; location: string; version: number; medicineName: string; strength: string; form: string; expired: boolean }
 interface Administration { id: string; orderId: string; doseText: string; administeredAt: string; site: string | null; notes: string | null; status: string; administeredByName: string }
 interface MedicationHistory { orders: Order[]; administrations: Administration[] }
@@ -84,7 +85,7 @@ function Orders({ pharmacist, clinician }: { pharmacist: boolean; clinician: boo
             {orders.data.orders.map((order) => (
               <div key={order.id} className="mv-note">
                 <div className="mv-spread">
-                  <div><strong>{order.givenName} {order.familyName}</strong> <span className="mv-small mv-muted mv-id">{order.publicId}</span><div>{order.medicineName} {order.strength} · {order.doseText} · {order.route} · {order.frequency}{order.durationDays ? ` for ${order.durationDays} days` : ""}</div></div>
+                  <div><strong>{order.givenName} {order.familyName}</strong> <span className="mv-small mv-muted"><PatientIdentifier patient={order} /></span><div>{order.medicineName} {order.strength} · {order.doseText} · {order.route} · {order.frequency}{order.durationDays ? ` for ${order.durationDays} days` : ""}</div></div>
                   <Badge tone={order.status === "approved" || order.status === "active" ? "success" : order.status === "rejected" ? "danger" : "warning"}>{order.status}</Badge>
                 </div>
                 <div className="mv-small mv-muted">Ordered by {order.orderedByName} · {formatDateTime(order.createdAt)}{order.latestReview ? ` · last review: ${order.latestReview.decision}` : ""}</div>

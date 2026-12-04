@@ -3,7 +3,8 @@ import { loadStagingDatabaseCa } from "@medveris/db/staging-tls";
 import { checkpointAllTenants } from "./integrity.js";
 import { runJobsCycle } from "./cycle.js";
 import { syncContentFeeds } from "./feeds/sync.js";
-import { aiAwareDispatch, aiRuntimeFromEnv } from "./ai.js";
+import { aiRuntimeFromEnv } from "./ai.js";
+import { outboxDispatch } from "./dispatch.js";
 
 try {
   process.loadEnvFile(`${process.cwd()}/.env`);
@@ -39,7 +40,7 @@ async function feedCycle(): Promise<void> {
 
 async function cycle(): Promise<void> {
   await feedCycle();
-  const { processed, checkpoints, checkpointError } = await runJobsCycle(sql, signingKey!, keyId, { dispatch: aiAwareDispatch(sql, aiRuntimeFromEnv(process.env)) });
+  const { processed, checkpoints, checkpointError } = await runJobsCycle(sql, signingKey!, keyId, { dispatch: outboxDispatch(sql, aiRuntimeFromEnv(process.env)) });
   if (checkpointError) {
     console.error(JSON.stringify({ event: "checkpoint_failed", message: checkpointError }));
   } else if (processed || checkpoints.length) {

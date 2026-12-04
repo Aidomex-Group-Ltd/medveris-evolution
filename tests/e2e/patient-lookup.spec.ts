@@ -15,6 +15,8 @@ test("reception confirms, misses and searches patients without failed API reques
   await expect(page.getByLabel("Verification code")).toHaveValue(/^\d{6}$/);
   await page.getByRole("button", { name: "Verify and continue" }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
+  const acceptLegal = page.getByRole("button", { name: "Accept the Terms and acknowledge the Privacy Notice" });
+  if (await acceptLegal.count()) await acceptLegal.click();
 
   await page.goto("/patients");
   const familyName = `Lookup${Date.now()}`;
@@ -22,17 +24,17 @@ test("reception confirms, misses and searches patients without failed API reques
   await page.getByLabel("Family name", { exact: true }).last().fill(familyName);
   await page.locator("#reg-dob").fill("1990-04-12");
   await page.getByRole("button", { name: "Register patient" }).click();
-  await expect(page.getByText(/Registered MV-/)).toBeVisible();
+  await expect(page.getByText(/Registered MVS-/)).toBeVisible();
   await expect(page.getByText("Unable to load")).toHaveCount(0);
   await expect(page.getByLabel("Given name")).toHaveValue("");
-  const publicId = /MV-[0-9A-Z-]{19}/.exec(await page.getByText(/Registered MV-/).innerText())![0];
+  const patientNumber = /MVS-[A-Z]{3}-[0-9]{3,}/.exec(await page.getByText(/Registered MVS-/).innerText())![0];
 
-  await page.locator("#resolve-id").fill(publicId.toLowerCase().replace(/-/g, " "));
+  await page.locator("#resolve-id").fill(patientNumber.toLowerCase().replace(/-/g, " "));
   await page.locator("#resolve-family").fill(familyName);
   await page.locator("#resolve-dob").fill("1990-04-12");
   await page.getByRole("button", { name: "Confirm identity" }).click();
   await expect(page.getByText("Patient confirmed")).toBeVisible();
-  await expect(page.getByText(publicId).first()).toBeVisible();
+  await expect(page.getByText(`PT ID: ${patientNumber}`).first()).toBeVisible();
 
   await page.locator("#resolve-dob").fill("1990-04-13");
   await page.getByRole("button", { name: "Confirm identity" }).click();

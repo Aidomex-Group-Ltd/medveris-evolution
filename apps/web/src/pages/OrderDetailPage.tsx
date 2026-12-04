@@ -8,7 +8,7 @@ import { useAction } from "../lib/useAction";
 import { useQuery } from "../lib/useQuery";
 import { MemberPicker } from "../components/Pickers";
 
-interface Order { id: string; patientId: string; encounterId: string; orderType: string; priority: string; clinicalNote: string; status: string; version: number; publicId: string; givenName: string; familyName: string; createdAt: string }
+interface Order { id: string; patientId: string; encounterId: string; orderType: string; priority: string; clinicalNote: string; status: string; version: number; publicId: string; patientNumber?: string | null; givenName: string; familyName: string; createdAt: string }
 interface ResultRow { id: string; version: number; status: string; critical: boolean; valueText: string | null; valueNum: string | null; unitCode: string | null; referenceRange: string | null; interpretation: string }
 interface SpecimenRow { id: string; status: string; specimenType: string; rejectionReason: string | null }
 interface StudyRow { id: string; modality: string; bodySite: string; pacsState: string; accession: string | null }
@@ -30,7 +30,7 @@ export function OrderDetailPage() {
   const { order, items } = detail.data;
   return (
     <div className="mv-stack">
-      <PageHeader eyebrow="Diagnostics" title={`${order.givenName} ${order.familyName}`} description={`${order.publicId} · ${order.orderType} order · ${order.priority}`} actions={<Link className="mv-button mv-button--ghost mv-button--sm" to="/diagnostics">Back to orders</Link>} />
+      <PageHeader eyebrow="Diagnostics" title={`${order.givenName} ${order.familyName}`} description={`PT ID: ${order.patientNumber ?? order.publicId} · ${order.orderType} order · ${order.priority}`} actions={<Link className="mv-button mv-button--ghost mv-button--sm" to="/diagnostics">Back to orders</Link>} />
       <Card title="Order">
         <DataList items={[
           { label: "Status", value: <Badge tone={order.status === "resulted" ? "success" : order.status === "cancelled" ? "neutral" : "info"}>{order.status}</Badge> },

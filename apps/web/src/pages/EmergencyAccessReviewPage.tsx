@@ -5,6 +5,7 @@ import { formatDateTime } from "../lib/format";
 import { useAction } from "../lib/useAction";
 import { useQuery } from "../lib/useQuery";
 import type { EmergencyOverrideRow } from "../lib/types";
+import { PatientIdentifier } from "../components/PatientIdentifier";
 
 type ReviewStatus = "reviewed-acceptable" | "reviewed-escalated";
 type Filter = "all" | "pending" | "reviewed";
@@ -95,7 +96,7 @@ export function EmergencyAccessReviewPage() {
                 <tr key={row.id}>
                   <td>
                     <strong>{row.givenName} {row.familyName}</strong>
-                    <div className="mv-small mv-muted mv-id">{row.publicId}</div>
+                    <div className="mv-small mv-muted"><PatientIdentifier patient={row} /></div>
                   </td>
                   <td>{row.clinicianName}</td>
                   <td className="mv-small">

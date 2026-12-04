@@ -227,7 +227,7 @@ documentRoutes.get("/documents", async (c) => {
   const rows = await withStaffActor(c, async (tx) => tx`
     select d.id, d.title, d.status, d.subject_type, d.patient_id, d.encounter_id, d.department_id, d.occurred_at,
            d.recorded_at, d.current_version, t.name as template_name, t.context, t.template_key,
-           p.public_id, p.given_name, p.family_name, u.display_name as author_name
+           p.public_id, p.patient_number, p.given_name, p.family_name, u.display_name as author_name
       from documents d
       join document_templates t on t.id = d.template_id
       left join patients p on p.id = d.patient_id
@@ -293,7 +293,7 @@ documentRoutes.get("/documents/:id", async (c) => {
   const data = await withStaffActor(c, async (tx) => {
     const document = await requireRows(await tx`
       select d.*, t.name as template_name, t.context, t.template_key,
-             p.public_id, p.given_name, p.family_name, u.display_name as author_name
+             p.public_id, p.patient_number, p.given_name, p.family_name, u.display_name as author_name
         from documents d
         join document_templates t on t.id = d.template_id
         left join patients p on p.id = d.patient_id

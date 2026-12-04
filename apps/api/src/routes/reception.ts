@@ -28,6 +28,12 @@ import { resolveAttribution } from "../lib/scope.js";
 import { completeTriage, insertAllergy, insertObservation, validateClinicalCoding } from "../services/clinical.js";
 import type { AppEnv } from "../types.js";
 import { ensureInitialRegistrationBilling } from "../services/registration-billing.js";
+import {
+  allocatePatientNumber,
+  assertDuplicateOverrideAllowed,
+  ensurePatientNumber,
+  findPossibleDuplicates,
+} from "../services/patient-identity.js";
 
 export const receptionRoutes = new Hono<AppEnv>();
 
@@ -68,8 +74,16 @@ receptionRoutes.post("/reception/patients", async (c) => {
          where actor_id = ${auth.user.id} and key = ${idemKey} and route = '/reception/patients'
            and response_body is not null and expires_at > now()
       `;
-      if (saved) return { payload: saved.responseBody as { patientId: string; publicId: string; duplicateReviewQueued: number }, replayed: true };
+      if (saved) return { payload: saved.responseBody as { patientId: string; publicId: string; patientNumber: string; duplicateReviewQueued: number }, replayed: true };
     }
+    // Serialise the same identity at this facility so two simultaneous submissions cannot both pass
+    // the duplicate check and create two identities. The lock is transaction-scoped.
+    await tx`select pg_advisory_xact_lock(hashtext(${`patient:register:${auth.activeTenant!.id}:${body.familyName.toLowerCase()}:${body.givenName.toLowerCase()}:${body.dateOfBirth}`}))`;
+    // Duplicate detection happens before the identity or number is created. A match is a hard stop
+    // unless staff explicitly reviewed it and recorded why this is a different person.
+    const duplicates = await findPossibleDuplicates(tx, auth.activeTenant!.id, body);
+    assertDuplicateOverrideAllowed(duplicates, body.confirmDuplicate, body.duplicateReason);
+    const allocation = await allocatePatientNumber(tx, auth.activeTenant!.id);
     let publicId = randomPatientPublicId();
     for (let i = 0; i < 5; i++) {
       const clash = await tx`select 1 from patients where public_id = ${publicId}`;
@@ -79,9 +93,11 @@ receptionRoutes.post("/reception/patients", async (c) => {
     }
     const patientId = crypto.randomUUID();
     await tx`
-      insert into patients (id, public_id, given_name, family_name, date_of_birth, sex, email, phone,
+      insert into patients (id, public_id, patient_number, patient_number_tenant_id, patient_number_assigned_at,
+        given_name, family_name, date_of_birth, sex, email, phone,
         identity_confidence, identity_evidence, created_via, created_tenant_id)
-      values (${patientId}, ${publicId}, ${body.givenName}, ${body.familyName}, ${body.dateOfBirth}, ${body.sex},
+      values (${patientId}, ${publicId}, ${allocation.patientNumber}, ${auth.activeTenant!.id}, now(),
+        ${body.givenName}, ${body.familyName}, ${body.dateOfBirth}, ${body.sex},
         ${body.email || null}, ${body.phone || null}, ${body.identityConfidence},
         ${body.assistedWithoutContactDetails ? "assisted registration without contact details" : "staff-assisted registration"},
         'assisted-registration', ${auth.activeTenant!.id})
@@ -91,18 +107,13 @@ receptionRoutes.post("/reception/patients", async (c) => {
       values (${crypto.randomUUID()}, ${auth.activeTenant!.id}, ${patientId},
         ${localMedicalRecordNumber(auth.activeTenant!.slug, publicId)})
     `;
-    const possible = await tx`
-      select p.id, p.public_id from patients p
-        join tenant_patient_links l on l.patient_id = p.id and l.tenant_id = ${auth.activeTenant!.id}
-       where lower(p.family_name) = lower(${body.familyName}) and p.date_of_birth = ${body.dateOfBirth}
-         and p.id <> ${patientId} and p.merged_into is null
-       limit 5
-    `;
-    for (const candidate of possible) {
+    for (const candidate of duplicates) {
       await tx`
         insert into patient_duplicate_candidates (id, tenant_id, primary_patient_id, candidate_patient_id, reason)
         values (${crypto.randomUUID()}, ${auth.activeTenant!.id}, ${candidate.id}, ${patientId},
-          'Exact family name and date of birth in this facility; review required')
+          ${body.confirmDuplicate
+            ? `Staff confirmed a distinct person: ${body.duplicateReason ?? "no reason recorded"}`
+            : "Exact identity details in this facility; review required"})
       `;
     }
     await writeAudit(tx, deps.config, {
@@ -115,7 +126,13 @@ receptionRoutes.post("/reception/patients", async (c) => {
       resourceType: "Patient",
       resourceId: patientId,
       ...meta,
-      metadata: { publicId, duplicateCandidates: possible.length },
+      metadata: {
+        publicId,
+        patientNumber: allocation.patientNumber,
+        duplicateCandidates: duplicates.length,
+        duplicateOverride: duplicates.length > 0 && body.confirmDuplicate,
+        ...(body.duplicateReason ? { duplicateReason: body.duplicateReason } : {}),
+      },
     });
     const registrationBilling = await ensureInitialRegistrationBilling(tx, {
       tenantId: auth.activeTenant!.id,
@@ -125,7 +142,7 @@ receptionRoutes.post("/reception/patients", async (c) => {
       auditMeta: meta,
       config: deps.config,
     });
-    const payload = { patientId, publicId, duplicateReviewQueued: possible.length, registrationBilling };
+    const payload = { patientId, publicId, patientNumber: allocation.patientNumber, duplicateReviewQueued: duplicates.length, registrationBilling };
     if (idemKey) {
       await tx`
         insert into idempotency_keys (id, key, actor_id, tenant_id, route, request_digest, response_status, response_body, expires_at)
@@ -151,7 +168,7 @@ receptionRoutes.post("/patients/enroll", async (c) => {
   const body = await parseJson(c, enrollPatientSchema);
   const result = await withStaffActor(c, async (tx) => {
     const [confirmed] = await tx`
-      select id, public_id, merged_into, survivor_id, survivor_public_id
+      select id, public_id, merged_into, survivor_id, survivor_public_id, survivor_patient_number
         from app.patient_enrollment_lookup(${body.publicId}, ${body.familyName}, ${body.dateOfBirth}::date)
     `;
     if (!confirmed) {
@@ -183,6 +200,9 @@ receptionRoutes.post("/patients/enroll", async (c) => {
           ${localMedicalRecordNumber(auth.activeTenant!.slug, String(survivor.publicId))})
       `;
     }
+    // A globally self-registered patient has no facility yet. Their first facility link assigns the
+    // permanent number; a patient already numbered at another facility keeps that number here.
+    const identity = await ensurePatientNumber(tx, auth.activeTenant!.id, targetId);
     await writeAudit(tx, deps.config, {
       tenantId: auth.activeTenant!.id,
       actorKind: "staff",
@@ -193,7 +213,12 @@ receptionRoutes.post("/patients/enroll", async (c) => {
       resourceType: "Patient",
       resourceId: targetId,
       ...meta,
-      metadata: { publicId: String(survivor.publicId), alreadyLinked: Boolean(existing) },
+      metadata: {
+        publicId: String(survivor.publicId),
+        patientNumber: identity.patientNumber,
+        patientNumberAssigned: identity.assigned,
+        alreadyLinked: Boolean(existing),
+      },
     });
     const registrationBilling = await ensureInitialRegistrationBilling(tx, {
       tenantId: auth.activeTenant!.id,
@@ -207,9 +232,9 @@ receptionRoutes.post("/patients/enroll", async (c) => {
       tenantId: auth.activeTenant!.id,
       eventType: "patient.enrolled",
       aggregateId: targetId,
-      payload: { patientId: targetId, publicId: String(survivor.publicId), alreadyLinked: Boolean(existing), registrationBilling },
+      payload: { patientId: targetId, publicId: String(survivor.publicId), patientNumber: identity.patientNumber, alreadyLinked: Boolean(existing), registrationBilling },
     });
-    return { id: targetId, publicId: survivor.publicId, alreadyLinked: Boolean(existing), registrationBilling };
+    return { id: targetId, publicId: survivor.publicId, patientNumber: identity.patientNumber, alreadyLinked: Boolean(existing), registrationBilling };
   });
   return c.json({ ok: true, patient: result, alreadyLinked: result.alreadyLinked }, result.alreadyLinked ? 200 : 201);
 });
@@ -225,7 +250,7 @@ receptionRoutes.post("/patients/resolve", async (c) => {
   const data = await withStaffActor(c, async (tx) => {
     // Identity is confirmed against the record the ID belongs to; a merged ID then resolves to its survivor.
     const [confirmed] = await tx`
-      select id, public_id, merged_into, survivor_id, survivor_public_id, survivor_given_name,
+      select id, public_id, merged_into, survivor_id, survivor_public_id, survivor_patient_number, survivor_given_name,
              survivor_family_name, survivor_date_of_birth, survivor_sex, survivor_identity_confidence
         from app.patient_enrollment_lookup(${body.publicId}, ${body.familyName}, ${body.dateOfBirth}::date)
     `;
@@ -233,6 +258,7 @@ receptionRoutes.post("/patients/resolve", async (c) => {
       ? {
           id: confirmed.survivorId,
           publicId: confirmed.survivorPublicId,
+          patientNumber: confirmed.survivorPatientNumber,
           givenName: confirmed.survivorGivenName,
           familyName: confirmed.survivorFamilyName,
           dateOfBirth: confirmed.survivorDateOfBirth,
@@ -257,7 +283,7 @@ receptionRoutes.post("/patients/resolve", async (c) => {
       decision: patient ? "allow" : "deny",
       reasonCode: patient ? "exact-id-and-identity-confirmed" : "not-found-or-confirmation-failed",
       ...meta,
-      metadata: { exactPublicIdLookup: true },
+      metadata: { exactPublicIdLookup: true, requestedIdentifier: body.publicId },
     });
     return patient ?? null;
   });
@@ -277,13 +303,14 @@ receptionRoutes.get("/patients/search", async (c) => {
   const term = `${query.q.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
   const result = await withStaffActor(c, async (tx) => {
     const rows = await tx`
-      select p.id, p.public_id, p.given_name, p.family_name, to_char(p.date_of_birth, 'YYYY-MM-DD') as date_of_birth,
+      select p.id, p.public_id, p.patient_number, p.given_name, p.family_name, to_char(p.date_of_birth, 'YYYY-MM-DD') as date_of_birth,
              p.sex, p.identity_confidence, l.local_mrn, true as linked
         from tenant_patient_links l join patients p on p.id = l.patient_id
        where l.tenant_id = ${auth.activeTenant!.id} and p.merged_into is null
-         and (p.family_name ilike ${term} or p.given_name ilike ${term} or p.public_id ilike ${term} or l.local_mrn ilike ${term})
+         and (p.family_name ilike ${term} or p.given_name ilike ${term} or p.public_id ilike ${term}
+              or p.patient_number ilike ${term} or l.local_mrn ilike ${term})
          and (${query.dateOfBirth ?? null}::date is null or p.date_of_birth = ${query.dateOfBirth ?? null}::date)
-       order by lower(p.family_name), lower(p.given_name), p.public_id
+       order by lower(p.family_name), lower(p.given_name), p.patient_number, p.public_id
        limit ${query.limit + 1} offset ${query.offset}
     `;
     await writeAudit(tx, c.get("deps").config, {
@@ -310,7 +337,7 @@ receptionRoutes.get("/patients/recent", async (c) => {
   requireFrontDesk(c);
   const auth = c.get("auth")!;
   const rows = await withStaffActor(c, async (tx) => tx`
-    select p.id, p.public_id, p.given_name, p.family_name, to_char(p.date_of_birth, 'YYYY-MM-DD') as date_of_birth, p.sex, l.created_at, l.release_signed_records
+    select p.id, p.public_id, p.patient_number, p.given_name, p.family_name, to_char(p.date_of_birth, 'YYYY-MM-DD') as date_of_birth, p.sex, l.created_at, l.release_signed_records
       from tenant_patient_links l join patients p on p.id = l.patient_id
      where l.tenant_id = ${auth.activeTenant!.id}
      order by l.created_at desc limit 25
@@ -349,7 +376,7 @@ receptionRoutes.get("/appointments", async (c) => {
   if (!["upcoming", "past", "all"].includes(scope)) throw new ValidationError("Invalid appointment scope");
   const rows = await withStaffActor(c, async (tx) => tx`
     select a.id, a.start_at, a.duration_minutes, a.reason, a.status, a.version, a.status_note, a.updated_at,
-           a.patient_id, p.public_id, p.given_name, p.family_name,
+           a.patient_id, p.public_id, p.patient_number, p.given_name, p.family_name,
            a.clinician_user_id, u.display_name as clinician_name
       from appointments a join patients p on p.id = a.patient_id
       left join users u on u.id = a.clinician_user_id
@@ -557,7 +584,7 @@ receptionRoutes.get("/queues/:queueId/entries", async (c) => {
   const queueId = uuidSchema.parse(c.req.param("queueId"));
   const rows = await withStaffActor(c, async (tx) => tx`
     select qe.id, qe.status, qe.priority, qe.created_at, qe.called_at, qe.encounter_id,
-           p.id as patient_id, p.public_id, p.given_name, p.family_name, p.date_of_birth,
+           p.id as patient_id, p.public_id, p.patient_number, p.given_name, p.family_name, p.date_of_birth,
            e.state as encounter_state
       from queue_entries qe join patients p on p.id = qe.patient_id
       left join encounters e on e.id = qe.encounter_id
@@ -672,7 +699,7 @@ receptionRoutes.get("/encounters/worklist", async (c) => {
   const auth = c.get("auth")!;
   const rows = await withStaffActor(c, async (tx) => tx`
     select e.id, e.state, e.type, e.reason, e.opened_at, e.version,
-           p.id as patient_id, p.public_id, p.given_name, p.family_name, p.date_of_birth, p.sex,
+           p.id as patient_id, p.public_id, p.patient_number, p.given_name, p.family_name, p.date_of_birth, p.sex,
            (select count(*)::int from clinical_entries ce where ce.encounter_id = e.id and ce.status = 'draft') as draft_notes,
            (select count(*)::int from clinical_entries ce where ce.encounter_id = e.id and ce.status in ('signed','amended')) as signed_notes,
            (select count(*)::int from follow_ups f where f.encounter_id = e.id and f.status = 'pending') as pending_followups
@@ -702,7 +729,7 @@ receptionRoutes.get("/encounters/:id", async (c) => {
   const data = await withStaffActor(c, async (tx) => {
     const encounters = await tx`
       select e.id, e.state, e.type, e.reason, e.opened_at, e.closed_at, e.version, e.created_by,
-             p.id as patient_id, p.public_id, p.given_name, p.family_name, p.date_of_birth, p.sex, p.identity_confidence,
+             p.id as patient_id, p.public_id, p.patient_number, p.given_name, p.family_name, p.date_of_birth, p.sex, p.identity_confidence,
              t.name as facility_name, e.tenant_id
         from encounters e join patients p on p.id = e.patient_id join tenants t on t.id = e.tenant_id
        where e.id = ${id} and e.tenant_id = ${auth.activeTenant!.id}

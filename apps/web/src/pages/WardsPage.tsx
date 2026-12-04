@@ -7,10 +7,11 @@ import { formatDateTime } from "../lib/format";
 import { useAction } from "../lib/useAction";
 import { useQuery } from "../lib/useQuery";
 import { EncounterPicker, PatientPicker } from "../components/Pickers";
+import { PatientIdentifier } from "../components/PatientIdentifier";
 
 interface Ward { id: string; name: string; wardType: string; description: string | null; status: string; bedCount: number; availableBeds: number; occupiedBeds?: number; reservedBeds?: number; unavailableBeds?: number }
 interface Bed { id: string; wardId: string; label: string; status: string; statusReason: string | null; version: number; wardName: string; wardType: string }
-interface Admission { id: string; patientId: string; encounterId: string; wardType: string; wardId?: string | null; status: string; version: number; reason: string; admittedAt: string; dischargedAt: string | null; publicId: string; givenName: string; familyName: string; attendingName: string | null; bedLabel: string | null; wardName: string | null }
+interface Admission { id: string; patientId: string; encounterId: string; wardType: string; wardId?: string | null; status: string; version: number; reason: string; admittedAt: string; dischargedAt: string | null; publicId: string; patientNumber?: string | null; givenName: string; familyName: string; attendingName: string | null; bedLabel: string | null; wardName: string | null }
 
 const WARD_TYPES = ["general", "adult-male", "adult-female", "pediatric", "surgical", "maternity", "nicu", "icu"];
 
@@ -167,7 +168,7 @@ function Admissions() {
           <Table head={["Patient", "Ward / bed", "Status", "Admitted", ""]} caption="Facility admissions">
             {admissions.data.admissions.map((row) => (
               <tr key={row.id}>
-                <td><strong>{row.givenName} {row.familyName}</strong><div className="mv-small mv-muted mv-id">{row.publicId}</div><div className="mv-small mv-muted">{row.reason}</div></td>
+                <td><strong>{row.givenName} {row.familyName}</strong><div className="mv-small mv-muted"><PatientIdentifier patient={row} /></div><div className="mv-small mv-muted">{row.reason}</div></td>
                 <td>{row.wardName ?? row.wardType}<div className="mv-small mv-muted">{row.bedLabel ?? "No bed assigned"}</div></td>
                 <td><Badge tone={row.status === "admitted" ? "info" : row.status === "deceased" ? "danger" : "neutral"}>{row.status}</Badge></td>
                 <td className="mv-small">{formatDateTime(row.admittedAt)}</td>

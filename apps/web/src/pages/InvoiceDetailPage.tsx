@@ -9,7 +9,7 @@ import { useQuery } from "../lib/useQuery";
 import { departmentLabel } from "../lib/workspace";
 import type { RecommendationStatus } from "../lib/types";
 
-interface Invoice { id: string; number: string; patientId: string; encounterId: string | null; currency: string; status: string; notes: string | null; createdAt: string; publicId: string; givenName: string; familyName: string }
+interface Invoice { id: string; number: string; patientId: string; encounterId: string | null; currency: string; status: string; notes: string | null; createdAt: string; publicId: string; patientNumber?: string | null; givenName: string; familyName: string }
 interface Item { id: string; description: string; quantity: string | number; unitPrice: string | number; amount: string | number; source: "manual" | "recommendation" | "supply"; recommendationStatus: RecommendationStatus | null; targetDepartment: string | null }
 interface Payment { id: string; amount: string | number; method: string; reference: string | null; notes: string | null; receivedAt: string; reversedAt: string | null; reversalReason: string | null; receivedByName: string; reversedByName: string | null; receiptNumber: string | null; changeDue: string | number | null }
 interface Claim { id: string; insurer: string; coverAmount: string | number; notes: string | null; createdAt: string }
@@ -121,7 +121,7 @@ export function InvoiceDetailPage() {
       <PageHeader
         eyebrow="Point of sale"
         title={`Bill ${invoice.number}`}
-        description={`${invoice.givenName} ${invoice.familyName} · ${invoice.publicId}`}
+        description={`${invoice.givenName} ${invoice.familyName} · PT ID: ${invoice.patientNumber ?? invoice.publicId}`}
         actions={<div className="mv-row">
           {invoice.encounterId ? <Link className="mv-button mv-button--secondary mv-button--sm" to={`/pos?encounter=${invoice.encounterId}`}>Visit charges</Link> : null}
           <Link className="mv-button mv-button--ghost mv-button--sm" to="/pos">Back to till</Link>

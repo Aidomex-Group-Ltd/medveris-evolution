@@ -5,6 +5,7 @@ import { api, errorMessage } from "../lib/api";
 import { formatDate, formatDateTime } from "../lib/format";
 import { useAction } from "../lib/useAction";
 import { useQuery } from "../lib/useQuery";
+import { PatientIdentifier } from "../components/PatientIdentifier";
 
 interface FollowUp {
   id: string;
@@ -16,7 +17,7 @@ interface FollowUp {
   statusNote: string | null;
   statusChangedAt: string | null;
   overdue: boolean;
-  publicId: string;
+  publicId: string; patientNumber?: string | null;
   givenName: string;
   familyName: string;
   authorName: string | null;
@@ -33,7 +34,7 @@ interface Referral {
   statusNote: string | null;
   statusChangedAt: string | null;
   createdAt: string;
-  publicId: string;
+  publicId: string; patientNumber?: string | null;
   givenName: string;
   familyName: string;
   authorName: string | null;
@@ -122,7 +123,7 @@ function FollowUps() {
           <Table head={["Patient", "Due", "Instructions", "Source encounter", "Status", ""]} caption="Follow-up worklist">
             {followUps.data.followUps.map((row) => (
               <tr key={row.id}>
-                <td><strong>{row.givenName} {row.familyName}</strong><div className="mv-small mv-muted mv-id">{row.publicId}</div></td>
+                <td><strong>{row.givenName} {row.familyName}</strong><div className="mv-small mv-muted"><PatientIdentifier patient={row} /></div></td>
                 <td>
                   {formatDate(row.dueDate)}
                   {row.overdue ? <div><Badge tone="danger">overdue</Badge></div> : null}
@@ -206,7 +207,7 @@ function Referrals() {
           <Table head={["Patient", "Destination", "Reason", "Priority", "Status", ""]} caption="Referral tracking">
             {referrals.data.referrals.map((row) => (
               <tr key={row.id}>
-                <td><strong>{row.givenName} {row.familyName}</strong><div className="mv-small mv-muted mv-id">{row.publicId}</div></td>
+                <td><strong>{row.givenName} {row.familyName}</strong><div className="mv-small mv-muted"><PatientIdentifier patient={row} /></div></td>
                 <td>{row.toFacility}<div className="mv-small mv-muted"><Link to={`/encounters/${row.encounterId}`}>Open encounter</Link></div></td>
                 <td>{row.reason}<div className="mv-small mv-muted">By {row.authorName ?? "unknown author"} · {formatDateTime(row.createdAt)}</div></td>
                 <td><Badge tone={row.priority === "emergency" ? "danger" : row.priority === "urgent" ? "warning" : "neutral"}>{row.priority}</Badge></td>

@@ -6,13 +6,14 @@ import { useAuth } from "../lib/auth";
 import { formatDateTime } from "../lib/format";
 import { useAction } from "../lib/useAction";
 import { useQuery } from "../lib/useQuery";
+import { PatientIdentifier } from "../components/PatientIdentifier";
 
 interface WorklistItem {
   orderItemId: string;
   examination: string;
   priority: string;
   orderedAt: string;
-  publicId: string;
+  publicId: string; patientNumber?: string | null;
   givenName: string;
   familyName: string;
   studyId: string | null;
@@ -51,7 +52,7 @@ interface CriticalItem {
   escalatedTo: string | null;
   recipientName: string;
   escalatedToName: string | null;
-  publicId: string;
+  publicId: string; patientNumber?: string | null;
   givenName: string;
   familyName: string;
   accession: string;
@@ -124,7 +125,7 @@ function Worklist() {
           <Table head={["Patient", "Examination", "Priority", "Accession", "Stage", "Order to sign", "Action"]} caption="Radiology worklist">
             {worklist.data.items.map((item) => (
               <tr key={item.orderItemId}>
-                <td><strong>{item.givenName} {item.familyName}</strong><div className="mv-small mv-muted mv-id">{item.publicId}</div></td>
+                <td><strong>{item.givenName} {item.familyName}</strong><div className="mv-small mv-muted"><PatientIdentifier patient={item} /></div></td>
                 <td>{item.examination}<div className="mv-small mv-muted">ordered {formatDateTime(item.orderedAt)}</div></td>
                 <td><Badge tone={item.priority === "routine" ? "neutral" : "danger"}>{item.priority}</Badge></td>
                 <td className="mv-id">{item.accession ?? "—"}</td>

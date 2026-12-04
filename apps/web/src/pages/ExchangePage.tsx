@@ -3,6 +3,7 @@ import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, LoadingState
 import { api, errorMessage } from "../lib/api";
 import { useQuery } from "../lib/useQuery";
 import type { ExchangeGrant } from "../lib/types";
+import { PatientIdentifier } from "../components/PatientIdentifier";
 
 interface ExchangeRecord {
   category: string;
@@ -22,7 +23,7 @@ export function ExchangePage() {
   const [publicId, setPublicId] = useState("");
   const [grantId, setGrantId] = useState("");
   const [records, setRecords] = useState<ExchangeRecord[] | null>(null);
-  const [patient, setPatient] = useState<{ publicId: string; givenName: string; familyName: string } | null>(null);
+  const [patient, setPatient] = useState<{ publicId: string; patientNumber?: string | null; givenName: string; familyName: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -31,7 +32,7 @@ export function ExchangePage() {
     setError(null);
     setRecords(null);
     try {
-      const response = await api<{ patient: { publicId: string; givenName: string; familyName: string }; records: ExchangeRecord[] }>(`/exchange/patients/${encodeURIComponent(publicId.trim().toUpperCase())}/records?grantId=${grantId}`);
+      const response = await api<{ patient: { publicId: string; patientNumber?: string | null; givenName: string; familyName: string }; records: ExchangeRecord[] }>(`/exchange/patients/${encodeURIComponent(publicId.trim().toUpperCase())}/records?grantId=${grantId}`);
       setPatient(response.patient);
       setRecords(response.records);
     } catch (cause) {
@@ -50,7 +51,7 @@ export function ExchangePage() {
       <div className="mv-grid mv-grid--2">
         <Card title="Open permitted records" description="Provide the exact public ID and select an active grant.">
           <div className="mv-stack">
-            <Field label="Public patient ID" htmlFor="exchange-id"><Input id="exchange-id" value={publicId} onChange={(e) => setPublicId(e.target.value)} placeholder="MV-…" /></Field>
+            <Field label="PT ID or legacy public ID" htmlFor="exchange-id"><Input id="exchange-id" value={publicId} onChange={(e) => setPublicId(e.target.value)} placeholder="MVS-FMC-001" /></Field>
             <Field label="Consent grant">
               <select className="mv-input mv-select" value={grantId} onChange={(e) => setGrantId(e.target.value)}>
                 <option value="">Select an active grant…</option>
@@ -66,7 +67,7 @@ export function ExchangePage() {
             <Table head={["Patient", "Scope", "Expires", "Status"]}>
               {grants.data.grants.map((grant) => (
                 <tr key={grant.id}>
-                  <td><strong>{grant.givenName} {grant.familyName}</strong><div className="mv-small mv-muted mv-id">{grant.publicId}</div></td>
+                  <td><strong>{grant.givenName} {grant.familyName}</strong><div className="mv-small mv-muted"><PatientIdentifier patient={grant} /></div></td>
                   <td className="mv-small">{grant.categories.join(", ")}<div className="mv-muted">{grant.purpose}</div></td>
                   <td className="mv-small">{new Date(grant.expiresAt).toLocaleDateString()}</td>
                   <td><Badge tone={grant.revokedAt ? "danger" : new Date(grant.expiresAt) < new Date() ? "warning" : "success"}>{grant.revokedAt ? "revoked" : new Date(grant.expiresAt) < new Date() ? "expired" : "active"}</Badge></td>

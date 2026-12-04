@@ -7,6 +7,7 @@ import { formatDateTime, formatMoney } from "../lib/format";
 import { useQuery } from "../lib/useQuery";
 import { departmentLabel } from "../lib/workspace";
 import type { VisitBoardEntry } from "../lib/types";
+import { PatientIdentifier } from "../components/PatientIdentifier";
 
 /**
  * Reception's view of today's visits: where each patient is, what was requested of which department, and
@@ -55,7 +56,7 @@ export function VisitsPage() {
               const toBill = visit.billing.unbilledRequests + visit.billing.unbilledSupplies;
               return (
                 <tr key={visit.id} aria-selected={visit.id === selected}>
-                  <td><strong>{visit.patient.givenName} {visit.patient.familyName}</strong><div className="mv-small mv-muted mv-id">{visit.patient.publicId}</div></td>
+                  <td><strong>{visit.patient.givenName} {visit.patient.familyName}</strong><div className="mv-small mv-muted"><PatientIdentifier patient={visit.patient} /></div></td>
                   <td><VisitStateBadge state={visit.state} /><div className="mv-small mv-muted">{formatDateTime(visit.openedAt)}</div></td>
                   <td className="mv-small">
                     {open ? <div><Badge tone="warning">{open} open</Badge> {visit.requests.departments.map(departmentLabel).join(", ")}</div> : null}

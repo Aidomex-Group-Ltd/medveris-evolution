@@ -505,7 +505,7 @@ onboardingRoutes.get("/onboarding/me", async (c) => {
   if (auth.patientId) {
     const data = await withActor(c, async (tx) => {
       const account = await requireRows(await tx`
-        select p.id, p.public_id, p.given_name, p.family_name, p.email, p.phone, pa.verified_at,
+        select p.id, p.public_id, p.patient_number, p.given_name, p.family_name, p.email, p.phone, pa.verified_at,
                (select count(*)::int from patient_proxies x where x.patient_id = p.id and x.status = 'active') as active_proxies,
                (select count(*)::int from patient_proxies x where x.patient_id = p.id and x.status = 'requested') as requested_proxies
           from patients p join patient_accounts pa on pa.patient_id = p.id

@@ -161,7 +161,9 @@ describe("patient import", () => {
 
 describe("export and download", () => {
   it("stages a CSV export server-side and releases it once through a short-lived token", async () => {
-    await h.registerPatient(reception, "=2+2");
+    // The leading `=` is what the export must neutralise; a unique suffix keeps a repeated run on the
+    // same synthetic database from tripping the duplicate-registration guard.
+    await h.registerPatient(reception, `=2+2 ${crypto.randomUUID().slice(0, 8)}`);
 
     const created = await h.post(reception, "/api/v1/data/exports", {
       dataset: "patients",
@@ -178,7 +180,9 @@ describe("export and download", () => {
     expect(download.headers.get("content-type")).toContain("text/csv");
     expect(download.headers.get("content-disposition")).toContain("attachment");
     const body = await download.text();
-    expect(body.split("\r\n")[0]).toBe("patientId,givenName,familyName,dateOfBirth,sex,phone,email,registeredAt");
+    expect(body.split("\r\n")[0]).toBe(
+      "patientId,patientNumber,givenName,familyName,dateOfBirth,sex,phone,email,registeredAt",
+    );
     // Spreadsheet formula injection is neutralised in every cell.
     expect(body).toContain("'=2+2");
 

@@ -7,9 +7,10 @@ import { useAction } from "../lib/useAction";
 import { useQuery } from "../lib/useQuery";
 import { EncounterPicker, PatientPicker } from "../components/Pickers";
 import { CATALOGUE_CATEGORIES } from "@medveris/domain";
+import { PatientIdentifier } from "../components/PatientIdentifier";
 
 interface Service { id: string; code: string; name: string; category: string; price: string | number; currency: string; active: boolean }
-interface Invoice { id: string; number: string; patientId: string; currency: string; status: string; notes: string | null; createdAt: string; publicId: string; givenName: string; familyName: string; total: string | number; paid: string | number }
+interface Invoice { id: string; number: string; patientId: string; currency: string; status: string; notes: string | null; createdAt: string; publicId: string; patientNumber?: string | null; givenName: string; familyName: string; total: string | number; paid: string | number }
 interface Summary { billed: string | number; collected: string | number; openInvoices: number }
 
 interface DraftLine { serviceId: string; description: string; quantity: string; unitPrice: string }
@@ -114,7 +115,7 @@ function Invoices() {
             {invoices.data.invoices.map((invoice) => (
               <tr key={invoice.id}>
                 <td><strong>{invoice.number}</strong><div className="mv-small mv-muted">{formatDateTime(invoice.createdAt)}</div></td>
-                <td>{invoice.givenName} {invoice.familyName}<div className="mv-small mv-muted mv-id">{invoice.publicId}</div></td>
+                <td>{invoice.givenName} {invoice.familyName}<div className="mv-small mv-muted"><PatientIdentifier patient={invoice} /></div></td>
                 <td>{formatMoney(invoice.total, invoice.currency)}</td>
                 <td>{formatMoney(invoice.paid, invoice.currency)}</td>
                 <td><Badge tone={invoice.status === "paid" ? "success" : invoice.status === "void" ? "neutral" : invoice.status === "part-paid" ? "warning" : "info"}>{invoice.status}</Badge></td>

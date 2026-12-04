@@ -33,7 +33,7 @@ maternityRoutes.get("/maternity/episodes", async (c) => {
   const rows = await withStaffActor(c, async (tx) => tx`
     select e.id, e.patient_id, e.encounter_id, e.gravidity, e.parity, e.estimated_due_date, e.dating_basis,
            e.risk_level, e.status, e.admitted_at, e.delivered_at, e.closed_at, e.version, e.notes,
-           p.public_id, p.given_name, p.family_name,
+           p.public_id, p.patient_number, p.given_name, p.family_name,
            (select count(*)::int from labour_observations o where o.episode_id = e.id) as observation_count,
            (select count(*)::int from newborn_records n where n.episode_id = e.id) as newborn_count,
            exists (select 1 from delivery_records d where d.episode_id = e.id) as has_delivery
@@ -83,7 +83,7 @@ maternityRoutes.get("/maternity/episodes/:id", async (c) => {
   const id = uuidSchema.parse(c.req.param("id"));
   const data = await withStaffActor(c, async (tx) => {
     const episode = await requireRows(await tx`
-      select e.*, p.public_id, p.given_name, p.family_name, p.date_of_birth
+      select e.*, p.public_id, p.patient_number, p.given_name, p.family_name, p.date_of_birth
         from maternity_episodes e join patients p on p.id = e.patient_id
        where e.id = ${id} and e.tenant_id = ${auth.activeTenant!.id}
     `, "Maternity episode not found");

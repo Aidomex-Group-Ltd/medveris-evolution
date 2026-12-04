@@ -172,7 +172,9 @@ export function createHarness(label: string, options: HarnessOptions = {}) {
     return { termsVersion, privacyVersion, termsAccepted: true, privacyAcknowledged: true };
   }
 
-  async function registerPatient(session: Session, familyName = `Synthetic${Date.now()}`): Promise<string> {
+  // Registration refuses a second patient with identical identity details, and a millisecond suffix
+  // collides when two registrations run in the same tick, so the default name must be unique.
+  async function registerPatient(session: Session, familyName = `Synthetic${crypto.randomUUID()}`): Promise<string> {
     const created = await post(session, "/api/v1/reception/patients", {
       givenName: "Synthetic", familyName, dateOfBirth: "1990-01-01", sex: "female", identityConfidence: "confirmed-verbal",
     });

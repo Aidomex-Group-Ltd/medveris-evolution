@@ -66,7 +66,7 @@ test("Journey A — outpatient: registration, walk-in encounter and clinician wo
   await page.getByLabel("Family name", { exact: true }).last().fill(familyName);
   await page.locator("#reg-dob").fill("1988-03-03");
   await page.getByRole("button", { name: "Register patient" }).click();
-  await expect(page.getByText(/Registered MV-/)).toBeVisible();
+  await expect(page.getByText(/Registered MVS-/)).toBeVisible();
   await page.getByLabel("Encounter reason").fill("Journey A walk-in consultation");
   await page.getByRole("button", { name: "Start walk-in encounter" }).click();
   await expect(page).toHaveURL(/\/encounters\/[0-9a-f-]+$/);

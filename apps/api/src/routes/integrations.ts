@@ -268,7 +268,7 @@ integrationRoutes.post("/integrations/patients/match", async (c) => {
   const result = await withIntegrationContext(c, client, async (tx) => {
     if (body.externalSystem && body.externalIdentifier) {
       const linked = await tx`
-        select l.id, l.patient_id, p.public_id, p.given_name, p.family_name, p.date_of_birth
+        select l.id, l.patient_id, p.public_id, p.patient_number, p.given_name, p.family_name, p.date_of_birth
           from partner_patient_links l join patients p on p.id = l.patient_id
          where l.client_id = ${client.id} and l.tenant_id = ${client.tenantId}
            and l.external_system = ${body.externalSystem} and l.external_identifier = ${body.externalIdentifier}
@@ -279,7 +279,7 @@ integrationRoutes.post("/integrations/patients/match", async (c) => {
       }
     }
     const rows = await tx`
-      select p.id, p.public_id, p.given_name, p.family_name, p.date_of_birth, p.sex,
+      select p.id, p.public_id, p.patient_number, p.given_name, p.family_name, p.date_of_birth, p.sex,
              (lower(p.given_name) = lower(${body.givenName}) and lower(p.family_name) = lower(${body.familyName})) as name_match,
              (p.date_of_birth = ${body.dateOfBirth}::date) as dob_match,
              (${body.publicId || null}::text is not null and p.public_id = ${body.publicId || ""}) as public_id_match

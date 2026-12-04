@@ -27,9 +27,11 @@ import {
   contentDigest,
   departmentForCategory,
   merkleRootOf,
+  OPEN_DEPARTMENT_REQUEST_STATUSES,
   OPEN_RECOMMENDATION_STATUSES,
   primaryDepartmentForCategory,
   WORKFLOW_DEPARTMENTS,
+  type DepartmentRequestRoutingCode,
   type RecommendationStatus,
   type WorkflowDepartment,
 } from "@medveris/domain";
@@ -52,6 +54,16 @@ const OPEN_ENCOUNTER_STATES = ["planned", "arrived", "triaged", "in-progress"];
 
 /** Roles that follow whole visits; anyone else sees only the work sent to their own department. */
 const WHOLE_VISIT_ROLES = ["receptionist", "nurse", "clinician", "specialist_clinician", "facility_admin", "finance"] as const;
+
+/** Routing codes that feed each legacy workflow queue, so `/work-queues/:department` stays compatible. */
+const ROUTING_FOR_QUEUE: Readonly<Record<QueueDepartment, readonly DepartmentRequestRoutingCode[]>> = Object.freeze({
+  laboratory: ["laboratory"],
+  imaging: ["imaging"],
+  theatre: ["theatre"],
+  pharmacy: ["pharmacy"],
+  procedure: ["procedure", "nursing", "maternity"],
+  other: ["other"],
+});
 
 function departmentOnly(actor: ActorContext): QueueDepartment[] | null {
   return hasRole(actor, ...WHOLE_VISIT_ROLES) ? null : queueDepartmentsFor(actor);
@@ -196,7 +208,7 @@ workflowRoutes.get("/encounters/:id/workflow", async (c) => {
   const scoped = departmentOnly(actor);
   const data = await withStaffActor(c, async (tx) => {
     const encounter = await requireRows(await tx`
-      select e.id, e.state, e.type, e.opened_at, e.closed_at, e.patient_id, p.public_id, p.given_name, p.family_name, p.date_of_birth, p.sex
+      select e.id, e.state, e.type, e.opened_at, e.closed_at, e.patient_id, p.public_id, p.patient_number, p.given_name, p.family_name, p.date_of_birth, p.sex
         from encounters e join patients p on p.id = e.patient_id
        where e.id = ${id} and e.tenant_id = ${tenantId}
        ${scoped ? tx`and exists (select 1 from care_recommendations r where r.encounter_id = e.id and r.target_department = any(${scoped}::text[]))` : tx``}
@@ -490,7 +502,7 @@ workflowRoutes.get("/work-queues/:department", async (c) => {
   const rows = await withStaffActor(c, async (tx) => {
     const found = await tx`
       select ${RECOMMENDATION_SELECT(tx)},
-             p.public_id, p.given_name, p.family_name, p.date_of_birth, p.sex,
+             p.public_id, p.patient_number, p.given_name, p.family_name, p.date_of_birth, p.sex,
              e.state as encounter_state, e.reason as encounter_reason, e.opened_at as encounter_opened_at
         from care_recommendations r
         join users cu on cu.id = r.created_by
@@ -505,14 +517,42 @@ workflowRoutes.get("/work-queues/:department", async (c) => {
                 case when r.status in ('completed','declined','cancelled') then extract(epoch from r.updated_at) * -1 else extract(epoch from r.created_at) end
        limit ${query.limit}
     `;
+    const routingCodes = [...ROUTING_FOR_QUEUE[department]];
+    const departmentRequests = await tx`
+      select r.id, r.patient_id, r.department_id, r.routing_code, r.request_kind, r.description, r.priority,
+             r.status, r.due_at, r.assigned_to, r.version, r.created_at,
+             p.public_id, p.patient_number, p.given_name, p.family_name,
+             (r.due_at is not null and r.due_at < now()) as overdue
+        from department_requests r
+        join patients p on p.id = r.patient_id
+       where r.tenant_id = ${tenantId} and r.routing_code = any(${routingCodes}::text[])
+         and r.status = any(${[...OPEN_DEPARTMENT_REQUEST_STATUSES]}::text[])
+       order by case r.priority when 'emergency' then 0 when 'urgent' then 1 else 2 end,
+                r.due_at nulls last, r.created_at
+       limit ${query.limit}
+    `;
     await writeAudit(tx, c.get("deps").config, requestAudit(c, "work-queue.read", { resourceType: "WorkQueue", metadata: { department, status: query.status, count: found.length } }));
-    return found;
+    return { found, departmentRequests };
   });
   const showReason = canReadClinical(actor) || canWorkQueue(actor, department);
   return c.json({
     department,
     canWork: canWorkQueue(actor, department),
-    items: rows.map((row) => ({
+    requests: rows.departmentRequests.map((row) => ({
+      id: row.id,
+      routingCode: row.routingCode,
+      requestKind: row.requestKind,
+      description: row.description,
+      priority: row.priority,
+      status: row.status,
+      dueAt: row.dueAt,
+      overdue: row.overdue === true,
+      assignedTo: row.assignedTo,
+      version: Number(row.version),
+      createdAt: row.createdAt,
+      patient: { id: row.patientId, publicId: row.publicId, patientNumber: row.patientNumber, givenName: row.givenName, familyName: row.familyName },
+    })),
+    items: rows.found.map((row) => ({
       ...present(row as unknown as RecommendationRow, actor),
       patient: { id: row.patientId, publicId: row.publicId, givenName: row.givenName, familyName: row.familyName, dateOfBirth: row.dateOfBirth, sex: row.sex },
       visit: { id: row.encounterId, state: row.encounterState, reason: showReason ? row.encounterReason : null, openedAt: row.encounterOpenedAt },
@@ -599,7 +639,7 @@ workflowRoutes.get("/visits/board", async (c) => {
   const cashier = canTakePayments(actor);
   const scoped = departmentOnly(actor);
   const rows = await withStaffActor(c, async (tx) => tx`
-    select e.id, e.state, e.type, e.opened_at, e.closed_at, e.patient_id, p.public_id, p.given_name, p.family_name, p.date_of_birth, p.sex,
+    select e.id, e.state, e.type, e.opened_at, e.closed_at, e.patient_id, p.public_id, p.patient_number, p.given_name, p.family_name, p.date_of_birth, p.sex,
            coalesce(r.requested, 0) as requested, coalesce(r.active, 0) as active, coalesce(r.completed, 0) as completed,
            coalesce(r.closed, 0) as closed, coalesce(r.unbilled, 0) as unbilled_requests, coalesce(r.unpaid, 0) as unpaid_requests,
            coalesce(r.paid, 0) as paid_requests, coalesce(su.unbilled, 0) as unbilled_supplies,

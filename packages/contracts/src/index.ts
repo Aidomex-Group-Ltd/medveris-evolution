@@ -3,6 +3,9 @@ import {
   BILLABLE_ITEM_TYPES,
   CARE_LEVEL_CODES,
   CATALOGUE_CATEGORIES,
+  DEPARTMENT_REQUEST_KINDS,
+  DEPARTMENT_REQUEST_ROUTING_CODES,
+  DEPARTMENT_REQUEST_STATUSES,
   FACILITY_PRICE_CURRENCIES,
   HMIS_AGE_BANDS,
   HMIS_METRICS,
@@ -16,6 +19,7 @@ import {
   SERVICE_CATEGORY_CODES,
   WORKFLOW_DEPARTMENTS,
   WORKSPACE_KINDS,
+  normalizePatientNumber,
 } from "@medveris/domain";
 
 export const uuidSchema = z.string().uuid();
@@ -42,6 +46,25 @@ export function normalizePatientPublicId(input: string): string {
 export const publicPatientIdSchema = z.preprocess(
   (value) => (typeof value === "string" ? normalizePatientPublicId(value) : value),
   z.string().regex(/^MV-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/),
+);
+
+/** The canonical MVS-XXX-NNN patient number. */
+export const patientNumberSchema = z.preprocess(
+  (value) => (typeof value === "string" ? normalizePatientNumber(value) : value),
+  z.string().regex(/^MVS-[A-Z]{3}-[0-9]{3,}$/, "Use the patient identifier format MVS-FMC-001"),
+);
+
+/**
+ * A lookup accepts either the human-readable PT ID or the permanent legacy public ID. The API keeps
+ * resolving the latter so old cards, integrations and links remain valid.
+ */
+export const patientIdentifierSchema = z.preprocess(
+  (value) => {
+    if (typeof value !== "string") return value;
+    const compact = value.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+    return compact.startsWith("MVS") ? normalizePatientNumber(value) : normalizePatientPublicId(value);
+  },
+  z.string().regex(/^(MVS-[A-Z]{3}-[0-9]{3,}|MV-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4})$/, "Use the patient identifier format MVS-FMC-001"),
 );
 
 export const roleSchema = z.enum([
@@ -192,17 +215,20 @@ export const createPatientByStaffSchema = z.object({
   email: z.string().email().max(254).optional().or(z.literal("")),
   identityConfidence: z.enum(["confirmed-document", "confirmed-verbal", "temporary", "uncertain"]).default("confirmed-verbal"),
   assistedWithoutContactDetails: z.boolean().default(false),
+  /** Set only after staff reviewed the duplicate candidates and confirmed this is a distinct person. */
+  confirmDuplicate: z.boolean().default(false),
+  duplicateReason: z.string().trim().min(3).max(500).optional(),
 });
 
 export const resolvePatientSchema = z.object({
-  publicId: publicPatientIdSchema,
+  publicId: patientIdentifierSchema,
   familyName: z.string().trim().min(1).max(120),
   dateOfBirth: z.string().date(),
 });
 
 /** Enrol an existing global patient at this facility after identity is confirmed (same proof as resolve). */
 export const enrollPatientSchema = z.object({
-  publicId: publicPatientIdSchema,
+  publicId: patientIdentifierSchema,
   familyName: z.string().trim().min(1).max(120),
   dateOfBirth: z.string().date(),
 });
@@ -1106,6 +1132,72 @@ export const workQueueQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(100),
 });
 
+// ---------------------------------------------------------------- departmental requests
+
+/**
+ * A departmental request routes work to an authoritative department. Clinical kinds must carry a
+ * canonical record; administrative kinds are patient-level and never fabricate an encounter.
+ */
+export const departmentRequestCreateSchema = z.object({
+  patientId: uuidSchema,
+  encounterId: uuidSchema.nullable().optional(),
+  departmentId: uuidSchema,
+  unitId: uuidSchema.nullable().optional(),
+  routingCode: z.enum(DEPARTMENT_REQUEST_ROUTING_CODES),
+  requestKind: z.enum(DEPARTMENT_REQUEST_KINDS).default("administrative"),
+  description: z.string().trim().min(2).max(300),
+  instructions: z.string().trim().max(4000).optional().or(z.literal("")),
+  authorizationBasis: z.string().trim().min(5).max(1000).optional().or(z.literal("")),
+  authorizingClinicianId: uuidSchema.nullable().optional(),
+  serviceOrderId: uuidSchema.nullable().optional(),
+  medicationOrderId: uuidSchema.nullable().optional(),
+  pharmacyPrescriptionId: uuidSchema.nullable().optional(),
+  referralId: uuidSchema.nullable().optional(),
+  followUpId: uuidSchema.nullable().optional(),
+  priority: z.enum(["routine", "urgent", "emergency"]).default("routine"),
+  assignedTo: uuidSchema.nullable().optional(),
+  dueAt: z.string().datetime({ offset: true }).nullable().optional(),
+  escalationPolicy: z.string().trim().max(200).optional().or(z.literal("")),
+  source: z.enum(["staff", "patient", "external", "system"]).default("staff"),
+});
+
+export const departmentRequestUpdateSchema = z.object({
+  expectedVersion: z.number().int().min(1),
+  priority: z.enum(["routine", "urgent", "emergency"]).optional(),
+  instructions: z.string().trim().max(4000).optional().or(z.literal("")),
+  dueAt: z.string().datetime({ offset: true }).nullable().optional(),
+  escalationPolicy: z.string().trim().max(200).optional().or(z.literal("")),
+});
+
+export const departmentRequestTransitionSchema = z.object({
+  status: z.enum(DEPARTMENT_REQUEST_STATUSES),
+  expectedVersion: z.number().int().min(1),
+  note: z.string().trim().max(4000).optional().or(z.literal("")),
+});
+
+export const departmentRequestAssignSchema = z.object({
+  expectedVersion: z.number().int().min(1),
+  assigneeUserId: uuidSchema.nullable(),
+  note: z.string().trim().max(2000).optional().or(z.literal("")),
+});
+
+export const departmentRequestQuerySchema = z.object({
+  patientId: uuidSchema.optional(),
+  departmentId: uuidSchema.optional(),
+  assignedTo: uuidSchema.optional(),
+  routingCode: z.enum(DEPARTMENT_REQUEST_ROUTING_CODES).optional(),
+  requestKind: z.enum(DEPARTMENT_REQUEST_KINDS).optional(),
+  priority: z.enum(["routine", "urgent", "emergency"]).optional(),
+  status: z.enum(["open", "completed", "closed", "all"]).default("open"),
+  overdue: z.enum(["true", "false"]).optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(100),
+});
+
+export const departmentQueueQuerySchema = z.object({
+  status: z.enum(["open", "completed", "closed", "all"]).default("open"),
+  limit: z.coerce.number().int().min(1).max(200).default(100),
+});
+
 export const supplyUsageSchema = z.object({
   catalogItemId: uuidSchema,
   quantity: z.number().positive().max(10000),
@@ -1983,6 +2075,27 @@ export const roleGrantRequestSchema = z.object({
 export const roleGrantDecisionSchema = z.object({
   decision: z.enum(["approved","rejected","revoked"]),
   reason: z.string().trim().min(10).max(2000),
+});
+
+export const responsibilityRequestSchema = z.object({
+  membershipId: uuidSchema,
+  responsibilityCode: z.string().trim().regex(/^[a-z][a-z0-9_]{1,63}$/),
+  departmentId: uuidSchema.optional().nullable(),
+  unitId: uuidSchema.optional().nullable(),
+  reason: z.string().trim().min(10).max(2000),
+  startsAt: z.string().datetime().optional(),
+  expiresAt: z.string().datetime().optional().nullable(),
+});
+
+export const permissionGrantRequestSchema = z.object({
+  membershipId: uuidSchema,
+  permissionCode: z.string().trim().min(2).max(128).regex(/^[a-z][a-z0-9._-]+$/),
+  effect: z.enum(["allow", "deny"]),
+  departmentId: uuidSchema.optional().nullable(),
+  unitId: uuidSchema.optional().nullable(),
+  reason: z.string().trim().min(10).max(2000),
+  startsAt: z.string().datetime().optional(),
+  expiresAt: z.string().datetime().optional().nullable(),
 });
 
 export const careTeamAssignmentSchema = z.object({

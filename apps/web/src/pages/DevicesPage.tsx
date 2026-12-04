@@ -6,10 +6,11 @@ import { formatDateTime } from "../lib/format";
 import { useAction } from "../lib/useAction";
 import { useQuery } from "../lib/useQuery";
 import { EncounterPicker, PatientPicker } from "../components/Pickers";
+import { PatientIdentifier } from "../components/PatientIdentifier";
 
 interface Assignment { id: string; patient_id: string; encounter_id: string }
 interface Device { id: string; serial: string; manufacturer: string; model: string; firmware: string | null; site: string | null; status: string; lastSeenAt: string | null; activeAssignment: Assignment | null }
-interface Alert { id: string; severity: string; message: string; createdAt: string; measuredAt: string; nativeCode: string; valueNum: string | number; unitCode: string; publicId: string; givenName: string; familyName: string; serial: string; manufacturer: string; model: string }
+interface Alert { id: string; severity: string; message: string; createdAt: string; measuredAt: string; nativeCode: string; valueNum: string | number; unitCode: string; publicId: string; patientNumber?: string | null; givenName: string; familyName: string; serial: string; manufacturer: string; model: string }
 
 interface MetricDraft { nativeCode: string; loincSystem: string; loincVersion: string; loincCode: string; display: string; unitCode: string }
 
@@ -159,7 +160,7 @@ function Alerts({ clinical }: { clinical: boolean }) {
           <Table head={["Patient", "Device", "Reading", "Message", "Detected", ""]} caption="Active device alerts">
             {alerts.data.alerts.map((alert) => (
               <tr key={alert.id}>
-                <td>{alert.givenName} {alert.familyName}<div className="mv-small mv-muted mv-id">{alert.publicId}</div></td>
+                <td>{alert.givenName} {alert.familyName}<div className="mv-small mv-muted"><PatientIdentifier patient={alert} /></div></td>
                 <td>{alert.manufacturer} {alert.model}<div className="mv-small mv-muted">{alert.serial}</div></td>
                 <td>{alert.valueNum} {alert.unitCode}<div className="mv-small mv-muted">{alert.nativeCode}</div></td>
                 <td>{alert.message}</td>

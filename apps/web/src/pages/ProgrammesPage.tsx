@@ -5,9 +5,10 @@ import { formatDate, formatDateTime, todayInput } from "../lib/format";
 import { useAction } from "../lib/useAction";
 import { useQuery } from "../lib/useQuery";
 import { PatientPicker } from "../components/Pickers";
+import { PatientIdentifier } from "../components/PatientIdentifier";
 
 interface Programme { id: string; name: string; programmeType: string; description: string | null; active: boolean; activeEnrolments: number }
-interface Enrolment { id: string; patientId: string; programmeId: string; status: string; notes: string | null; createdAt: string; publicId: string; givenName: string; familyName: string; latestCarePlanVersion: number | null }
+interface Enrolment { id: string; patientId: string; programmeId: string; status: string; notes: string | null; createdAt: string; publicId: string; patientNumber?: string | null; givenName: string; familyName: string; latestCarePlanVersion: number | null }
 interface PatientProgramme { enrolments: Array<Enrolment & { programmeName: string; programmeType: string }>; events: Array<{ id: string; enrolmentId: string; eventType: string; details: string; occurredAt: string }>; carePlans: Array<{ id: string; enrolmentId: string; version: number; goals: Array<{ description: string; targetDate: string | null }>; interventions: string; reviewDue: string | null; createdAt: string }>; advanceCare: Array<{ id: string; documentType: string; content: string; witnessedBy: string | null; createdAt: string }> }
 
 const PROGRAMME_TYPES = ["primary-care", "preventive", "immunization", "chronic", "maternal", "hospice", "palliative", "community"];
@@ -112,7 +113,7 @@ function Enrolments({ programmeId }: { programmeId: string }) {
         <Table head={["Patient", "Status", "Care plan", "Enrolled", "Notes"]} caption="Programme enrolments">
           {enrolments.data.enrolments.map((enrolment) => (
             <tr key={enrolment.id}>
-              <td><strong>{enrolment.givenName} {enrolment.familyName}</strong><div className="mv-small mv-muted mv-id">{enrolment.publicId}</div></td>
+              <td><strong>{enrolment.givenName} {enrolment.familyName}</strong><div className="mv-small mv-muted"><PatientIdentifier patient={enrolment} /></div></td>
               <td><Badge tone={enrolment.status === "active" ? "success" : "neutral"}>{enrolment.status}</Badge></td>
               <td>{enrolment.latestCarePlanVersion ? `v${enrolment.latestCarePlanVersion}` : "—"}</td>
               <td className="mv-small">{formatDateTime(enrolment.createdAt)}</td>

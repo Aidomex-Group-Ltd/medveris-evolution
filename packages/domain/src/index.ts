@@ -71,6 +71,47 @@ export function randomPatientPublicId(random = crypto.getRandomValues(new Uint8A
   return `MV-${body.slice(0, 4)}-${body.slice(4, 8)}-${body.slice(8, 12)}-${body.slice(12, 16)}`;
 }
 
+/**
+ * The human-readable Medveris Patient Identification Number.
+ *
+ * The sequence is allocated by the database, independently per tenant. The visible number is
+ * deliberately not derived from a timestamp, random value, user id or patient data. The legacy
+ * public ID remains the permanent system/FHIR identifier; this number is the staff/patient-facing
+ * identifier.
+ */
+export const PATIENT_NUMBER_PREFIX = "MVS";
+export const PATIENT_NUMBER_PATTERN = /^MVS-[A-Z]{3}-[0-9]{3,}$/;
+export const FACILITY_ID_PREFIX_PATTERN = /^[A-Z]{3}$/;
+
+export function formatPatientNumber(facilityPrefix: string, sequence: number): string {
+  const prefix = facilityPrefix.trim().toUpperCase();
+  if (!FACILITY_ID_PREFIX_PATTERN.test(prefix)) {
+    throw new DomainError("A patient facility prefix must be exactly three letters A-Z");
+  }
+  if (!Number.isSafeInteger(sequence) || sequence < 1) {
+    throw new DomainError("A patient sequence must be a positive safe integer");
+  }
+  return `MVS-${prefix}-${String(sequence).padStart(3, "0")}`;
+}
+
+export function isPatientNumber(value: string): boolean {
+  return PATIENT_NUMBER_PATTERN.test(value);
+}
+
+/**
+ * Accepts a copy/pasted PT ID with spaces, lower case or omitted dashes and returns the canonical
+ * form. It never invents a facility or sequence; input that cannot be canonicalised is unchanged
+ * so schema validation still rejects it.
+ */
+export function normalizePatientNumber(input: string): string {
+  const compact = input.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const match = /^MVS([A-Z]{3})([0-9]{1,})$/.exec(compact);
+  if (!match) return input.trim();
+  const sequence = Number(match[2]);
+  if (!Number.isSafeInteger(sequence) || sequence < 1) return input.trim();
+  return formatPatientNumber(match[1]!, sequence);
+}
+
 /** A facility medical record number unique within the facility because it carries the whole public ID body. */
 export function localMedicalRecordNumber(facilitySlug: string, publicId: string): string {
   if (!isPatientPublicId(publicId)) throw new Error("A patient public ID is required");

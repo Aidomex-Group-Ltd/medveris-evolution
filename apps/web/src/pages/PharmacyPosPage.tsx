@@ -5,6 +5,7 @@ import { useAuth } from "../lib/auth";
 import { formatDate, formatDateTime, formatMoney } from "../lib/format";
 import { useAction } from "../lib/useAction";
 import { useQuery } from "../lib/useQuery";
+import { PatientIdentifier } from "../components/PatientIdentifier";
 
 interface CatalogItem {
   id: string; itemCode: string; name: string; genericName: string | null; brandName: string | null; strength: string | null;
@@ -12,12 +13,12 @@ interface CatalogItem {
   prescriptionOnly: boolean; lotTracked: boolean; expiryTracked: boolean; availableQuantity: number;
 }
 interface Location { id: string; name: string; locationType: string; status: string }
-interface PatientRow { id: string; publicId: string; givenName: string; familyName: string; dateOfBirth: string | null; sex: string; localMrn: string | null }
+interface PatientRow { id: string; publicId: string; patientNumber?: string | null; givenName: string; familyName: string; dateOfBirth: string | null; sex: string; localMrn: string | null }
 interface PrescriptionItem { id: string; itemId: string; name: string; doseText: string; route: string; frequency: string; quantity: number; repeatsAllowed: number; repeatsUsed: number; dispensedQuantity: number; directions: string | null; prescriptionOnly: boolean }
 interface Prescription {
   id: string; reference: string; status: string; issuedOn: string; expiresOn: string | null; notes: string | null; version: number;
   createdAt: string;
-  patientId: string; publicId: string; givenName: string; familyName: string; prescriberName: string; items: PrescriptionItem[] | null;
+  patientId: string; publicId: string; patientNumber?: string | null; givenName: string; familyName: string; prescriberName: string; items: PrescriptionItem[] | null;
 }
 interface SaleRow {
   id: string; saleNumber: string; status: string; currency: string; subtotal: number; discount: number; tax: number; total: number;
@@ -181,17 +182,17 @@ function Checkout() {
         </Card>
         <Card title="Patient (optional)" description="Prescription sales must record the patient.">
           <div className="mv-form-grid">
-            <Field label="Find patient" htmlFor="pos-patient" hint="At least 2 characters: name, record number or public id.">
+            <Field label="Find patient" htmlFor="pos-patient" hint="At least 2 characters: name, PT ID, legacy public ID or MRN.">
               <Input id="pos-patient" value={patientQuery} onChange={(event) => { setPatientQuery(event.target.value); if (patientId) setPatientId(""); }} />
             </Field>
           </div>
           {patientQuery.trim().length >= 2 && patients.loading ? <LoadingState /> : null}
           {patientQuery.trim().length >= 2 && patients.data?.patients.length ? (
-            <Table head={["Patient", "Record", "Born"]} caption="Matching patients">
+            <Table head={["Patient", "PT ID", "Born"]} caption="Matching patients">
               {patients.data.patients.map((patient) => (
                 <tr key={patient.id}>
                   <td>{patient.givenName} {patient.familyName}</td>
-                  <td className="mv-small mv-muted">{patient.localMrn ?? patient.publicId}</td>
+                  <td className="mv-small mv-muted"><PatientIdentifier patient={patient} /></td>
                   <td className="mv-small">{formatDate(patient.dateOfBirth)}</td>
                   <td><Button size="sm" variant={patient.id === patientId ? "secondary" : "ghost"} onClick={() => { setPatientId(patient.id); setPatientQuery(`${patient.givenName} ${patient.familyName}`) }}>{patient.id === patientId ? "Selected" : "Select"}</Button></td>
                 </tr>
@@ -416,11 +417,11 @@ function IssuePrescription({
           </Field>
         </div>
         {patientQuery.trim().length >= 2 ? (patients.loading ? <LoadingState /> : patients.data?.patients.length ? (
-          <Table head={["Patient", "Record", "Select"]} caption="Matching patients">
+          <Table head={["Patient", "PT ID", "Select"]} caption="Matching patients">
             {patients.data.patients.map((patient) => (
               <tr key={patient.id}>
                 <td>{patient.givenName} {patient.familyName}</td>
-                <td className="mv-small mv-muted">{patient.localMrn ?? patient.publicId}</td>
+                <td className="mv-small mv-muted"><PatientIdentifier patient={patient} /></td>
                 <td><Button size="sm" variant={patient.id === patientId ? "secondary" : "ghost"} onClick={() => setPatientId(patient.id)}>{patient.id === patientId ? "Selected" : "Select"}</Button></td>
               </tr>
             ))}

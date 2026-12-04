@@ -8,6 +8,7 @@ import { useAction } from "../lib/useAction";
 import { useQuery } from "../lib/useQuery";
 import { departmentLabel } from "../lib/workspace";
 import type { BillingStatus, RecommendationStatus, VisitBoardEntry } from "../lib/types";
+import { PatientIdentifier } from "../components/PatientIdentifier";
 
 interface BillableLine {
   kind: "recommendation" | "supply";
@@ -26,7 +27,7 @@ interface BillableLine {
 }
 
 interface Billable {
-  encounter: { id: string; state: string; openedAt: string; patient: { id: string; publicId: string; givenName: string; familyName: string } };
+  encounter: { id: string; state: string; openedAt: string; patient: { id: string; publicId: string; patientNumber?: string | null; givenName: string; familyName: string } };
   recommendations: BillableLine[];
   supplies: BillableLine[];
   invoices: Array<{ id: string; number: string; status: string; currency: string; createdAt: string; total: number; paid: number; balance: number }>;
@@ -58,7 +59,7 @@ function VisitPicker({ onPick }: { onPick: (id: string) => void }) {
           <Table head={["Patient", "Visit", "To bill", "Balance", ""]} caption="Visits to bill">
             {toCollect.map((visit) => (
               <tr key={visit.id}>
-                <td><strong>{visit.patient.givenName} {visit.patient.familyName}</strong><div className="mv-small mv-muted mv-id">{visit.patient.publicId}</div></td>
+                <td><strong>{visit.patient.givenName} {visit.patient.familyName}</strong><div className="mv-small mv-muted"><PatientIdentifier patient={visit.patient} /></div></td>
                 <td><VisitStateBadge state={visit.state} /><div className="mv-small mv-muted">{formatDateTime(visit.openedAt)}</div></td>
                 <td>{visit.billing.unbilledRequests + visit.billing.unbilledSupplies ? <Badge tone="warning">{visit.billing.unbilledRequests + visit.billing.unbilledSupplies} not billed</Badge> : <span className="mv-small mv-muted">—</span>}</td>
                 <td className="mv-money">{visit.billing.balance != null ? formatMoney(visit.billing.balance) : "—"}</td>

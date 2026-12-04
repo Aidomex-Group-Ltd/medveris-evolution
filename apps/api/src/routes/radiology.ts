@@ -254,7 +254,7 @@ radiologyRoutes.get("/radiology/worklist", async (c) => {
   const rows = await withStaffActor(c, async (tx) => tx`
     with items as (
       select i.id as order_item_id, i.name as examination, o.id as order_id, o.priority, o.created_at as ordered_at,
-             o.clinical_note, o.patient_id, p.public_id, p.given_name, p.family_name,
+             o.clinical_note, o.patient_id, p.public_id, p.patient_number, p.given_name, p.family_name,
              s.id as study_id, s.accession, s.modality, s.body_site, s.acquisition_status, s.scheduled_at, s.acquired_at, s.version as study_version, s.pacs_state,
              r.id as report_id, r.status as report_status, r.urgency, r.draft_version, r.signed_at, r.released_at,
              r.reporting_radiologist_id, ru.display_name as radiologist_name,
@@ -333,7 +333,7 @@ radiologyRoutes.get("/radiology/reports/:id", async (c) => {
       select r.*, t.definition, t.name as template_name, t.version as template_version, t.code as template_code,
              s.accession, s.modality, s.body_site, s.acquisition_status, s.acquired_at, s.scheduled_at, s.protocol, s.pacs_state, s.version as study_version,
              o.priority, o.clinical_note, o.created_at as ordered_at, i.name as examination,
-             p.public_id, p.given_name, p.family_name, to_char(p.date_of_birth, 'YYYY-MM-DD') as date_of_birth, p.sex,
+             p.public_id, p.patient_number, p.given_name, p.family_name, to_char(p.date_of_birth, 'YYYY-MM-DD') as date_of_birth, p.sex,
              ru.display_name as radiologist_name, cu.display_name as created_by_name
         from radiology_reports r
         join radiology_templates t on t.id = r.template_id
@@ -579,7 +579,7 @@ radiologyRoutes.get("/radiology/critical-communications", async (c) => {
   const rows = await withStaffActor(c, async (tx) => tx`
     select cc.id, cc.report_id, cc.method, cc.finding_summary, cc.communicated_at, cc.acknowledged_at, cc.escalated_at,
            cc.recipient_user_id, cc.escalated_to, ru.display_name as recipient_name, eu.display_name as escalated_to_name,
-           p.public_id, p.given_name, p.family_name, s.accession,
+           p.public_id, p.patient_number, p.given_name, p.family_name, s.accession,
            round(extract(epoch from (coalesce(cc.acknowledged_at, now()) - cc.communicated_at)) / 60)::int as minutes_open,
            (cc.acknowledged_at is null and cc.communicated_at < now() - make_interval(mins => ${config.radiologyCriticalAckMinutes})) as overdue
       from radiology_critical_communications cc
@@ -729,7 +729,7 @@ async function loadStudy(tx: Tx, tenantId: string, id: string, lock = false): Pr
        where s.id = ${id} and s.tenant_id = ${tenantId} for update of s`
     : await tx`
       select s.id, s.accession, s.modality, s.body_site, s.acquisition_status, s.pacs_state, s.study_instance_uid, s.pacs_linked_at,
-             s.pacs_identity, s.version, o.patient_id, p.public_id, p.given_name, p.family_name,
+             s.pacs_identity, s.version, o.patient_id, p.public_id, p.patient_number, p.given_name, p.family_name,
              to_char(p.date_of_birth, 'YYYY-MM-DD') as date_of_birth, p.sex, i.name as examination, lu.display_name as linked_by_name,
              (select r.id from radiology_reports r where r.study_id = s.id and r.status <> 'cancelled' limit 1) as report_id
         from imaging_studies s join service_order_items i on i.id = s.order_item_id join service_orders o on o.id = i.order_id

@@ -26,7 +26,7 @@ const deps: AppDeps = {
 const app = createApp(deps);
 
 interface Session { cookie: string; csrf: string }
-interface Patient { patientId: string; publicId: string; duplicateReviewQueued: number }
+interface Patient { patientId: string; publicId: string; patientNumber: string; duplicateReviewQueued: number }
 interface Candidate {
   id: string;
   primaryPublicId: string;
@@ -84,12 +84,12 @@ async function expectOk(response: Response, status = 200): Promise<any> {
   return body;
 }
 
-async function register(session: Session, familyName: string): Promise<Patient> {
+async function register(session: Session, familyName: string, extra: Record<string, unknown> = {}): Promise<Patient> {
   const body = await expectOk(await call(session, "/api/v1/reception/patients", {
     method: "POST",
     body: JSON.stringify({
       givenName: "Synthetic", familyName, dateOfBirth: "1992-06-15", sex: "female",
-      identityConfidence: "confirmed-verbal",
+      identityConfidence: "confirmed-verbal", ...extra,
     }),
   }), 201);
   return body.patient;
@@ -116,8 +116,22 @@ describe("patient registration and duplicate review", () => {
     const primary = await register(reception, familyName);
     expect(primary.duplicateReviewQueued).toBe(0);
 
-    const duplicate = await register(reception, familyName);
+    const response = await call(reception, "/api/v1/reception/patients", {
+      method: "POST",
+      body: JSON.stringify({
+        givenName: "Synthetic", familyName, dateOfBirth: "1992-06-15", sex: "female", identityConfidence: "confirmed-verbal",
+      }),
+    });
+    expect(response.status).toBe(409);
+    const conflict = await json(response);
+    expect(conflict.error.code).toBe("possible_duplicate_patient");
+    expect(conflict.error.details.candidates).toContainEqual(expect.objectContaining({ patientNumber: primary.patientNumber }));
+    const duplicate = await register(reception, familyName, {
+      confirmDuplicate: true,
+      duplicateReason: "Synthetic test: verified as a different person with the same name and date of birth.",
+    });
     expect(duplicate.duplicateReviewQueued).toBe(1);
+    expect(duplicate.patientNumber).not.toBe(primary.patientNumber);
 
     const otherFacility = await register(clinicianB, familyName);
     expect(otherFacility.duplicateReviewQueued).toBe(0);
@@ -187,7 +201,10 @@ describe("facility enrolment of an existing patient", () => {
     try {
       const body = JSON.stringify({ publicId: registered.publicId, familyName, dateOfBirth: "1992-06-15" });
       const enrolled = await expectOk(await call(reception, "/api/v1/patients/enroll", { method: "POST", body }), 201);
-      expect(enrolled).toMatchObject({ alreadyLinked: false, patient: { publicId: registered.publicId } });
+      expect(enrolled).toMatchObject({
+        alreadyLinked: false,
+        patient: { publicId: registered.publicId, patientNumber: registered.patientNumber },
+      });
 
       const replay = await expectOk(await call(reception, "/api/v1/patients/enroll", { method: "POST", body }), 200);
       expect(replay.alreadyLinked).toBe(true);
@@ -198,6 +215,7 @@ describe("facility enrolment of an existing patient", () => {
       }));
       expect(resolved.matched).toBe(true);
       expect(resolved.patient.linked).toBe(true);
+      expect(resolved.patient.patientNumber).toBe(registered.patientNumber);
     } finally {
       await withContext(migrationSql, { tenantId: "22222222-2222-4222-8222-222222222222", userId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", patientId: registered.patientId, actorKind: "patient" }, async (tx) => {
         await tx`delete from exchange_grants where id = ${grantId}`;
@@ -263,5 +281,55 @@ describe("reception patient lookup", () => {
 
     const tooShort = await call(reception, "/api/v1/patients/search?q=a");
     expect(tooShort.status).toBe(422);
+  });
+
+  it("searches by PT ID and returns the same permanent number", async () => {
+    const familyName = `ById${Date.now()}`;
+    const registered = await register(reception, familyName);
+    const body = await expectOk(await call(reception, `/api/v1/patients/search?q=${encodeURIComponent(registered.patientNumber)}`));
+    expect(body.patients).toContainEqual(expect.objectContaining({
+      id: registered.patientId,
+      patientNumber: registered.patientNumber,
+    }));
+  });
+
+  it("allocates sequential numbers per facility and independent numbers for another facility", async () => {
+    const stamp = Date.now();
+    const first = await register(reception, `SequenceA${stamp}`);
+    const second = await register(reception, `SequenceB${stamp}`);
+    const other = await register(clinicianB, `SequenceC${stamp}`);
+    const parts = (value: string) => value.match(/^MVS-([A-Z]{3})-([0-9]+)$/)!;
+    const firstPrefix = parts(first.patientNumber)[1];
+    const firstSequence = Number(parts(first.patientNumber)[2]);
+    const secondPrefix = parts(second.patientNumber)[1];
+    const secondSequence = Number(parts(second.patientNumber)[2]);
+    const otherPrefix = parts(other.patientNumber)[1];
+    const otherSequence = Number(parts(other.patientNumber)[2]);
+    expect(secondPrefix).toBe(firstPrefix);
+    expect(secondSequence).toBe(firstSequence + 1);
+    expect(otherPrefix).not.toBe(firstPrefix);
+    expect(otherSequence).toBeGreaterThan(0);
+  });
+
+  it("allocates unique numbers for concurrent registrations at one facility", async () => {
+    const stamp = Date.now();
+    const patients = await Promise.all(
+      Array.from({ length: 6 }, (_, index) => register(reception, `Concurrent${stamp}-${index}`)),
+    );
+    const numbers = patients.map((patient) => patient.patientNumber);
+    expect(new Set(numbers).size).toBe(numbers.length);
+    for (const number of numbers) expect(number).toMatch(/^MVS-[A-Z]{3}-[0-9]{3,}$/);
+  });
+
+  it("resolves a patient by PT ID as well as the legacy public ID", async () => {
+    const familyName = `ResolveByNumber${Date.now()}`;
+    const registered = await register(reception, familyName);
+    const body = await expectOk(await call(reception, "/api/v1/patients/resolve", {
+      method: "POST",
+      body: JSON.stringify({ publicId: registered.patientNumber, familyName, dateOfBirth: "1992-06-15" }),
+    }));
+    expect(body.matched).toBe(true);
+    expect(body.patient.patientNumber).toBe(registered.patientNumber);
+    expect(body.patient.publicId).toBe(registered.publicId);
   });
 });

@@ -16,6 +16,7 @@ import { writeAudit, writeOutbox } from "../lib/audit.js";
 import { ConflictError, ValidationError } from "../lib/errors.js";
 import { retryOnUniqueViolation } from "../lib/idempotency.js";
 import { insertObservation } from "../services/clinical.js";
+import { allocatePatientNumber, ensurePatientNumber } from "../services/patient-identity.js";
 import type { AppEnv } from "../types.js";
 
 export const emergencyRoutes = new Hono<AppEnv>();
@@ -31,7 +32,7 @@ function emergencyStatus(c: Parameters<typeof requireStaff>[0]): "active" | "clo
 async function emergencyCaseFor(tx: Tx, tenantId: string, id: string, lock = false) {
   const rows = await tx`
     select ec.*, e.state, e.version as encounter_version, e.reason, e.opened_at, e.closed_at as encounter_closed_at,
-           p.public_id, p.given_name, p.family_name, p.date_of_birth, p.sex, p.identity_confidence, p.created_via
+           p.public_id, p.patient_number, p.given_name, p.family_name, p.date_of_birth, p.sex, p.identity_confidence, p.created_via
       from emergency_cases ec join encounters e on e.id = ec.encounter_id join patients p on p.id = ec.patient_id
      where ec.id = ${id} and ec.tenant_id = ${tenantId}
      ${lock ? tx`for update of ec` : tx``}
@@ -57,7 +58,7 @@ emergencyRoutes.get("/emergency/cases", async (c) => {
     select ec.id, ec.encounter_id, ec.patient_id, ec.arrival_mode, ec.location, ec.assigned_user_id,
            ec.status, ec.disposition, ec.disposition_note, ec.closed_at, ec.created_at, ec.updated_at,
            e.state as encounter_state, e.version as encounter_version, e.reason, e.opened_at,
-           p.public_id, p.given_name, p.family_name, p.date_of_birth, p.sex, p.identity_confidence, p.created_via,
+           p.public_id, p.patient_number, p.given_name, p.family_name, p.date_of_birth, p.sex, p.identity_confidence, p.created_via,
            u.display_name as assigned_name,
            triage.complaint as triage_complaint, triage.urgency as triage_urgency, triage.created_at as triaged_at,
            (select count(*)::int from observations o where o.encounter_id = ec.encounter_id and o.tenant_id = ec.tenant_id) as observation_count,
@@ -86,14 +87,17 @@ emergencyRoutes.post("/emergency/cases", async (c) => {
   assertEmergencyAccess(requestActor(c));
   const auth = c.get("auth")!;
   const body = await parseJson(c, emergencyCaseSchema);
-      const result = await retryOnUniqueViolation(async () => withStaffActor(c, async (tx) => {
+  const result = await retryOnUniqueViolation(async () => withStaffActor(c, async (tx) => {
     let patientId = body.patientId ?? null;
     let publicId: string | null = null;
+    let patientNumber: string | null = null;
     let temporaryIdentity = false;
     if (patientId) {
-      const linked = await tx`select public_id from patients join tenant_patient_links l on l.patient_id = patients.id where patients.id = ${patientId} and l.tenant_id = ${auth.activeTenant!.id}`;
+      const linked = await tx`select public_id, patient_number from patients join tenant_patient_links l on l.patient_id = patients.id where patients.id = ${patientId} and l.tenant_id = ${auth.activeTenant!.id}`;
       if (!linked[0]) throw new ValidationError("Patient is not linked to this facility");
       publicId = String(linked[0].publicId);
+      const identity = await ensurePatientNumber(tx, auth.activeTenant!.id, patientId);
+      patientNumber = identity.patientNumber;
     } else {
       const temporary = body.temporaryPatient!;
       publicId = randomPatientPublicId();
@@ -105,10 +109,14 @@ emergencyRoutes.post("/emergency/cases", async (c) => {
       }
       patientId = crypto.randomUUID();
       temporaryIdentity = true;
+      const allocation = await allocatePatientNumber(tx, auth.activeTenant!.id);
+      patientNumber = allocation.patientNumber;
       await tx`
-        insert into patients (id, public_id, given_name, family_name, date_of_birth, sex, identity_confidence,
+        insert into patients (id, public_id, patient_number, patient_number_tenant_id, patient_number_assigned_at,
+          given_name, family_name, date_of_birth, sex, identity_confidence,
           identity_evidence, created_via, created_tenant_id)
-        values (${patientId}, ${publicId}, ${temporary.givenName}, ${temporary.familyName}, ${temporary.dateOfBirth},
+        values (${patientId}, ${publicId}, ${allocation.patientNumber}, ${auth.activeTenant!.id}, now(),
+          ${temporary.givenName}, ${temporary.familyName}, ${temporary.dateOfBirth},
           ${temporary.sex}, 'temporary', 'Emergency registration without confirmed identity; reconcile when identified',
           'temporary-emergency', ${auth.activeTenant!.id})
       `;
@@ -132,14 +140,18 @@ emergencyRoutes.post("/emergency/cases", async (c) => {
     `;
     await writeAudit(tx, c.get("deps").config, requestAudit(c, "emergency.case.create", {
       subjectPatientId: patientId, resourceType: "EmergencyCase", resourceId: caseId,
-      metadata: { encounterId, arrivalMode: body.arrivalMode, temporaryIdentity, assignedUserId: body.assignedUserId ?? null },
+      metadata: { encounterId, arrivalMode: body.arrivalMode, temporaryIdentity, patientNumber, assignedUserId: body.assignedUserId ?? null },
     }));
     await writeOutbox(tx, {
       tenantId: auth.activeTenant!.id, eventType: "emergency.case.created", aggregateId: caseId,
-      payload: { encounterId, patientId, arrivalMode: body.arrivalMode, temporaryIdentity },
+      payload: { encounterId, patientId, patientNumber, arrivalMode: body.arrivalMode, temporaryIdentity },
     });
-    return { id: caseId, encounterId, patientId, publicId, temporaryIdentity };
-  }), (constraint) => constraint.includes("public_id") || constraint.includes("local_mrn") || constraint.includes("tenant_patient_links"));
+    return { id: caseId, encounterId, patientId, publicId, patientNumber, temporaryIdentity };
+  }), (constraint) =>
+    constraint === "patients_public_id_key" ||
+    constraint === "tenant_local_mrn_unique" ||
+    constraint === "tenant_patient_links_tenant_id_patient_id_key" ||
+    constraint === "patients_patient_number_unique");
   return c.json({ ok: true, case: result }, 201);
 });
 

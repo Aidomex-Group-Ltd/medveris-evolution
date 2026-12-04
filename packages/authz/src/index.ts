@@ -1,3 +1,5 @@
+import { ROLE_PERMISSIONS, permissionsForRoles, type Permission } from "./permissions.js";
+
 export const ROLES = [
   "patient",
   "proxy",
@@ -83,6 +85,50 @@ export function withImpliedRoles(roles: readonly Role[]): Role[] {
   for (const role of roles) for (const implied of IMPLIED_ROLES[role] ?? []) out.add(implied);
   return [...out];
 
+}
+
+export interface LegacyResponsibilitySnapshot {
+  key: `legacy-role:${Role}`;
+  legacyRole: Role;
+  permissions: readonly Permission[];
+  shadowOnly: true;
+}
+
+/**
+ * Compatibility-only projection for parity analysis. It must not be used to authorize requests.
+ */
+export function legacyResponsibilitySnapshotsForRoles(roles: readonly Role[]): LegacyResponsibilitySnapshot[] {
+  return withImpliedRoles(roles).map((legacyRole) => ({
+    key: `legacy-role:${legacyRole}`,
+    legacyRole,
+    permissions: [...new Set(ROLE_PERMISSIONS[legacyRole] ?? [])],
+    shadowOnly: true,
+  }));
+}
+
+export interface PermissionBundleParity {
+  matches: boolean;
+  missingPermissions: string[];
+  additionalPermissions: string[];
+}
+
+/**
+ * Compares permission bundles only; this does not establish contextual or route-level parity.
+ */
+export function compareLegacyPermissionBundle(
+  roles: readonly Role[],
+  shadowPermissions: readonly string[],
+): PermissionBundleParity {
+  const legacyPermissions = new Set<string>(permissionsForRoles(withImpliedRoles(roles)));
+  const shadowPermissionSet = new Set(shadowPermissions);
+  const missingPermissions = [...legacyPermissions].filter((permission) => !shadowPermissionSet.has(permission)).sort();
+  const additionalPermissions = [...shadowPermissionSet].filter((permission) => !legacyPermissions.has(permission)).sort();
+
+  return {
+    matches: missingPermissions.length === 0 && additionalPermissions.length === 0,
+    missingPermissions,
+    additionalPermissions,
+  };
 }
 
 export interface ActorContext {
@@ -404,6 +450,9 @@ export class AuthzError extends Error {
 }
 
 export * from "./permissions.js";
+export * from "./responsibilities.js";
+export * from "./legacy-role-responsibilities.js";
+export * from "./responsibility-shadow.js";
 export { authorize, assertAuthorized, POLICY_VERSION, PolicyDeniedError } from "./policy.js";
 export type {
   PolicyActor,

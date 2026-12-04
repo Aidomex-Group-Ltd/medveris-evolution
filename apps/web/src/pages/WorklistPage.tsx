@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { Badge, Card, EmptyState, ErrorState, LoadingState, PageHeader, Table } from "@medveris/ui";
 import { useQuery } from "../lib/useQuery";
 import type { WorklistEncounter } from "../lib/types";
+import { PatientIdentifier } from "../components/PatientIdentifier";
 
 const tone = (state: string) => (state === "triaged" ? "warning" : state === "in-progress" ? "info" : "neutral");
 
@@ -15,7 +16,7 @@ export function WorklistPage() {
           <Table head={["Patient", "State", "Reason", "Draft notes", "Signed notes", "Opened", ""]} caption="Active clinical encounters">
             {worklist.data.encounters.map((encounter) => (
               <tr key={encounter.id}>
-                <td data-label="Patient"><strong>{encounter.givenName} {encounter.familyName}</strong><div className="mv-small mv-muted"><span className="mv-id">{encounter.publicId}</span> · DOB {encounter.dateOfBirth}</div></td>
+                <td data-label="Patient"><strong>{encounter.givenName} {encounter.familyName}</strong><div className="mv-small mv-muted"><PatientIdentifier patient={encounter} /> · DOB {encounter.dateOfBirth}</div></td>
                 <td data-label="State"><Badge tone={tone(encounter.state)}>{encounter.state}</Badge></td>
                 <td data-label="Reason">{encounter.reason}</td>
                 <td data-label="Draft notes">{encounter.draftNotes}</td>

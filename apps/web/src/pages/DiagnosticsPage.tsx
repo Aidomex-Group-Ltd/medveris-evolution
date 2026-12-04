@@ -6,10 +6,11 @@ import { formatDateTime } from "../lib/format";
 import { useAction } from "../lib/useAction";
 import { useQuery } from "../lib/useQuery";
 import { EncounterPicker, PatientPicker } from "../components/Pickers";
+import { PatientIdentifier } from "../components/PatientIdentifier";
 
-interface Order { id: string; patientId: string; orderType: string; priority: string; clinicalNote: string; status: string; version: number; publicId: string; givenName: string; familyName: string; itemCount: number; createdAt: string; orderedByName: string }
+interface Order { id: string; patientId: string; orderType: string; priority: string; clinicalNote: string; status: string; version: number; publicId: string; patientNumber?: string | null; givenName: string; familyName: string; itemCount: number; createdAt: string; orderedByName: string }
 interface LabTest { id: string; name: string; specimenType: string; loincCode: string }
-interface PatientSummary { id: string; publicId: string; givenName: string; familyName: string }
+interface PatientSummary { id: string; publicId: string; patientNumber?: string | null; givenName: string; familyName: string }
 interface PatientDiagnostics { results: Array<{ id: string; testName: string; status: string; valueText: string | null; valueNum: string | null; unitCode: string | null; referenceRange: string | null; interpretation: string; critical: boolean; createdAt: string }>; reports: Array<{ id: string; studyName: string; status: string; impression: string; critical: boolean; createdAt: string }> }
 
 interface DraftItem { labTestId: string; name: string; specimenType: string }
@@ -75,7 +76,7 @@ function Orders() {
           <Table head={["Patient", "Type", "Priority", "Status", "Items", "Ordered", ""]} caption="Diagnostic orders">
             {orders.data.orders.map((order) => (
               <tr key={order.id}>
-                <td><strong>{order.givenName} {order.familyName}</strong><div className="mv-small mv-muted mv-id">{order.publicId}</div></td>
+                <td><strong>{order.givenName} {order.familyName}</strong><div className="mv-small mv-muted"><PatientIdentifier patient={order} /></div></td>
                 <td>{order.orderType}</td>
                 <td><Badge tone={order.priority === "emergency" ? "danger" : order.priority === "urgent" ? "warning" : "neutral"}>{order.priority}</Badge></td>
                 <td><Badge tone={order.status === "resulted" ? "success" : order.status === "cancelled" ? "neutral" : "info"}>{order.status}</Badge></td>

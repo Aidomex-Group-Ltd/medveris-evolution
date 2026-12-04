@@ -30,7 +30,7 @@ export interface Capability { code: string; name: string; status: string }
 
 export interface PublicFacility {
   id: string;
-  publicId: string;
+  publicId: string; patientNumber?: string | null;
   name: string;
   facilityType: string;
   description: string | null;

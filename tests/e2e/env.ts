@@ -18,7 +18,24 @@ const REQUIRED_E2E_ENV = [
 
 export type RequiredE2eEnv = (typeof REQUIRED_E2E_ENV)[number];
 
-export async function loadE2eEnv(cwd = process.cwd(), env: NodeJS.ProcessEnv = process.env): Promise<{ loadedEnvFile: string | null }> {
+export interface LoadE2eEnvOptions {
+  /**
+   * Validate that every required E2E variable is present and that the three database URLs target
+   * local `*_test` databases. Defaults to `true`.
+   *
+   * Playwright loads its config for `--list` test discovery, which never starts the web/API servers
+   * or opens a database connection. Discovery passes `false` so listing works without E2E secrets;
+   * every real run keeps the strict validation.
+   */
+  validate?: boolean;
+}
+
+export async function loadE2eEnv(
+  cwd = process.cwd(),
+  env: NodeJS.ProcessEnv = process.env,
+  options: LoadE2eEnvOptions = {},
+): Promise<{ loadedEnvFile: string | null }> {
+  const { validate = true } = options;
   const testEnv = resolve(cwd, ".env.test");
   const loadedEnvFile = existsSync(testEnv) ? testEnv : null;
   if (loadedEnvFile) {
@@ -39,12 +56,15 @@ export async function loadE2eEnv(cwd = process.cwd(), env: NodeJS.ProcessEnv = p
   if (!env.API_PORT) env.API_PORT = "18787";
 
   const missing = REQUIRED_E2E_ENV.filter((name) => !env[name] || String(env[name]).trim() === "");
+  if (missing.length > 0 && !validate) return { loadedEnvFile };
   if (missing.length > 0) {
     const hint = loadedEnvFile
       ? `Loaded ${loadedEnvFile}, but required E2E variables are still missing.`
       : "No .env.test file found and required E2E variables are not fully provided in the environment.";
     throw new Error(`${hint} Missing: ${missing.join(", ")}. Provide them in CI env or in a local .env.test file (no production credentials).`);
   }
+
+  if (!validate) return { loadedEnvFile };
 
   const dbEnv = env as Record<string, string | undefined>;
   const original = {

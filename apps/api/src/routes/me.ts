@@ -1,12 +1,16 @@
 import { Hono } from "hono";
 import { switchTenantSchema, uuidSchema } from "@medveris/contracts";
 import { withContext } from "@medveris/db";
-import { withActor, requireAuth, requirePatient, setSessionCookie } from "../auth/middleware.js";
+import { withActor, requireAuth, requirePatient, requireStaff, setSessionCookie } from "../auth/middleware.js";
 import { createSession } from "../auth/session.js";
 import { auditMeta, parseJson, requestMeta } from "../lib/http.js";
 import { writeAudit } from "../lib/audit.js";
 import { NotFoundError } from "../lib/errors.js";
 import { legalAcceptanceStatus } from "../lib/legal.js";
+import {
+  permissionsForRoles,
+  responsibilityShadowForRoles,
+} from "@medveris/authz";
 import type { AppEnv } from "../types.js";
 
 export const meRoutes = new Hono<AppEnv>();
@@ -36,6 +40,39 @@ meRoutes.get("/me", async (c) => {
     platformRoles: auth.platformRoles,
     csrfToken: auth.session.csrfToken,
     requiresLegalAcceptance: legal.requiresAcceptance,
+  });
+});
+
+meRoutes.get("/me/capabilities", async (c) => {
+  const auth = requireStaff(c);
+  const activeTenant = auth.activeTenant!;
+  const responsibilities = responsibilityShadowForRoles(activeTenant.roles);
+  const shadowAuthorization = auth.shadowAuthorization;
+  if (!shadowAuthorization) throw new Error("Shadow capability context was not loaded");
+  await withActor(c, async (tx) => {
+    await writeAudit(tx, c.get("deps").config, {
+      tenantId: activeTenant.id,
+      actorKind: "staff",
+      actorUserId: auth.user.id,
+      actorRoles: activeTenant.roles,
+      action: "rbac.capabilities.read",
+      resourceType: "StaffResponsibilitySet",
+      resourceId: activeTenant.membershipId,
+      ...auditMeta(c),
+    });
+  });
+
+  return c.json({
+    shadowOnly: true,
+    tenantId: activeTenant.id,
+    membershipId: activeTenant.membershipId,
+    roles: activeTenant.roles,
+    scope: activeTenant.scope ?? null,
+    legacyPermissions: [...permissionsForRoles(activeTenant.roles)].sort(),
+    responsibilityProjection: responsibilities,
+    shadowComposition: shadowAuthorization.composition,
+    assignments: shadowAuthorization.assignments,
+    permissionGrants: shadowAuthorization.permissionGrants,
   });
 });
 
@@ -121,7 +158,7 @@ meRoutes.delete("/me/sessions/:id", async (c) => {
 meRoutes.get("/me/patient", async (c) => {
   const auth = requirePatient(c);
   const rows = await withActor(c, async (tx) => tx`
-    select p.id, p.public_id, p.given_name, p.family_name, p.date_of_birth, p.sex, p.email, p.phone,
+    select p.id, p.public_id, p.patient_number, p.given_name, p.family_name, p.date_of_birth, p.sex, p.email, p.phone,
            p.identity_confidence, p.created_at
       from patients p where p.id = ${auth.patientId}
   `);

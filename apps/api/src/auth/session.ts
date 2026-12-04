@@ -1,7 +1,8 @@
 import { randomToken, sha256Hex } from "@medveris/auth";
 import { withContext, type ShardState, type Sql } from "@medveris/db";
+import { composePersistedResponsibilityShadow } from "@medveris/authz";
 import type { AppConfig } from "../config.js";
-import type { AuthContext, MembershipRecord, SessionRecord, UserRecord } from "../types.js";
+import type { AuthContext, MembershipRecord, ResponsibilityShadowContext, SessionRecord, UserRecord } from "../types.js";
 import { withImpliedRoles, type Role } from "@medveris/authz";
 
 export const SESSION_COOKIE = "mv_session";
@@ -149,6 +150,98 @@ export async function loadAuthContext(sql: Sql, token: string): Promise<AuthCont
     platformRoles: platformRows.map((r) => r.role as string),
     mfaVerified: Boolean(session.mfaVerifiedAt) && Boolean(user.mfaEnrolledAt),
   membershipId: active?.id ?? null,
+  };
+}
+
+export async function loadResponsibilityShadowContext(
+  sql: Sql,
+  auth: AuthContext,
+): Promise<ResponsibilityShadowContext | null> {
+  const active = auth.activeTenant;
+  if (!active) return null;
+  const data = await withContext(sql, {
+    tenantId: active.id,
+    userId: auth.user.id,
+    membershipId: active.membershipId,
+    actorKind: "staff",
+    roles: active.roles,
+    departmentId: active.scope?.departmentId ?? null,
+    unitId: active.scope?.unitId ?? null,
+  }, async (tx) => {
+    const assignments = await tx`
+      select sr.id, sr.responsibility_code, r.name as responsibility_name, r.clinical, r.scoped,
+             sr.status, sr.source_kind, sr.source_legacy_role, sr.scope_department_id, sr.scope_unit_id,
+             sr.starts_at, sr.expires_at, sr.created_at, sr.updated_at
+        from staff_responsibilities sr
+        join responsibilities r on r.code = sr.responsibility_code
+       where sr.tenant_id = ${active.id} and sr.membership_id = ${active.membershipId}
+       order by sr.updated_at desc, sr.responsibility_code
+    `;
+    const permissionGrants = await tx`
+      select id, permission_code, effect, scope_department_id, scope_unit_id, status,
+             starts_at, expires_at, requested_at, approved_at, revoked_at
+        from permission_grants
+       where tenant_id = ${active.id} and membership_id = ${active.membershipId}
+       order by updated_at desc, permission_code
+    `;
+    return { assignments, permissionGrants };
+  });
+  const assignments = data.assignments.map((row) => ({
+    id: String(row.id),
+    responsibilityCode: String(row.responsibilityCode),
+    responsibilityName: String(row.responsibilityName),
+    clinical: Boolean(row.clinical),
+    scoped: Boolean(row.scoped),
+    status: String(row.status),
+    sourceKind: String(row.sourceKind),
+    sourceLegacyRole: (row.sourceLegacyRole as string | null) ?? null,
+    scopeDepartmentId: (row.scopeDepartmentId as string | null) ?? null,
+    scopeUnitId: (row.scopeUnitId as string | null) ?? null,
+    startsAt: row.startsAt as Date,
+    expiresAt: (row.expiresAt as Date | null) ?? null,
+    createdAt: row.createdAt as Date,
+    updatedAt: row.updatedAt as Date,
+  }));
+  const permissionGrants = data.permissionGrants.map((row) => ({
+    id: String(row.id),
+    permissionCode: String(row.permissionCode),
+    effect: String(row.effect),
+    scopeDepartmentId: (row.scopeDepartmentId as string | null) ?? null,
+    scopeUnitId: (row.scopeUnitId as string | null) ?? null,
+    status: String(row.status),
+    startsAt: row.startsAt as Date,
+    expiresAt: (row.expiresAt as Date | null) ?? null,
+    requestedAt: row.requestedAt as Date,
+    approvedAt: (row.approvedAt as Date | null) ?? null,
+    revokedAt: (row.revokedAt as Date | null) ?? null,
+  }));
+  return {
+    shadowOnly: true,
+    composition: composePersistedResponsibilityShadow(
+      active.roles,
+      assignments.map((row) => ({
+        responsibilityCode: row.responsibilityCode,
+        status: row.status,
+        sourceKind: row.sourceKind,
+        scopeDepartmentId: row.scopeDepartmentId,
+        scopeUnitId: row.scopeUnitId,
+        startsAt: row.startsAt,
+        expiresAt: row.expiresAt,
+      })),
+      permissionGrants.map((row) => ({
+        permissionCode: row.permissionCode,
+        effect: row.effect,
+        status: row.status,
+        scopeDepartmentId: row.scopeDepartmentId,
+        scopeUnitId: row.scopeUnitId,
+        startsAt: row.startsAt,
+        expiresAt: row.expiresAt,
+      })),
+      new Date(),
+      active.scope ?? { departmentId: null, unitId: null },
+    ),
+    assignments,
+    permissionGrants,
   };
 }
 

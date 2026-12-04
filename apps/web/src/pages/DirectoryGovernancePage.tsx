@@ -6,14 +6,14 @@ import { useAction } from "../lib/useAction";
 import { useQuery } from "../lib/useQuery";
 
 interface ModerationData {
-  facilities: { id: string; publicId: string; name: string; facilityType: string; publicationStatus: string; credentialStatus: string; capabilityStatus: string; claimedTenantId: string | null; createdAt: string }[];
+  facilities: { id: string; publicId: string; patientNumber?: string | null; name: string; facilityType: string; publicationStatus: string; credentialStatus: string; capabilityStatus: string; claimedTenantId: string | null; createdAt: string }[];
   claims: { id: string; facilityId: string; representativeName: string; roleTitle: string; authorityBasis: string; status: string; createdAt: string }[];
-  reports: { id: string; facilityId: string; reportType: string; detail: string; reporterContact: string | null; status: string; createdAt: string; publicId: string; name: string }[];
+  reports: { id: string; facilityId: string; reportType: string; detail: string; reporterContact: string | null; status: string; createdAt: string; publicId: string; patientNumber?: string | null; name: string }[];
   editRequests: { id: string; facilityId: string; requestedBy: string; payload: Record<string, unknown>; status: string; createdAt: string }[];
 }
 
 interface Campaign {
-  id: string; facilityName: string; publicId: string; packageNameSnapshot: string; placementSurface: string;
+  id: string; facilityName: string; publicId: string; patientNumber?: string | null; packageNameSnapshot: string; placementSurface: string;
   amountSnapshot: string | number; currencySnapshot: string; status: string; paymentStatus: string; editorialStatus: string;
   startsOn: string; endsOn: string;
 }

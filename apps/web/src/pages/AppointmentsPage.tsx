@@ -5,6 +5,7 @@ import { formatDateTime } from "../lib/format";
 import { useAction } from "../lib/useAction";
 import { useQuery } from "../lib/useQuery";
 import { MemberPicker, PatientPicker } from "../components/Pickers";
+import { PatientIdentifier } from "../components/PatientIdentifier";
 
 interface Appointment {
   id: string;
@@ -15,7 +16,7 @@ interface Appointment {
   version: number;
   statusNote: string | null;
   patientId: string;
-  publicId: string;
+  publicId: string; patientNumber?: string | null;
   givenName: string;
   familyName: string;
   clinicianUserId: string | null;
@@ -97,7 +98,7 @@ export function AppointmentsPage() {
             {appointments.data.appointments.map((row) => (
               <tr key={row.id}>
                 <td><strong>{formatDateTime(row.startAt)}</strong><div className="mv-small mv-muted">{row.durationMinutes} minutes</div></td>
-                <td><strong>{row.givenName} {row.familyName}</strong><div className="mv-small mv-muted mv-id">{row.publicId}</div></td>
+                <td><strong>{row.givenName} {row.familyName}</strong><div className="mv-small mv-muted"><PatientIdentifier patient={row} /></div></td>
                 <td>{row.clinicianName ?? <span className="mv-small mv-muted">Unassigned</span>}</td>
                 <td>{row.reason}</td>
                 <td>

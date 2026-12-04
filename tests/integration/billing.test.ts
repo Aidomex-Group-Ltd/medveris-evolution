@@ -92,7 +92,10 @@ describe("trial and subscription lifecycle", () => {
 
   it("drafts and approves a plan version before it can be chosen", async () => {
     const draft = await h.post(operator, "/api/v1/platform/billing/plans", {
-      code: "advanced", name: "Advanced", description: "Synthetic advanced plan for tests",
+      // The public name for the internal code `advanced` is "Professional" (migrations 035/102). A plan
+      // version is immutable once approved and the latest approved version is what every later file in
+      // this suite is served, so the fixture must not rename the shared catalogue.
+      code: "advanced", name: "Professional", description: "Synthetic advanced plan for tests",
       monthlyPrice: "20.00", maxMonthlyCharge: "30.00", usageOverages: true,
       features: ["core-clinical", "point-of-sale", "price-list"], contractRequired: false,
       rules: [
@@ -110,7 +113,7 @@ describe("trial and subscription lifecycle", () => {
     const quoted = await h.post(owner, "/api/v1/billing/subscription/quote", { planId: advancedPlanId }, 200);
     approvedPlanId = quoted.quote.plan.id;
     expect(quoted.quote).toMatchObject({ change: "start", effective: "trial-end", firstChargeMinor: 2000, prorationMinor: 0, plan: { code: "advanced", monthlyPriceMinor: 2000 } });
-    expect(quoted.quote.disclosure).toContain("Advanced");
+    expect(quoted.quote.disclosure).toContain("Professional");
 
     const plans = await get(operator, "/api/v1/platform/billing/plans");
     expect(plans.plans.filter((plan: any) => plan.code === "advanced").map((plan: any) => plan.status)).toContain("approved");

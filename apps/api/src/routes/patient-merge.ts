@@ -86,9 +86,9 @@ patientMergeRoutes.get("/patient-merges", async (c) => {
   const rows = await withStaffActor(c, async (tx) => tx`
     select m.id, m.status, m.reason, m.evidence, m.requested_at, m.decided_at, m.decision_note, m.reversed_at, m.reversal_reason,
            m.requested_by, ru.display_name as requested_by_name, du.display_name as decided_by_name, vu.display_name as reversed_by_name,
-           s.id as source_id, s.public_id as source_public_id, s.given_name as source_given_name, s.family_name as source_family_name,
+           s.id as source_id, s.public_id as source_public_id, s.patient_number as source_patient_number, s.given_name as source_given_name, s.family_name as source_family_name,
            to_char(s.date_of_birth, 'YYYY-MM-DD') as source_date_of_birth,
-           v.id as survivor_id, v.public_id as survivor_public_id, v.given_name as survivor_given_name, v.family_name as survivor_family_name,
+           v.id as survivor_id, v.public_id as survivor_public_id, v.patient_number as survivor_patient_number, v.given_name as survivor_given_name, v.family_name as survivor_family_name,
            to_char(v.date_of_birth, 'YYYY-MM-DD') as survivor_date_of_birth
       from patient_merges m
       join patients s on s.id = m.source_patient_id
@@ -116,10 +116,11 @@ patientMergeRoutes.post("/patient-merges/:id/approve", async (c) => {
     const survivorId = String(merge.survivorPatientId);
     await assertMergeable(tx, tenantId, sourceId, survivorId);
     const [snapshot] = await tx`
-      select public_id, given_name, family_name, to_char(date_of_birth, 'YYYY-MM-DD') as date_of_birth, sex, phone, email,
+      select public_id, patient_number, given_name, family_name, to_char(date_of_birth, 'YYYY-MM-DD') as date_of_birth, sex, phone, email,
              identity_confidence, created_via, created_at
         from patients where id = ${sourceId}
     `;
+    const [survivorIdentity] = await tx`select public_id, patient_number from patients where id = ${survivorId}`;
     await tx`update patients set merged_into = ${survivorId}, updated_at = now() where id = ${sourceId}`;
     await tx`
       update patient_merges set status = 'completed', decided_by = ${auth.user.id}, decided_at = now(), decision_note = ${body.note},
@@ -135,7 +136,11 @@ patientMergeRoutes.post("/patient-merges/:id/approve", async (c) => {
     for (const [subject, role] of [[sourceId, "source"], [survivorId, "survivor"]] as const) {
       await writeAudit(tx, config, requestAudit(c, "patient.merge.complete", {
         subjectPatientId: subject, resourceType: "PatientMerge", resourceId: id,
-        metadata: { role, sourcePatientId: sourceId, survivorPatientId: survivorId, requestedBy: String(merge.requestedBy) },
+        metadata: {
+          role, sourcePatientId: sourceId, survivorPatientId: survivorId, requestedBy: String(merge.requestedBy),
+          sourcePatientNumber: snapshot?.patientNumber ?? null,
+          survivorPatientNumber: survivorIdentity?.patientNumber ?? null,
+        },
       }));
     }
     await writeOutbox(tx, { tenantId, eventType: "patient.merged", aggregateId: id, payload: { sourcePatientId: sourceId, survivorPatientId: survivorId } });
@@ -199,20 +204,20 @@ patientMergeRoutes.get("/patients/:id/identity", async (c) => {
   const id = uuidSchema.parse(c.req.param("id"));
   const data = await withStaffActor(c, async (tx) => {
     const patient = await requireRows(await tx`
-      select p.id, p.public_id, p.given_name, p.family_name, to_char(p.date_of_birth, 'YYYY-MM-DD') as date_of_birth, p.sex, p.merged_into
+      select p.id, p.public_id, p.patient_number, p.given_name, p.family_name, to_char(p.date_of_birth, 'YYYY-MM-DD') as date_of_birth, p.sex, p.merged_into
         from patients p join tenant_patient_links l on l.patient_id = p.id and l.tenant_id = ${tenantId}
        where p.id = ${id}
     `, "Patient is not linked to this facility");
     // Derived from the identity link rather than merge records, which hold reasons and evidence restricted to merge reviewers.
     const merged = await tx`
-      select s.id, s.public_id, s.given_name, s.family_name
+      select s.id, s.public_id, s.patient_number, s.given_name, s.family_name
         from patients s join tenant_patient_links l on l.patient_id = s.id and l.tenant_id = ${tenantId}
        where s.merged_into = ${id}
-       order by s.public_id
+       order by s.patient_number, s.public_id
     `;
     const identityIds = [id, ...merged.map((row) => String(row.id))];
     const encounters = await tx`
-      select e.id, e.patient_id, e.type, e.state, e.reason, e.opened_at, p.public_id
+      select e.id, e.patient_id, e.type, e.state, e.reason, e.opened_at, p.public_id, p.patient_number
         from encounters e join patients p on p.id = e.patient_id
        where e.tenant_id = ${tenantId} and e.patient_id = any(${identityIds}::uuid[])
        order by e.opened_at desc limit 100
