@@ -21,6 +21,7 @@ import { ensureMatch, parseJson } from "../lib/http.js";
 import { writeAudit, writeOutbox } from "../lib/audit.js";
 import { ConflictError, ValidationError } from "../lib/errors.js";
 import { retryOnUniqueViolation } from "../lib/idempotency.js";
+import { allocatePatientNumber } from "../services/patient-identity.js";
 import type { AppEnv } from "../types.js";
 
 export const maternityRoutes = new Hono<AppEnv>();
@@ -348,9 +349,10 @@ maternityRoutes.post("/maternity/newborns/:newbornId/patient", async (c) => {
       if (attempt === 4) throw new ConflictError("Unable to allocate a unique patient public ID");
       publicId = randomPatientPublicId();
     }
+    const allocation = await allocatePatientNumber(tx, auth.activeTenant!.id);
     await tx`
-      insert into patients (id, public_id, created_tenant_id, given_name, family_name, date_of_birth, sex, identity_confidence, identity_evidence, created_via)
-      values (${patientId}, ${publicId}, ${auth.activeTenant!.id}, ${body.givenName}, ${body.familyName}, ${body.dateOfBirth}, ${body.sex}, ${body.identityConfidence}, 'Newborn registered from maternity episode', 'assisted-registration')
+      insert into patients (id, public_id, patient_number, patient_number_tenant_id, patient_number_assigned_at, created_tenant_id, given_name, family_name, date_of_birth, sex, identity_confidence, identity_evidence, created_via)
+      values (${patientId}, ${publicId}, ${allocation.patientNumber}, ${auth.activeTenant!.id}, now(), ${auth.activeTenant!.id}, ${body.givenName}, ${body.familyName}, ${body.dateOfBirth}, ${body.sex}, ${body.identityConfidence}, 'Newborn registered from maternity episode', 'assisted-registration')
     `;
     // The link is required; do not silently omit it. A conflict here is a retryable race.
     await tx`
@@ -364,11 +366,15 @@ maternityRoutes.post("/maternity/newborns/:newbornId/patient", async (c) => {
     `;
     await writeAudit(tx, c.get("deps").config, requestAudit(c, "maternity.newborn.patient.create", {
       subjectPatientId: String(newborn.motherPatientId), resourceType: "Patient", resourceId: patientId,
-      metadata: { newbornRecordId: newbornId, linkedFromEpisodeId: body.episodeId },
+      metadata: { newbornRecordId: newbornId, linkedFromEpisodeId: body.episodeId, patientNumber: allocation.patientNumber },
     }));
-    return { patientId };
-  }), (constraint) => constraint.includes("public_id") || constraint.includes("local_mrn") || constraint.includes("tenant_patient_links"));
-  return c.json({ ok: true, patientId: result.patientId }, 201);
+    return { patientId, patientNumber: allocation.patientNumber, publicId };
+  }), (constraint) =>
+    constraint === "patients_public_id_key" ||
+    constraint === "tenant_local_mrn_unique" ||
+    constraint === "tenant_patient_links_tenant_id_patient_id_key" ||
+    constraint === "patients_patient_number_unique");
+  return c.json({ ok: true, patientId: result.patientId, patientNumber: result.patientNumber, publicId: result.publicId }, 201);
 });
 
 // Antenatal care visits.

@@ -153,7 +153,11 @@ receptionRoutes.post("/reception/patients", async (c) => {
       `;
     }
     return { payload, replayed: false };
-  }), (constraint) => constraint.includes("public_id") || constraint.includes("local_mrn") || constraint.includes("tenant_patient_links"));
+  }), (constraint) =>
+    constraint === "patients_public_id_key" ||
+    constraint === "tenant_local_mrn_unique" ||
+    constraint === "tenant_patient_links_tenant_id_patient_id_key" ||
+    constraint === "patients_patient_number_unique");
   return c.json({ ok: true, patient: result.payload }, 201);
 });
 
