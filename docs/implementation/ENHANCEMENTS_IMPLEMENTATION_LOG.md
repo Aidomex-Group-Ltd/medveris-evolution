@@ -317,6 +317,23 @@ Migration 161 is part of the implementation base and has documented disposable l
 | Blockers | Hosted CI run; independent Phase 1 reviewer sign-off; DEC-01, DEC-02 and DEC-04–DEC-10 decisions; staging and production authorization |
 | Next step | Obtain a hosted CI run for the branch and start the independent Phase 1 review, then record DEC-03 role sign-off |
 
+### Step DEPT-006 — Root-cause the suite failures and fix test isolation
+
+| Field | Required information |
+|---|---|
+| Roadmap phase | Verification infrastructure only; no phase behaviour changed |
+| Step ID | DEPT-006 |
+| Scope | Trace the full-suite failures to their origin commit and fix only test-isolation defects, without weakening a product rule, schema, migration or database safety check |
+| Files changed | `tests/integration/data-exchange.test.ts`, `tests/integration/pacs.test.ts`, `tests/integration/support.ts`, `tests/integration/billing.test.ts`, `ENHANCEMENTS.md`, this log, `docs/implementation/ENHANCEMENTS_CONTROLLED_REMEDIATION_REPORT.md`, `docs/implementation/ENHANCEMENTS_PHASE_READINESS_MATRIX.md` |
+| Migration | None. No schema change; the local synthetic `medveris_test` database was reset with the guarded `db:reset:synthetic -- --yes` to obtain a clean baseline |
+| Origin | Commit `0b3bc72` added the `patientNumber` export column and the hard stop on registering a patient with identical identity details. Test fixtures that reused one identity, or a millisecond-resolution name, then failed: `data-exchange` (1, stale header), `pacs` (12, cascading from one reused family name), and `reliability` (1, concurrent `Date.now()` names). Separately, `billing.test.ts` approved a plan version renaming shared code `advanced` to `Advanced`, which the immutable plan catalogue then served to `subscription-checkout` (the documented baseline failure) |
+| Tests | With the working tree stashed, the same files failed identically at `141ccd5`, proving the failures pre-dated this work. After the fixes: `npm test` 136 files, 1,162 tests passed, exit `0`, from a freshly seeded synthetic database; `npm run typecheck`, `npm run lint` and `git diff --check` passed |
+| Security | No product rule, schema, migration, RLS policy or database safety check was changed to make a test pass. The duplicate-registration hard stop and the immutable plan catalogue stay intact; only fixtures and expectations changed. No secret, patient data or enforcement flag was added |
+| Commit | The `test(integration)` commit on this branch; its hash is reported at hand-off |
+| Status | Every full-suite failure is fixed at its origin, and the suite passes locally on a fresh synthetic database |
+| Blockers | Hosted CI evidence; repeated runs on one long-lived synthetic database still exhaust the migration 161 prefix space and drift seat-capacity expectations, which is a test-isolation limit rather than a phase result |
+| Next step | Obtain a hosted CI run on a fresh database; treat prefix sizing as part of DEC-07 rather than a test fix |
+
 ## Implementation rules
 
 - Preserve `tests/unit/e2e-env.test.ts` unchanged in implementation commits.

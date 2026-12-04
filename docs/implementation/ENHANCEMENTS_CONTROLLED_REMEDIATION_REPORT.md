@@ -182,25 +182,35 @@ Every row below needs an authorized person. All fields are blank or `Pending`; n
 | Phase 1 unit evidence | 8 authz/responsibility unit files | 8 files, 77 tests passed |
 | Phase 1 integration | `responsibility-shadow-rls`, `rbac-scope-containment`, `content` | 2 + 3 + 7 tests passed |
 | Phase 2 integration | `department-requests`, `department-requests-api`, `department-escalation`, `department-escalation-notifications` | 3 + 10 + 1 + 2 tests passed |
-| Full local suite | `npm test` | 1,162 tests: 1,149 passed, 13 failed in 2 files (exit `1`) — both failures pre-existing, see below |
+| Full local suite | `npm test` | **136 files, 1,162 tests passed, exit `0`** — from a freshly seeded synthetic `medveris_test` |
 | Typecheck | `npm run typecheck` | Passed |
 | Lint | `npm run lint` (full) plus targeted ESLint on changed files | Passed |
 | Whitespace | `git diff --check` | Passed |
 
-### Pre-existing full-suite failures (not caused by this change)
+### Full-suite failures: origin review and fixes
 
-`npm test` reports 13 failures in two files that no file in this change touches:
+The first full run on the untouched branch reported 13 failures in two files. With this task's
+changes stashed (`git stash push -u`), the same files failed identically at `141ccd5`, proving they
+predated the remediation. Their origin was then traced to commit `0b3bc72`
+(`feat(patients): add tenant-scoped MVS patient identifier`), which added both the `patientNumber`
+export column and the hard stop on registering a second patient with identical identity details.
 
-| File | Failures | Cause |
+| Failure | Origin | Fix |
 |---|---|---|
-| `tests/integration/data-exchange.test.ts` | 1 | The export CSV header now starts `patientId,patientNumber,givenName,…`; the test still expects `patientId,givenName,…`. The header gained `patientNumber` in `0b3bc72` (tenant-scoped MVS identifier) and the test was last changed in `56ce052`, so the expectation is stale on this branch |
-| `tests/integration/pacs.test.ts` | 12 | The patient helper receives `409 possible_duplicate_patient` from the duplicate-review guard, and later PACS routes report `Endpoint not found`; the failures depend on local test-database state and identity dedupe, not on any file in this change |
+| `data-exchange.test.ts`: CSV header expected `patientId,givenName,…` | The header gained `patientNumber` in `0b3bc72`; the test was last changed in `56ce052` | Expected header updated to the real column order. The formula-injection patient now carries a unique suffix (`=2+2 <uuid8>`) so a repeated run on the same synthetic database does not trip the duplicate guard, while the leading `=` and the `'=2+2` escaping assertion are unchanged |
+| `pacs.test.ts`: 12 failures — `409 possible_duplicate_patient`, then `Endpoint not found` | The journey reused one family name for three separate patients, which `0b3bc72` now correctly refuses; the cascading `404`s hit `/studies//…` because `studyId` stayed empty | Each independent study now gets its own patient identity. The “same PACS study to a second Medveris study” case builds a second study for the **same** patient, so it reaches the unique-link guard instead of failing on demographics |
+| `reliability.test.ts`: concurrent admission got `409` | `support.ts`'s default patient name used `Synthetic${Date.now()}`, so two registrations in the same tick produced identical identity details | Default name now uses `crypto.randomUUID()`, so concurrent registrations are distinct |
+| `subscription-checkout.test.ts`: expected plan name `Professional`, received `Advanced` (the documented Phase 0 baseline failure) | `billing.test.ts` drafts and approves a plan version for the shared internal code `advanced` under the display name `Advanced`; the latest approved version is what every later file is served, and approved versions are immutable (`subscription_plans_guard`), so the fixture permanently renamed the shared catalogue for the rest of the run | The fixture now uses the approved catalogue name `Professional` (migrations 035/102), and its disclosure assertion follows |
 
-Verified pre-existing: with this change stashed (`git stash push -u`), the two files run at
-`141ccd5` produce the same 13 failures and 21 passes, and the change was restored afterwards
-(`git stash pop`, exit `0`). These are **not** fixed here: the data-exchange expectation predates
-this task and the PACS failures need their own investigation, so they are recorded rather than
-silently repaired or skipped.
+Two further properties were observed and are **not** treated as product defects:
+
+- The remaining failures narrowed to one as each fix landed, so the changes were kept test-only; no
+  product behaviour, schema, migration or safety check was altered to make a test pass.
+- Running the full suite repeatedly against one synthetic database eventually exhausts the tri-letter
+  facility prefix space in migration 161 (`No unique facility prefix is available for …`), and seat
+  capacity expectations drift. Both are test-isolation limits of a long-lived synthetic database, not
+  regressions: `npm run db:reset:synthetic -- --yes` (guarded to `medveris_dev`/`medveris_test`,
+  disabled in production) restores a green run. Namespace sizing is DEC-07 territory and was not touched.
 
 Not run, and not claimed: any browser E2E execution in this session (the department journey's local
 Chromium pass happened before this commit), hosted CI, staging or production verification, hosted

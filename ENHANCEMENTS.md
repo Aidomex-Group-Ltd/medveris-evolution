@@ -296,7 +296,7 @@ The recorded Phase 0 suite baseline is commit `38841f9d4f71b1f0b4a30bd0ea1d9a136
 | Vitest integration | 54 files; 471 passed, 1 failed |
 | Full configured Vitest | 1,095 passed, 1 failed |
 
-The integration baseline used disposable PostgreSQL 16.6 and synthetic `medveris_test`; no hosted database or production secret was used. The reproducible failing test is `tests/integration/subscription-checkout.test.ts`: expected plan name `Advanced`, received plan name `Professional` for plan code `advanced`.
+The integration baseline used disposable PostgreSQL 16.6 and synthetic `medveris_test`; no hosted database or production secret was used. The failing test at that baseline was `tests/integration/subscription-checkout.test.ts`: expected plan name `Advanced`, received plan name `Professional` for plan code `advanced`. Its origin has since been identified and fixed — see the Phase 2 verification section below.
 
 This is the Phase 0 full-suite baseline; it is not a claim that every later suite or branch is green. MVS-specific test evidence for baseline `555808f` is separately recorded in `docs/operations/MVS_PATIENT_IDENTIFICATION.md`.
 
@@ -823,17 +823,26 @@ These are focused Phase 1 checks, not a full repository/release verification.
 | Finance E2E | Invoice, partial payment, refund, reversal and reconciliation |
 | Accessibility | WCAG automated checks and manual keyboard/screen reader |
 
-## Historical baseline failure (not a current Phase 1 result)
+## Baseline failure — origin found and fixed (2026-12-04)
 
 An earlier Phase 0 baseline run at commit `38841f9` recorded one failing integration test:
 
 `tests/integration/subscription-checkout.test.ts` — expected name `Advanced`, received `Professional` for plan code `advanced`.
 
-The test has not been rerun as part of this Phase 1 slice. It is not counted as either passing or failing on the current implementation commit.
+**Origin:** `tests/integration/billing.test.ts` drafts and approves a plan version for the shared
+internal code `advanced` (the public "Professional" package) using the display name `Advanced`, and the
+latest approved version is what every later file in the same run is served. Plan versions are immutable
+once approved (`subscription_plans_guard`), so the fixture permanently renames the shared catalogue for
+the rest of the run. It is a test-isolation defect, not a product defect.
+
+**Fix:** the fixture now uses the approved catalogue name `Professional`, and its disclosure assertion
+follows. The test-isolation defects found alongside it use the same origin — the duplicate-registration
+hard stop added in `0b3bc72` — and are fixed in the tests rather than in product behaviour. On a freshly
+seeded synthetic `medveris_test` the full suite now passes: 136 files, 1,162 tests, exit `0`.
 
 ## Tests not yet executed
 
-- Full repository test suite on the current implementation commit.
+- Full repository test suite on a hosted runner for this commit (it now passes locally: 1,162 tests).
 - MVS migration and end-to-end tests on a hosted database.
 - Contextual shadow parity review across actor/resource/department combinations.
 - Department queue E2E in hosted CI and staging (the local Chromium journey passed; see the Phase 2 verification record).

@@ -94,16 +94,24 @@ Phase 0 decisions (DEC-01..DEC-10, DEC-03 role sign-off)
 
 ## 5. Full-suite result on this branch
 
-`npm test` on 2026-12-04: 1,162 tests, **1,149 passed, 13 failed in 2 files** (exit `1`).
+`npm test` on 2026-12-04 from a freshly seeded synthetic `medveris_test`: **136 files, 1,162 tests
+passed, exit `0`**.
 
-| File | Failures | Nature |
+The first run reported 13 failures in two files, reproduced identically at `141ccd5` with the working
+tree stashed. Their origin was commit `0b3bc72` (tenant-scoped MVS patient identifier, which also added
+the duplicate-registration hard stop), so every fix is test-only:
+
+| File | Failures | Nature and fix |
 |---|---|---|
-| `tests/integration/data-exchange.test.ts` | 1 | Stale expectation: the CSV header gained `patientNumber` in `0b3bc72`; the test was last changed in `56ce052` |
-| `tests/integration/pacs.test.ts` | 12 | Local test-database state and patient-identity dedupe (`409 possible_duplicate_patient`, then `Endpoint not found`) |
+| `tests/integration/data-exchange.test.ts` | 1 | Stale CSV header (gained `patientNumber` in `0b3bc72`); expected header updated, and the formula-injection patient gets a unique suffix so a repeated run does not trip the duplicate guard |
+| `tests/integration/pacs.test.ts` | 12 | One family name reused for three patients, now refused; each study gets its own patient, and the second-study case reuses the linked patient |
+| `tests/integration/reliability.test.ts` | 1 | `support.ts` default name used `Date.now()`; concurrent registrations now use a UUID suffix |
+| `tests/integration/subscription-checkout.test.ts` | 1 | `billing.test.ts` approved a plan version renaming shared code `advanced` to `Advanced`; the fixture now uses the approved `Professional` name |
 
-Both were reproduced with this remediation's changes stashed at `141ccd5`, so they are pre-existing
-branch failures and are not counted as passing anywhere above. They need their own investigation and are
-not repaired here.
+Repeated runs against one long-lived synthetic database eventually exhaust the tri-letter facility
+prefix space from migration 161 and drift seat-capacity expectations. That is a test-isolation limit of
+the disposable database, not a phase result: a guarded `npm run db:reset:synthetic -- --yes` restores a
+green run. Prefix sizing belongs to DEC-07 and was not changed.
 
 ## 6. Items deliberately outside this roadmap
 
