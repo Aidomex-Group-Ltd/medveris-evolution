@@ -2,8 +2,8 @@
 
 - **Document owner:** Medveris Product and Engineering
 - **Status:** Working implementation roadmap; not blanket implementation authorization
-- **Last updated:** 2026-12-03
-- **Revision:** 5
+- **Last updated:** 2026-12-04
+- **Revision:** 6
 - **Current branch inspected:** `fix/ci-plan-name-test` at `ee29c1f2f0e2437fb031d7f7866c4750e03117ad`
 - **Enhancement baseline inspected:** `feat/flexible-rbac-departmental-workflows` at `38841f9d4f71b1f0b4a30bd0ea1d9a1365eaf4b6`
 - **Controlled implementation briefing reconciled:** 2026-12-03
@@ -53,6 +53,35 @@ The programme is intended to consolidate Medveris authorization, departmental wo
 - Migration 161 exists on a patient-identification feature branch but migration 161 is not on the active enhancement baseline and has a conflicting duplicate migration number on the enhancement branch.
 - Patient workspace/discovery, universal billing, six-area navigation and canonical route enforcement are incomplete.
 - Staging and production release evidence for the enhancement scope does not exist.
+
+## Active blocker and slice tracker (updated 2026-12-04)
+
+Use this section as the working queue. Each slice must be small enough to edit, typecheck, and test without freezing the environment. Do not start a later slice until the current slice is committed and evidenced.
+
+| Slice | Blocker / gap | Status | Next small action | Exit evidence |
+|---|---|---|---|---|
+| S0 | Phase 0 decision log and DEC-01–DEC-10 ownership | Open | Create `docs/architecture/PHASE0_ENHANCEMENTS_DECISION_LOG.md` skeleton with owner/evidence fields only | Named owners recorded; no implicit approval |
+| S1 | Stale baseline test claim | Open | Update the failing-test note to reflect commit `55e5138` corrected the plan-name assertion | Documentation diff reviewed |
+| S2 | Migration 161 collision | Open | Document one numbering plan; no migration edits | Reconciliation note committed |
+| S3 | Phase 1 responsibility catalog | Not started | Specify role-to-responsibility mapping only | Reviewed mapping table |
+| S4 | Phase 1 assignment lifecycle | Not started | Add assignment lifecycle design note | Lifecycle test plan |
+| S5 | Phase 1 shadow parity | Not started | Define parity comparison inputs | Parity report template |
+| S6 | Phase 2 request model | Not started | Design nullable encounter linkage | Migration design note |
+| S7 | Phase 2 queues | Not started | Queue routing design note | Queue contract |
+| S8 | Phase 3 DEC-07 identifier decision | Blocked | Record decision options and owner | Signed decision or explicit block |
+| S9 | Phase 4 billing terms/accounts | Blocked | Finance policy note only | DEC-05/09/10 recorded |
+| S10 | Phase 5 six-area navigation | Blocked | Route inventory only | DEC-06 recorded |
+| S11 | Phase 6 canonical authorization | Blocked | Protected-route inventory | Enforcement remains off |
+| S12 | Phase 7 staging evidence | Not started | Staging checklist note | Flags-off staging plan |
+
+### Slice execution rules
+
+- One slice per commit.
+- Maximum one migration or one route family per slice.
+- Run only the narrowest relevant check after each slice: `npm run typecheck`, targeted Vitest file, or `npm run lint`.
+- Do not run full `npm test` unless the slice changes shared runtime behavior.
+- Keep feature flags off.
+- Stop at any DEC gate until an accountable owner records a decision.
 
 ## Major achievements
 
@@ -691,13 +720,13 @@ Required work:
 | Finance E2E | Invoice, partial payment, refund, reversal and reconciliation |
 | Accessibility | WCAG automated checks and manual keyboard/screen reader |
 
-## Currently failing
+## Baseline test status (reconciled 2026-12-04)
 
-The exact Phase 0 baseline has one reproducible failing integration test:
+The previously recorded failing integration test was corrected in commit `55e5138`:
 
-`tests/integration/subscription-checkout.test.ts` — expected name `Advanced`, received `Professional` for plan code `advanced`.
+`tests/integration/subscription-checkout.test.ts` now expects `Professional` for plan code `advanced`, matching migrations 035 and 102.
 
-No assertion was changed to obtain the baseline, and this is not recorded as fixed.
+This is a documentation reconciliation only. It does not claim a fresh full test run, and any new baseline must still be evidenced against a named commit.
 
 ## Tests not yet executed
 
