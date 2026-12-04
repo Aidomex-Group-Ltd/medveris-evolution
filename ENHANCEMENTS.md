@@ -60,19 +60,19 @@ Use this section as the working queue. Each slice must be small enough to edit, 
 
 | Slice | Blocker / gap | Status | Next small action | Exit evidence |
 |---|---|---|---|---|
-| S0 | Phase 0 decision log and DEC-01–DEC-10 ownership | Open | Create `docs/architecture/PHASE0_ENHANCEMENTS_DECISION_LOG.md` skeleton with owner/evidence fields only | Named owners recorded; no implicit approval |
-| S1 | Stale baseline test claim | Open | Update the failing-test note to reflect commit `55e5138` corrected the plan-name assertion | Documentation diff reviewed |
-| S2 | Migration 161 collision | Open | Document one numbering plan; no migration edits | Reconciliation note committed |
-| S3 | Phase 1 responsibility catalog | Not started | Specify role-to-responsibility mapping only | Reviewed mapping table |
-| S4 | Phase 1 assignment lifecycle | Not started | Add assignment lifecycle design note | Lifecycle test plan |
-| S5 | Phase 1 shadow parity | Not started | Define parity comparison inputs | Parity report template |
-| S6 | Phase 2 request model | Not started | Design nullable encounter linkage | Migration design note |
-| S7 | Phase 2 queues | Not started | Queue routing design note | Queue contract |
-| S8 | Phase 3 DEC-07 identifier decision | Blocked | Record decision options and owner | Signed decision or explicit block |
-| S9 | Phase 4 billing terms/accounts | Blocked | Finance policy note only | DEC-05/09/10 recorded |
-| S10 | Phase 5 six-area navigation | Blocked | Route inventory only | DEC-06 recorded |
-| S11 | Phase 6 canonical authorization | Blocked | Protected-route inventory | Enforcement remains off |
-| S12 | Phase 7 staging evidence | Not started | Staging checklist note | Flags-off staging plan |
+| S0 | Phase 0 decision log and DEC-01–DEC-10 ownership | Drafted | Create `docs/architecture/PHASE0_ENHANCEMENTS_DECISION_LOG.md` skeleton with owner/evidence fields only | Named owners recorded; no implicit approval |
+| S1 | Stale baseline test claim | Complete | Update the failing-test note to reflect commit `55e5138` corrected the plan-name assertion | Documentation diff reviewed |
+| S2 | Migration 161 collision | Drafted | Document one numbering plan; no migration edits | Reconciliation note committed |
+| S3 | Phase 1 responsibility catalog | Drafted | Specify role-to-responsibility mapping only | Reviewed mapping table |
+| S4 | Phase 1 assignment lifecycle | Drafted | Add assignment lifecycle design note | Lifecycle test plan |
+| S5 | Phase 1 shadow parity | Drafted | Define parity comparison inputs | Parity report template |
+| S6 | Phase 2 request model | Drafted | Design nullable encounter linkage | Migration design note |
+| S7 | Phase 2 queues | Drafted | Queue routing design note | Queue contract |
+| S8 | Phase 3 DEC-07 identifier decision | Drafted | Record decision options and owner | Signed decision or explicit block |
+| S9 | Phase 4 billing terms/accounts | Drafted | Finance policy note only | DEC-05/09/10 recorded |
+| S10 | Phase 5 six-area navigation | Drafted | Route inventory only | DEC-06 recorded |
+| S11 | Phase 6 canonical authorization | Drafted | Protected-route inventory | Enforcement remains off |
+| S12 | Phase 7 staging evidence | Drafted | Staging checklist note | Flags-off staging plan |
 
 ### Slice execution rules
 
