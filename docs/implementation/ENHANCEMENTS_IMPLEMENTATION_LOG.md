@@ -219,6 +219,22 @@ Migration 161 is part of the implementation base and has documented disposable l
 | Blockers | Contextual actor/resource parity and responsibility permission partitioning require review. `matchesLegacyBundle` is role-bundle equality; scoped responsibility candidates remain in the aggregate shadow composition and are not evaluated per resource. The user explicitly deferred a manual or credential-synchronized `staff_designations` workflow on 2026-12-03; designation records remain non-authoritative and table-only |
 | Next step | Complete `ENHANCEMENTS.md#phase-1-acceptance-review-checklist`, resolve the contextual-scope reporting finding, record reviewer outcomes and keep enforcement disabled. The user explicitly authorized a schema-only Phase 2 foundation; Phase 2 API authorization and queue work remain gated on Phase 1 review |
 
+### Step RBAC-009 — Close contextual parity and database scope-containment gaps
+
+| Field | Required information |
+|---|---|
+| Roadmap phase | Phase 1 |
+| Step ID | RBAC-009 |
+| Scope | Evaluate scoped shadow responsibilities and grants against the department/unit context instead of aggregating them globally; enforce target-membership scope containment in PostgreSQL on insert and at approval; record the acceptance-review evidence handoff, contextual parity matrix and designation deferral acceptance |
+| Files changed | `packages/authz/src/responsibility-shadow.ts`, `packages/db/migrations/172_rbac_scope_containment.sql` (new), `tests/unit/authz-contextual-parity.test.ts` (new), `tests/unit/authz-responsibility-shadow-composition.test.ts`, `tests/integration/rbac-scope-containment.test.ts` (new), `tests/integration/responsibility-shadow-rls.test.ts`, `docs/security/PHASE1_RBAC_ACCEPTANCE_REVIEW.md` (new), `docs/architecture/PHASE0_ENHANCEMENTS_DECISION_LOG.md`, `ENHANCEMENTS.md`, this log |
+| Migration | `172_rbac_scope_containment.sql` applied only to the local synthetic `medveris_test` database; no hosted, staging or production database was accessed |
+| Tests | Authorization/responsibility unit files including the new matrix: 7 files, 69 tests passed; `responsibility-shadow-rls.test.ts`: 2 passed; `rbac-scope-containment.test.ts`: 3 passed; `npm run typecheck`, targeted ESLint and `git diff --check` passed |
+| Security | Composition remains `shadowOnly` and non-enforcing; legacy role bundles stay authoritative. Scoped records apply only inside their department/unit, unit-scoped records never apply to department-wide context, and excluded or out-of-membership records are reported rather than applied. The database trigger repeats the API containment rule on insert and at approval, with direct-write negatives proving the writer boundary |
+| Commit | `3f698cf` |
+| Status | Engineering gaps closed; review evidence recorded. Independent Security/Product/Clinical sign-off and formal Phase 1 acceptance remain pending, and enforcement stays disabled |
+| Blockers | Named reviewers must record outcome per RBAC-REV-01–09; DEC-01/02 remain pending |
+| Next step | Record reviewer outcomes against the named commit; keep enforcement off until Phase 6 authorization |
+
 ## Phase 2 — Departmental request foundation
 
 ### Step DEPT-001 — Add canonical departmental request persistence
@@ -252,6 +268,22 @@ Migration 161 is part of the implementation base and has documented disposable l
 | Status | API, lifecycle, queues and work-queue UI implemented. DEC-03 routing authority remains pending; no escalation background runner and no cross-department E2E journey |
 | Blockers | DEC-03 decision; Phase 1 formal review; escalation runner; department queue E2E; independent authorization review of routing/queue semantics |
 | Next step | Record DEC-03 and Phase 1 review outcomes, then add the escalation runner and department-queue E2E journey before claiming Phase 2 exit criteria |
+
+### Step DEPT-003 — Add escalation sweep, cross-department journey and DEC-03 selection
+
+| Field | Required information |
+|---|---|
+| Roadmap phase | Phase 2 |
+| Step ID | DEPT-003 |
+| Scope | Add a scheduled escalation sweep for overdue open requests; grant the jobs role the narrow read/append access it needs; add a cross-department browser journey; record the DEC-03 routing selection |
+| Files changed | `apps/jobs/src/department-escalation.ts` (new), `apps/jobs/src/cycle.ts`, `packages/db/migrations/173_department_escalation_jobs.sql` (new), `tests/integration/department-escalation.test.ts` (new), `tests/e2e/department-requests.spec.ts` (new), `ENHANCEMENTS.md`, `docs/architecture/PHASE0_ENHANCEMENTS_DECISION_LOG.md`, this log |
+| Migration | `173_department_escalation_jobs.sql` applied only to the local synthetic `medveris_test` database |
+| Tests | `department-escalation.test.ts`: 1 test passed (idempotent per due date, ignores future and completed requests, new due date re-escalates, outbox notification written); `npm run typecheck`, targeted ESLint and `git diff --check` passed. `tests/e2e/department-requests.spec.ts` was typechecked and linted but not executed because this environment has no Playwright browser |
+| Security | The sweep runs as the `system` actor, appends one `escalated` event and outbox row per request/due date, and never updates the request or its version. The jobs role receives `SELECT` on requests and `SELECT`/`INSERT` on events only; RLS and the append-only trigger still apply. No hosted migration, deployment or staging change |
+| Commit | `88079f8` |
+| Status | Escalation runner, journey spec and DEC-03 selection complete. The journey is not yet browser-verified here; DEC-03 named role sign-off is outstanding; formal Phase 1 acceptance is pending |
+| Blockers | Playwright execution in CI; Clinical/Operations/Security sign-off of DEC-03; Phase 1 reviewer sign-off |
+| Next step | Run the department journey in CI, then record remaining Phase 1 review outcomes before Phase 3 decisions |
 
 ## Implementation rules
 

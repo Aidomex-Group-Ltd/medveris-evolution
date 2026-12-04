@@ -2,7 +2,7 @@
 
 **Specification:** [`ENHANCEMENTS.md`](../../ENHANCEMENTS.md)
 **Status date:** 2026-12-03
-**Current status:** DEC-01–DEC-10 are pending; DEC-07 is deferred. The prior log named Tom Developer based on user-reported delegation; that authority is unverified.
+**Current status:** DEC-01, DEC-02 and DEC-04–DEC-10 remain pending; DEC-07 is deferred. DEC-03 is selected by user direction recorded 2026-12-04 with named Clinical/Operations/Security sign-off still pending. The prior log named Tom Developer based on user-reported delegation; that authority is unverified.
 **Scope:** Local enhancement planning only. This log does not authorize implementation of decision-dependent work, hosted migrations/backfills, staging, production, deployment, release, or merge.
 
 ## Status reconciliation
@@ -17,7 +17,7 @@ The user's earlier preference for the MVS format is a proposed product preferenc
 |---|---|---|---|---|---|---|---|
 | DEC-01 | Choose the authority model: retain legacy role bundles as authoritative; transition to responsibility-based permission assignments; or use a defined hybrid bridge and sunset plan. | Existing 47-role permission bundles; shadow responsibility catalog, mapping and composition in migrations 162–170 and RBAC implementation commits. | Determines source of truth, permission partitioning and parity. Blocks further Phase 1 authority-model changes and formal acceptance; does not retroactively invalidate committed shadow-only work. | Product, Security, Clinical | Named owner decision; reviewed catalog, role mapping, compatibility exceptions and permission parity evidence. | None | Pending |
 | DEC-02 | Choose responsibility assignment and scope: membership-only; temporary/exception `permission_grants`; or an explicitly bounded combination with tenant, department/unit and time scopes. | Existing memberships and role grants; shadow assignment/grant tables and lifecycle APIs in migrations 162–170. | Determines posting authority, separation of duties and how scopes compose. Blocks further Phase 1 authority-model changes and acceptance. | Product, Security, Clinical | Named owner decision; lifecycle, scope, expiry and negative authorization evidence. | DEC-01 | Pending |
-| DEC-03 | Choose department routing: legacy routing enum; authoritative `department_id`; or a compatibility mapping between both with an explicit deprecation policy. | Existing `care_recommendations.target_department`; migration 171 request model with routing code and tenant-scoped department/unit references. | Determines canonical queue routing and migration compatibility. Blocks Phase 2 API, routing, lifecycle and queue work; preserve current data/model behavior pending decision. | Clinical, Operations, Security | Approved department catalog and routing contract; compatibility and tenant-isolation tests. | DEC-01/02 | Pending |
+| DEC-03 | Choose department routing: legacy routing enum; authoritative `department_id`; or a compatibility mapping between both with an explicit deprecation policy. | Existing `care_recommendations.target_department`; migration 171 request model with routing code and tenant-scoped department/unit references. | Determines canonical queue routing and migration compatibility. | Clinical, Operations, Security | Approved department catalog and routing contract; compatibility and tenant-isolation tests. | DEC-01/02 | **Selected 2026-12-04: compatibility mapping with authoritative `department_id`** — named Clinical/Operations/Security sign-off pending |
 | DEC-04 | Choose patient workspace route/key: `/patients/:publicId`; another stable key; or a compatibility strategy with redirects and preserved encounter deep links. | Existing patient routes, legacy `public_id`, MVS patient-number display and FHIR mapping. | Affects route stability, alias resolution and merge redirects. Blocks Phase 3 workspace and Phase 5 route migration. | Product, Clinical, Privacy | Named route/identity decision; route, deep-link and merge compatibility tests. | DEC-07/08 | Pending |
 | DEC-05 | Choose care billing terms: facility-care invoice terms/service periods and recurring-care agreements; per-service billing; or another approved model. Keep SaaS subscriptions separate unless explicitly decided otherwise. | Existing invoices, payments, refunds, claims, registration billing and separate SaaS subscription services. | Determines invoice lifecycle, service agreements, receivables and accounting behavior. Blocks Phase 4 schema and workflows. | Finance, Product, Legal | Approved accounting examples, terms, service-period and agreement lifecycle policy. | None | Pending |
 | DEC-06 | Choose primary navigation: six areas (Home, Patients, Care, Departments, Finance, Administration); retain the current 14-section model; or another approved information architecture. | Current 14 desktop sections, 5 mobile tabs, routes and role/module filtering. | Determines navigation migration, home/workspace composition and redirects. Blocks Phase 5 consolidation. | Product, UX, Clinical/Operations | Approved information architecture, route inventory, parity and accessibility plan. | DEC-04 | Pending |
@@ -53,6 +53,46 @@ A hybrid may combine a human-friendly public identifier with an internal or faci
 #### Migration 161 governance
 
 Migration 161 is part of the current code baseline and implements Option A behavior, including allocation/backfill logic. Do not modify it, add another identifier schema or generator, run a backfill, create an alias migration, or implement dependent identity features while DEC-07 remains deferred. If stakeholders choose to retain or replace MVS, first record the choice and assess existing identifiers, references, FHIR mapping, merge behavior, uniqueness and rollback implications. Any hosted migration/backfill requires separate environment authorization.
+
+## DEC-03 — Department routing authority
+
+**Selected by user direction recorded 2026-12-04.** The selection is the option already exercised
+by the Phase 2 implementation, so no schema rework is implied:
+
+- **Authoritative routing key:** `department_requests.department_id`, tenant-scoped and validated
+  against an enabled department in the same facility; `unit_id` is optional and must belong to that
+  department.
+- **Compatibility key:** `routing_code` (`nursing`, `maternity`, `laboratory`, `imaging`,
+  `pharmacy`, `theatre`, `procedure`, `finance`, `records`, `other`) remains the queue-facing
+  compatibility mapping for legacy `/work-queues/:department` links and for routing that has no
+  department row yet. `/work-queues/:department` keeps returning its existing `items` and
+  additionally returns the matching `requests`.
+- **Deprecation policy:** the routing code is derived from, and must agree with, the department
+  catalogue for new requests; removing or renaming a routing code requires a migration that
+  backfills affected requests and updates the compatibility map. No request is routed by enum
+  alone when a department row exists.
+- **Queue contract:** `GET /department-queues` and `GET /department-queues/:departmentId` are the
+  authoritative queues; the legacy path is a compatibility surface, not a second source of truth.
+
+**Evidence:** migration `171_department_requests.sql`; `apps/api/src/routes/department-requests.ts`;
+`apps/api/src/routes/workflow.ts`; `tests/integration/department-requests-api.test.ts`
+(cross-tenant isolation, wrong-department denial, compatibility queue) and
+`tests/e2e/department-requests.spec.ts` (cross-department journey).
+
+**Still required:** the named Clinical, Operations and Security sign-off with an approved department
+catalogue for the production facility set. Until it is recorded, this selection authorizes the
+implemented engineering contract only — not a production routing migration, department backfill or
+hosted deployment.
+
+## Phase 1 disposition — designation workflow deferral
+
+The `staff_designations` manual/credential-synchronized write and verification workflow is
+**accepted as deferred for Phase 1 scope** by user direction recorded 2026-12-04, completing the
+2026-12-03 deferral. Designation rows remain non-authoritative, no write or verification endpoint is
+added, and any future workflow needs a separately approved clinical credential mapping. The review
+row RBAC-REV-07 and the conditions of acceptance are recorded in
+[`docs/security/PHASE1_RBAC_ACCEPTANCE_REVIEW.md`](../security/PHASE1_RBAC_ACCEPTANCE_REVIEW.md#designation-deferral-acceptance-rbac-rev-07).
+Named clinical sign-off of the disposition is still outstanding.
 
 ## Supplemental audit follow-ups
 
