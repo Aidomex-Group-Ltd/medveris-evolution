@@ -187,6 +187,7 @@ describe("responsibility shadow composition", () => {
       ],
       now,
       { departmentId: "department-a", unitId: null },
+      { departmentId: "department-a", unitId: null },
     );
 
     expect(result.scopeViolations).toEqual([
@@ -208,9 +209,10 @@ describe("responsibility shadow composition", () => {
       effect: "deny",
       scopeDepartmentId: "department-a",
       scopeUnitId: null,
+      appliesToContext: true,
     }]);
-    expect(result.denied).toEqual([]);
-    expect(result.matchesLegacyBundle).toBe(true);
-    expect(result.permissions).toEqual(result.legacyPermissions);
+    expect(result.denied).toEqual(["clinical.record.read_authorized"]);
+    expect(result.permissions).not.toContain("clinical.record.read_authorized");
+    expect(result.matchesLegacyBundle).toBe(false);
   });
 });

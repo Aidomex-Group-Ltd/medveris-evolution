@@ -17,6 +17,28 @@ afterAll(async () => {
   await jobsSql.end({ timeout: 5 });
 });
 
+/**
+ * Facility prefixes are globally unique and derived from the facility name, so repeated runs with
+ * the same synthetic names would exhaust that name's prefix space in a long-lived test database.
+ * Each fixture tenant takes an explicit random prefix instead.
+ */
+async function createTenant(name: string, slug: string, id: string = crypto.randomUUID()): Promise<string> {
+  for (let attempt = 0; attempt < 25; attempt += 1) {
+    const prefix = [...crypto.randomUUID().replace(/[^a-z]/g, "")]
+      .slice(0, 3).join("").toUpperCase().padEnd(3, "Q");
+    try {
+      await migrationSql`
+        insert into tenants (id, name, slug, patient_id_prefix)
+        values (${id}, ${name}, ${slug}, ${prefix})
+      `;
+      return id;
+    } catch (error) {
+      if ((error as { code?: string }).code !== "23505") throw error;
+    }
+  }
+  throw new Error(`Could not allocate a synthetic facility prefix for ${name}`);
+}
+
 describe("responsibility shadow persistence isolation", () => {
   it("backfills shadow rows and restricts runtime reads to the active membership and tenant", async () => {
     const tenantA = crypto.randomUUID();
@@ -26,11 +48,8 @@ describe("responsibility shadow persistence isolation", () => {
     const membershipA = crypto.randomUUID();
     const membershipB = crypto.randomUUID();
 
-    await migrationSql`
-      insert into tenants (id, name, slug)
-      values (${tenantA}, 'RBAC Shadow Test A', ${`rbac-shadow-a-${tenantA}`}),
-             (${tenantB}, 'RBAC Shadow Test B', ${`rbac-shadow-b-${tenantB}`})
-    `;
+    await createTenant("RBAC Shadow Test A", `rbac-shadow-a-${tenantA}`, tenantA);
+    await createTenant("RBAC Shadow Test B", `rbac-shadow-b-${tenantB}`, tenantB);
     await migrationSql`
       insert into users (id, email, password_hash, display_name, given_name, family_name)
       values (${userA}, ${`${userA}@example.test`}, 'test-hash', 'RBAC Test A', 'RBAC', 'Test A'),
@@ -298,10 +317,7 @@ describe("responsibility shadow persistence isolation", () => {
     const tenantId = crypto.randomUUID();
     const userId = crypto.randomUUID();
     const membershipId = crypto.randomUUID();
-    await migrationSql`
-      insert into tenants (id, name, slug)
-      values (${tenantId}, 'RBAC Expiry Test', ${`rbac-expiry-${tenantId}`})
-    `;
+    await createTenant("RBAC Expiry Test", `rbac-expiry-${tenantId}`, tenantId);
     await migrationSql`
       insert into users (id, email, password_hash, display_name, given_name, family_name)
       values (${userId}, ${`${userId}@example.test`}, 'test-hash', 'RBAC Expiry', 'RBAC', 'Expiry')

@@ -121,6 +121,21 @@ export interface ShadowScopeViolation {
   scopeUnitId: string | null;
 }
 
+/**
+ * The department/unit context a request is evaluated in. `null` everywhere means "no resource
+ * context": only unscoped assignments and grants apply, so a scoped responsibility can never
+ * silently widen an actor's capabilities outside the department or unit it was posted for.
+ */
+export interface ResponsibilityEvaluationContext {
+  departmentId: string | null;
+  unitId: string | null;
+}
+
+export const GLOBAL_RESPONSIBILITY_CONTEXT: ResponsibilityEvaluationContext = Object.freeze({
+  departmentId: null,
+  unitId: null,
+});
+
 export interface PersistedResponsibilityShadowResult {
   shadowOnly: true;
   legacyPermissions: Permission[];
@@ -139,7 +154,12 @@ export interface PersistedResponsibilityShadowResult {
     effect: "allow" | "deny";
     scopeDepartmentId: string | null;
     scopeUnitId: string | null;
+    appliesToContext: boolean;
   }>;
+  /** Active assignments whose department/unit scope does not cover the evaluation context. */
+  contextExcludedResponsibilities: ShadowScopeViolation[];
+  /** The context this projection was evaluated in. */
+  context: ResponsibilityEvaluationContext;
   scopeViolations: ShadowScopeViolation[];
   matchesLegacyBundle: boolean;
 }
@@ -187,6 +207,7 @@ export function composePersistedResponsibilityShadow(
   grants: readonly PersistedPermissionGrantCandidate[],
   now = new Date(),
   membershipScope: { departmentId: string | null; unitId: string | null } = { departmentId: null, unitId: null },
+  context: ResponsibilityEvaluationContext = GLOBAL_RESPONSIBILITY_CONTEXT,
 ): PersistedResponsibilityShadowResult {
   const projection = responsibilityShadowForRoles(roles);
   const activeAssignments = assignments.filter((assignment) =>
@@ -222,30 +243,44 @@ export function composePersistedResponsibilityShadow(
   const missingResponsibilities = expectedResponsibilities.filter((code) => !persisted.has(code));
   const additionalResponsibilities = persistedLegacyResponsibilities.filter((code) => !expected.has(code));
   const permissionCandidates = responsibilityPermissionCandidates();
-  const responsibilityPermissions = activeAssignments.flatMap((assignment) => {
-    if (assignment.sourceKind === "manual" && violationKeys.has(scopeViolationKey({
-      source: "responsibility",
+  const applicableAssignments: PersistedResponsibilityCandidate[] = [];
+  const contextExcludedResponsibilities: ShadowScopeViolation[] = [];
+  for (const assignment of activeAssignments) {
+    const violation = {
+      source: "responsibility" as const,
       code: assignment.responsibilityCode,
       scopeDepartmentId: assignment.scopeDepartmentId ?? null,
       scopeUnitId: assignment.scopeUnitId ?? null,
-    }))) return [];
+    };
+    if (assignment.sourceKind === "manual" && violationKeys.has(scopeViolationKey(violation))) continue;
+    if (!scopeCoversContext(violation, context)) {
+      contextExcludedResponsibilities.push(violation);
+      continue;
+    }
+    applicableAssignments.push(assignment);
+  }
+  const responsibilityPermissions = applicableAssignments.flatMap((assignment) => {
     const code = RESPONSIBILITY_CODES.find((candidate) => candidate === assignment.responsibilityCode);
     return code ? [...permissionCandidates[code]] : [];
   });
+  const grantApplies = (grant: PersistedPermissionGrantCandidate): boolean => scopeCoversContext({
+    scopeDepartmentId: grant.scopeDepartmentId ?? null,
+    scopeUnitId: grant.scopeUnitId ?? null,
+  }, context);
   const inScopeGrants = activeGrants.filter((grant) => !violationKeys.has(scopeViolationKey({
     source: "permission_grant",
     code: grant.permissionCode,
     scopeDepartmentId: grant.scopeDepartmentId ?? null,
     scopeUnitId: grant.scopeUnitId ?? null,
   })));
-  const globalGrants = inScopeGrants.filter((grant) => !grant.scopeDepartmentId && !grant.scopeUnitId);
+  const applicableGrants = inScopeGrants.filter(grantApplies);
   const composition = composeShadowPermissionGrants({
     baseline: projection.compatibilityPermissions,
     allows: [
       ...responsibilityPermissions,
-      ...globalGrants.filter((grant) => grant.effect === "allow").map((grant) => grant.permissionCode),
+      ...applicableGrants.filter((grant) => grant.effect === "allow").map((grant) => grant.permissionCode),
     ],
-    denies: globalGrants.filter((grant) => grant.effect === "deny").map((grant) => grant.permissionCode),
+    denies: applicableGrants.filter((grant) => grant.effect === "deny").map((grant) => grant.permissionCode),
     ceiling: projection.permissions,
   });
   const legacy = new Set<string>(projection.permissions);
@@ -273,10 +308,30 @@ export function composePersistedResponsibilityShadow(
         effect: grant.effect === "deny" ? "deny" as const : "allow" as const,
         scopeDepartmentId: grant.scopeDepartmentId ?? null,
         scopeUnitId: grant.scopeUnitId ?? null,
+        appliesToContext: grantApplies(grant),
       })),
+    contextExcludedResponsibilities,
+    context,
     scopeViolations,
     matchesLegacyBundle: missingPermissions.length === 0 && additionalPermissions.length === 0,
   };
+}
+
+/**
+ * A scoped responsibility or grant only applies while the actor acts inside that department/unit.
+ * Unscoped records apply everywhere. A unit-scoped record needs an explicit unit context, so
+ * department-wide work never inherits unit-specific capability.
+ */
+function scopeCoversContext(
+  record: { scopeDepartmentId: string | null; scopeUnitId: string | null },
+  context: ResponsibilityEvaluationContext,
+): boolean {
+  if (!record.scopeDepartmentId && !record.scopeUnitId) return true;
+  if (record.scopeUnitId) {
+    return context.unitId === record.scopeUnitId
+      && (!record.scopeDepartmentId || context.departmentId === record.scopeDepartmentId);
+  }
+  return context.departmentId === record.scopeDepartmentId;
 }
 
 function scopeViolationKey(violation: ShadowScopeViolation): string {
