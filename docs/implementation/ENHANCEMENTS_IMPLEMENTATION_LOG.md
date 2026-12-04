@@ -283,7 +283,7 @@ Migration 161 is part of the implementation base and has documented disposable l
 | Commit | `88079f8` |
 | Status | Escalation runner, journey spec and DEC-03 selection complete. The journey is not yet browser-verified here; DEC-03 named role sign-off is outstanding; formal Phase 1 acceptance is pending |
 | Blockers | Playwright execution in CI; Clinical/Operations/Security sign-off of DEC-03; Phase 1 reviewer sign-off |
-| Next step | Run the department journey in CI, then record remaining Phase 1 review outcomes before Phase 3 decisions |
+| Next step | Run the department journey in CI, then record remaining Phase 1 review outcomes before Phase 3 decisions. Superseded by DEPT-004, which executed the journey locally in Chromium; a hosted CI run is still outstanding |
 
 ### Step DEPT-004 — Deliver escalations to the inbox and execute the cross-department journey
 
@@ -296,10 +296,26 @@ Migration 161 is part of the implementation base and has documented disposable l
 | Migration | `174_department_escalation_notifications.sql` adds the `department-escalation` notification kind, the SECURITY DEFINER helper `app.enqueue_department_escalation_notification`, and read access for its owner. Applied only to the local synthetic `medveris_test` database |
 | Tests | `department-escalation-notifications.test.ts`: 2 passed (lead-only delivery, admin fallback, RLS visibility, consumer dedupe, replayed-event dedupe); `ai-jobs.test.ts` and `department-escalation.test.ts`: 4 passed after the dispatcher change; `tests/e2e/department-requests.spec.ts`: 1 journey passed in Chromium (39.6s); `npm run typecheck`: passed |
 | Security | Recipients are the department's active leads via `staff_persons`/`engagements`/`department_assignments`, falling back to facility administrators only when no lead is assigned. The helper is owned by `medveris_exchange` and `EXECUTE` is granted to the jobs and runtime roles, so the jobs role gains no workforce-table access. Notification text contains routing code, priority and due time only. The dedupe key is the request/due-date pair, so redelivery and replay cannot notify twice. No hosted migration, deployment or staging change; legacy role authorization is unchanged |
-| Commit | `DEPT-004` |
+| Commit | `141ccd5` |
 | Status | Escalation delivery is exercised end to end through the real queue consumer and the journey is browser-verified locally. Phase 1 formal acceptance and DEC-03 named sign-off remain outstanding |
-| Blockers | Independent Phase 1 reviewer outcomes; DEC-03 Clinical/Operations/Security sign-off; CI scheduling of the Playwright journey |
-| Next step | Record reviewer and DEC-03 sign-offs, then schedule the journey in CI |
+| Blockers | Independent Phase 1 reviewer outcomes; DEC-03 Clinical/Operations/Security sign-off; hosted CI execution of the journey (CI is configured and runs the full suite; no run against this branch is evidenced) |
+| Next step | Record reviewer and DEC-03 sign-offs, then obtain a hosted CI run for the branch |
+
+### Step DEPT-005 — Make Playwright discovery run without E2E secrets and package reviewer evidence
+
+| Field | Required information |
+|---|---|
+| Roadmap phase | 0–2 (verification infrastructure and evidence records) |
+| Step ID | DEPT-005 |
+| Scope | Let Playwright list tests without E2E secrets while keeping a real run strict; verify discovery for the department journey; reconcile the roadmap with the executed local evidence; prepare the Phase 1 reviewer package, the DEC-01–10 decision briefs and the Phase 2 audit |
+| Files changed | `playwright.config.ts`, `tests/e2e/env.ts`, `tests/unit/e2e-env-discovery.test.ts` (new), `tests/unit/department-requests-domain.test.ts` (new), `ENHANCEMENTS.md`, `docs/security/PHASE1_RBAC_ACCEPTANCE_REVIEW.md`, `docs/architecture/PHASE0_ENHANCEMENTS_DECISION_LOG.md`, `docs/implementation/ENHANCEMENTS_PHASE_READINESS_MATRIX.md` (new), `docs/implementation/ENHANCEMENTS_CONTROLLED_REMEDIATION_REPORT.md` (new), this log |
+| Migration | None. No schema change; migrations `171`–`174` remain applied only to the local synthetic `medveris_test` database |
+| Tests | `npx playwright test --list --project chromium`: 49 tests in 12 files, exit `0`; `npx playwright test tests/e2e/department-requests.spec.ts --list --project chromium`: 1 test in 1 file, exit `0`; `npx vitest run --config vitest.config.ts tests/unit/e2e-env.test.ts tests/unit/e2e-env-discovery.test.ts`: 7 tests passed; `tests/unit/department-requests-domain.test.ts`: 8 tests passed; Phase 1 unit suites: 8 files, 77 tests passed; `tests/integration/responsibility-shadow-rls.test.ts` 2 and `tests/integration/rbac-scope-containment.test.ts` 3 passed; `tests/integration/content.test.ts` 7 passed; Phase 2 integration suites: 16 tests passed; `npm run typecheck`, targeted ESLint on changed files and `git diff --check` passed |
+| Security | `loadE2eEnv` gained an explicit `{ validate }` option (default `true`). Only `playwright test --list` passes `false`; every real run still requires all mandatory variables and still runs `assertTestDatabase` for all three database URLs, so no non-local or non-`*_test` target can pass. No secret, patient data, production credential or enforcement flag was added; no shadow state authorizes a route |
+| Commit | The `test(e2e): let Playwright discovery run without E2E secrets and reconcile evidence` commit on this branch; its hash is reported at hand-off |
+| Status | Discovery and the department journey are verified as discoverable; the roadmap reflects the executed local Chromium journey and marks hosted CI execution pending; the Phase 1 reviewer package, decision briefs and the phase readiness matrix are prepared with every approval field blank |
+| Blockers | Hosted CI run; independent Phase 1 reviewer sign-off; DEC-01, DEC-02 and DEC-04–DEC-10 decisions; staging and production authorization |
+| Next step | Obtain a hosted CI run for the branch and start the independent Phase 1 review, then record DEC-03 role sign-off |
 
 ## Implementation rules
 

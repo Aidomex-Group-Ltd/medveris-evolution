@@ -325,7 +325,7 @@ Verified locally with migration 171 present and the synthetic `medveris_test` da
 | `npm run typecheck` | Passed |
 | Targeted ESLint on changed files | Passed |
 
-The new suite covers standalone request creation without an encounter, idempotent replay, clinical-request canonical-record validation, wrong-department read/transition denial, assignment, accept/start/complete with stale-version conflicts, terminal-request protection, queue overview/detail, `/work-queues/:department` compatibility and cross-tenant isolation. The UI was typechecked and linted but not rendered in a browser. The full repository/release suite was not run.
+The new suite covers standalone request creation without an encounter, idempotent replay, clinical-request canonical-record validation, wrong-department read/transition denial, assignment, accept/start/complete with stale-version conflicts, terminal-request protection, queue overview/detail, `/work-queues/:department` compatibility and cross-tenant isolation. At this API step the UI was typechecked and linted but not yet rendered in a browser; the cross-department journey was executed later, in the `DEPT-004` step recorded below. The full repository/release suite was not run.
 
 **Phase 1 review and Phase 2 completion verification (2026-12-04)**
 
@@ -344,7 +344,22 @@ Verified locally against the synthetic `medveris_test` database with migrations 
 | Targeted ESLint on changed files | Passed |
 | `git diff --check` | Passed |
 
-Commits: `3f698cf` (contextual parity and database containment) and `88079f8` (escalation sweep and cross-department journey), followed by `DEPT-004` (escalation notification delivery). The Playwright journey `tests/e2e/department-requests.spec.ts` was executed against the local synthetic test database with Chromium and passed (1 journey, 39.6s): a clinician raises a laboratory and a pharmacy request for one patient, each receiving queue shows only its own request, both accept it, and the requester sees both accepted. CI wiring for the journey is still required. The full repository/release suite was not run.
+Commits: `3f698cf` (contextual parity and database containment) and `88079f8` (escalation sweep and cross-department journey), followed by `DEPT-004` (escalation notification delivery). The Playwright journey `tests/e2e/department-requests.spec.ts` was executed against the local synthetic test database with Chromium and passed (1 journey, 39.6s): a clinician raises a laboratory and a pharmacy request for one patient, each receiving queue shows only its own request, both accept it, and the requester sees both accepted. The journey lives in `tests/e2e`, which the configured `testDir` and the `test:e2e` script cover, so the committed CI workflow runs it with the rest of the suite; discovery is now verified, but no hosted CI run against this branch has been evidenced. The full repository/release suite was not run.
+
+**Playwright discovery and evidence integrity (2026-12-04)**
+
+`playwright.config.ts` loads the E2E environment at import time, so discovery previously failed before listing a single test: `npx playwright test --list --project chromium` exited `1` with the missing-variable error. Discovery (`--list`) starts no server and opens no database, so it must not require E2E secrets, while a real run still must. `loadE2eEnv` now takes an explicit `{ validate }` option (default `true`), and the config passes `validate: !process.argv.includes("--list")`; `--list` is Playwright's only report-only command.
+
+| Check | Result |
+|---|---|
+| `npx playwright test --list --project chromium` | 49 tests in 12 files, exit `0` (previously exit `1`, before listing anything) |
+| `npx playwright test tests/e2e/department-requests.spec.ts --list --project chromium` | 1 test in 1 file, exit `0`; the journey is discoverable |
+| `npx vitest run --config vitest.config.ts tests/unit/e2e-env.test.ts tests/unit/e2e-env-discovery.test.ts` | 2 files, 7 tests passed (`e2e-env.test.ts` unchanged: 4 tests; `e2e-env-discovery.test.ts` new: 3 tests) |
+| `npm run typecheck` | Passed |
+| Targeted ESLint on `playwright.config.ts`, `tests/e2e/env.ts`, `tests/unit/e2e-env-discovery.test.ts` | Passed |
+| Execution without `.env.test` (`.env.test` moved aside, `npx playwright test --project chromium tests/e2e/smoke.spec.ts`) | Exit `1` at config load with the full `Missing: …` list, so execution still requires every mandatory variable |
+
+`--project` takes a variadic value, so `--project chromium <spec>` reads the spec as a project name and fails; the spec must precede `--project`. The database-safety guard (`assertTestDatabase` for all three database URLs) is unchanged and still rejects non-local or non-`*_test` targets. CI is unaffected: it provides every variable directly and has no `.env.test`. No E2E run is claimed in hosted CI for this commit; the 49-test discovery and the department journey's local Chromium pass are the only E2E evidence recorded here.
 
 **Existing test infrastructure**
 
@@ -356,7 +371,7 @@ Commits: `3f698cf` (contextual parity and database containment) and `88079f8` (e
 **Missing tests**
 
 - Responsibility catalog and assignment lifecycle (covered by unit and integration tests; formal reviewer acceptance remains).
-- Department-queue browser journey execution in CI (the spec passes locally; CI scheduling is not configured).
+- Hosted CI execution of the department-queue journey (the spec is discovered by `--list` and passed locally in Chromium; CI is configured and runs the full suite, but no run against this branch is evidenced).
 - Patient workspace, visibility and discovery.
 - Universal billing calculation/idempotency/snapshots/numbering.
 - Workflows A-G.
@@ -575,7 +590,7 @@ Preserve `/work-queues/:department` compatibility and add department routing by 
 | Standalone requests do not fabricate encounters | Met: encounter is optional and never synthesized |
 | Canonical clinical records, prescriptions, referrals and orders are preserved | Met: one typed reference is required for clinical kinds and no record is duplicated |
 | Negative authorization covers cross-tenant, wrong department and insufficient responsibility | Met for routes and RLS; responsibility-based authorization remains shadow-only by design |
-| Department queue E2E passes | **Not evidenced here**: the journey exists but was not executed in this environment (no browser) |
+| Department queue E2E passes | **Passed locally in Chromium** (1 journey, 39.6s, 2026-12-04); discovery verified with `--list`; hosted CI execution and staging verification pending |
 | Due/overdue/escalation behavior is deterministic | Met: computed flags plus an idempotent, tested escalation sweep |
 
 # G. Phase 3 — Patient identity, discovery and workspace
@@ -821,7 +836,7 @@ The test has not been rerun as part of this Phase 1 slice. It is not counted as 
 - Full repository test suite on the current implementation commit.
 - MVS migration and end-to-end tests on a hosted database.
 - Contextual shadow parity review across actor/resource/department combinations.
-- Department queue E2E.
+- Department queue E2E in hosted CI and staging (the local Chromium journey passed; see the Phase 2 verification record).
 - Universal billing suite.
 - Six-area navigation suite.
 - Full Chromium accessibility suite.
@@ -883,7 +898,7 @@ Exit: flags-off staging, smoke/E2E, rollback/restore/monitoring and release reco
 | ENH-003 | Implement scoped assignment lifecycle | Add responsibility/grant lifecycle, scope, audit, RLS and idempotent backfill; retain designations as non-authoritative records pending an approved workflow. | P1 | ENH-002 | Lifecycle and revocation tests pass; cross-tenant scope rejected; backfill reconciles; designation workflow disposition is recorded. | 1 | Responsibility/grant implementation complete; designation workflow deferred; formal acceptance pending | Security, Clinical, Product |
 | ENH-004 | Prove shadow parity and access review | Implement effective composition, `/me`, shadow comparison and read-only access review. | P0 | ENH-003 | Zero unexplained parity differences; report reviewed; enforcement remains off. | 1 | Reporting implemented; contextual parity review pending | Security, Product, Clinical |
 | ENH-005 | Design departmental request model | Define kinds, authorizers, references, transitions and standalone encounter policy. | P1 | ENH-004; DEC-03 | Standalone requests exist without fabricated encounters; negatives pass. | 2 | Persistence, API and lifecycle implemented with standalone and negative tests; DEC-03 and authorization review remain | Clinical, Operations, Security |
-| ENH-006 | Deliver department queues | Add routing, ownership, due dates, escalation, queue API/UI and legacy compatibility. | P1 | ENH-005 | Queue API/E2E pass; canonical records are preserved. | 2 | API/UI implemented; escalation runner and E2E pending | Clinical, Operations, Product |
+| ENH-006 | Deliver department queues | Add routing, ownership, due dates, escalation, queue API/UI and legacy compatibility. | P1 | ENH-005 | Queue API/E2E pass; canonical records are preserved. | 2 | API/UI, escalation sweep and inbox delivery implemented; journey passed locally in Chromium; discovery verified; hosted CI execution pending | Clinical, Operations, Product |
 | ENH-007 | Resolve DEC-07 and protect the existing identifier implementation | Compare MVS, MV and hybrid options; document compatibility and migration consequences; preserve migration 161 unchanged pending an owner decision. | P0 | ENH-001; DEC-07/08 | Explicit owner decision and compatibility plan; no new schema, generator, backfill, alias migration or dependent feature before approval. | 3 | **Deferred: DEC-07; existing migration 161 is not approval** | Product, Clinical, Security/Privacy, MPI/Interop |
 | ENH-008 | Build patient workspace and discovery | Implement workspace, discovery, visibility, audit, consent/proxy/break-glass and merge redirects. | P1 | ENH-004/006/007 | Visibility/discovery/merge tests pass; usability evidence recorded. | 3 | Not started | Clinical, Privacy/Security, Product |
 | ENH-009 | Approve finance account and payment policy | Resolve recurrence, account scope, payer rules, anonymous sales and terms. | P0 | ENH-001; DEC-05/09/10 | Finance-approved policy and reconciliation examples pass. | 4 | Not started | Finance, Product, Legal |

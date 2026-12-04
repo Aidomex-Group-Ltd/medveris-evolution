@@ -117,6 +117,246 @@ This register is a provenance and gap crosswalk only. It does not expand the app
 
 ASM-01, ASM-09, ASM-10 and ASM-11 were not found in the inspected tracked roadmap, decision register or available audit material. Their source text and owner must be identified before assigning an option, status, consequence or implementation dependency. Do not infer or approve assumptions from identifier labels alone.
 
+## Decision briefs (engineering-prepared; not approvals)
+
+Each brief states the decision, why it matters, the options with advantages, disadvantages and
+clinical/security/privacy/financial/operational consequences, the implementation consequences of each
+option, and the approval fields. Every recommendation is an **engineering recommendation only** — it is
+not an approved decision, and no approval field below is filled in.
+
+Approval fields are identical for every brief and deliberately blank:
+
+| Field | Value |
+|---|---|
+| Approved option | |
+| Approved by (name) | |
+| Role | |
+| Date | |
+| Evidence reference | |
+
+### DEC-01 — Unit of authority
+
+**Decision statement.** Choose whether legacy role bundles stay authoritative, responsibility-based
+permission assignments become authoritative, or a defined hybrid bridge is authoritative during and after
+migration.
+
+**Why it matters.** It decides the source of truth for every authorization decision, so it controls
+permission partitioning, role-mapping compatibility and whether the shadow implementation can ever become
+authoritative.
+
+| Option | Advantages | Disadvantages | Consequences | Implementation consequences |
+|---|---|---|---|---|
+| A. Legacy role bundles authoritative | No behavioural change; zero migration risk; all existing tests stay valid | Job titles remain coarse capability grants; no department/unit scoping; the shadow work cannot progress | Security: unchanged broad roles. Privacy: no scope narrowing possible. Operational: no change | Shadow tables stay observational; no enforcement conversion; Phase 1 stays permanently shadow-only |
+| B. Responsibility-based assignments authoritative | Scoped, least-privilege capability; 47-role catalogue maps to candidate responsibilities; department/unit scope is enforceable | Requires full parity proof, route/RLS conversion and a role-to-responsibility mapping review; every unidentified permission must deny | Security: narrower by default. Clinical: authority follows responsibility, not title. Operational: requires approval workflows and expiry jobs | Enables Phase 6 enforcement; needs the Phase 1 parity gates and an approved catalogue before conversion |
+| C. Hybrid bridge with sunset plan | Incremental cut-over; legacy compatibility retained while responsibilities are introduced | Two sources of truth until sunset; must define precedence explicitly; parity drift risk persists longer | Security: transitional double model. Operational: needs a dated sunset and monitoring | Keeps the current shadow-only state during the bridge and requires a recorded sunset trigger before enforcement |
+
+**Engineering recommendation (not an approved decision).** Option C with an explicit precedence rule
+(legacy authoritative until a recorded cut-over) matches the implemented shadow-only state and defers
+irreversible conversion.
+
+**Required approving roles.** Product, Security, Clinical.
+
+**Blocks later phases.** Yes — Phase 1 acceptance and any further authority-model change; Phases 2–6
+consume its outcome.
+
+### DEC-02 — Assignment and scope model
+
+**Decision statement.** Choose membership-only authority, temporary/exception `permission_grants`, or a
+definitely bounded combination with tenant, department/unit and time scopes.
+
+**Why it matters.** It defines how posting authority, exceptional access and separation of duties compose,
+which determines whether scoped responsibility data can be enforced safely.
+
+| Option | Advantages | Disadvantages | Consequences | Implementation consequences |
+|---|---|---|---|---|
+| A. Membership-only | Simplest mental model; no extra tables; audit trail small | No temporary or exceptional access; every exception becomes a permanent membership edit | Security: minimal but blunt. Operational: slow exception handling | Existing grant tables stay shadow-only; no lifecycle APIs needed |
+| B. Temporary/exception grants only | Time- and scope-bounded access; supports cover, locum and audit needs | Requires expiry, revocation and approval workflow; more audit volume | Security: strong expiry control. Operational: requires approval routing and job sweeps | Lifecycle, expiry job and audit paths already exist in shadow form and would need enforcement conversion |
+| C. Bounded combination | Membership carries standing authority; grants carry exceptions with explicit scope and expiry | Most complex to reason about; requires precedence and conflict rules | Security: strongest least privilege. Clinical: designation/cover covered. Operational: adds conflict-resolution and review burden | Requires the parity, scope-containment and lifecycle evidence already prepared for RBAC-REV-03/04/09 |
+
+**Engineering recommendation (not an approved decision).** Option C, because the implemented lifecycle,
+expiry and scope-containment guards already model bounded membership plus time/scope-bound grants.
+
+**Required approving roles.** Product, Security, Clinical.
+
+**Blocks later phases.** Yes — Phase 1 acceptance and all scoped authorization in Phases 2–6.
+
+### DEC-03 — Authoritative department routing
+
+**Decision statement.** Choose the legacy routing enum, authoritative `department_id`, or a compatibility
+mapping between both.
+
+**Why it matters.** It decides whether requests route to real department rows and stay auditable without
+duplicating a second source of truth.
+
+**Selected engineering direction (2026-12-04, user direction).** This is the option the Phase 2
+implementation already exercises: `department_id` is authoritative and `routing_code` remains
+compatibility metadata derived from, and required to agree with, the department catalogue.
+
+| Option | Advantages | Disadvantages | Consequences | Implementation consequences |
+|---|---|---|---|---|
+| A. Legacy routing enum | No schema change; existing `/work-queues/:department` links keep working | No per-facility departments, no department-level ownership or queue membership; routing by enum alone | Operational: routing limited to ten fixed codes. Clinical: no department catalogue | Migration 171 request model keeps `routing_code` only and the department tables stay unused |
+| B. Authoritative `department_id` only | Single source of truth; per-facility departments; queue ownership by real rows | Legacy links need a mapping or break; routing-code consumers must migrate | Operational: requires a catalogue rollout and backfill planning | Needs the routing-code compatibility surface retained or explicitly retired within one migration |
+| C. Compatibility mapping: `department_id` authoritative, `routing_code` compatibility metadata | Real departments with unchanged legacy links; one source of truth | Two keys must not disagree; deprecation policy needed | Operational: safe cut-over. Clinical: catalogue must be approved per facility | Matches the implemented contract: `/department-queues/:departmentId` is authoritative, `/work-queues/:department` returns matching requests, and routing codes are derived from the catalogue |
+
+**Engineering recommendation (not an approved decision).** Option C — already selected as engineering
+direction. It remains **not fully approved**: Clinical, Operations and Security sign-off and an approved
+production department catalogue are still required.
+
+**Required approving roles.** Clinical, Operations, Security.
+
+**Blocks later phases.** Yes for production routing and department backfill; the implemented engineering
+contract can be reviewed meanwhile.
+
+### DEC-04 — Patient workspace route and key
+
+**Decision statement.** Choose `/patients/:publicId`, another stable key, or a compatibility route strategy
+that preserves encounter deep links.
+
+**Why it matters.** It creates one canonical patient context without breaking bookmarks, queues, invoices
+and FHIR references.
+
+| Option | Advantages | Disadvantages | Consequences | Implementation consequences |
+|---|---|---|---|---|
+| A. `/patients/:publicId` | Human-readable, already resolved today; no new key | Public ID is an identifier with privacy/immutability constraints (DEC-07/08) | Privacy: identifier exposed in URLs. Operational: simplest deployment | Phase 3/5 routes consume `public_id` directly; depends on DEC-07/08 outcome |
+| B. Another stable key (internal UUID) | No identifier exposure; stable under identifier changes | Opaque links; requires a resolution layer and redirects | Privacy: lower exposure. Operational: needs alias resolution everywhere | Requires a resolver and redirect map before Phase 3 workspace routes |
+| C. Compatibility route strategy | Preserves every existing deep link; allows a canonical successor | Long-lived dual routes; must maintain redirect and merge behaviour | Operational: safest migration. Privacy: depends on the target key | Requires redirect and merge tests across encounters, queues, invoices and bookmarks |
+
+**Engineering recommendation (not an approved decision).** Option C until DEC-07/08 settles the key, so no
+workspace route is built on an undecided identifier.
+
+**Required approving roles.** Product, Clinical, Privacy.
+
+**Blocks later phases.** Yes — Phase 3 workspace and Phase 5 route migration.
+
+### DEC-05 — Care billing terms
+
+**Decision statement.** Choose facility-care invoice terms/service periods and recurring-care agreements,
+per-service billing, or another approved model, keeping SaaS subscriptions separate unless explicitly
+decided.
+
+**Why it matters.** It fixes the invoice lifecycle, service periods, receivables and reconciliation rules
+that the finance schema depends on.
+
+| Option | Advantages | Disadvantages | Consequences | Implementation consequences |
+|---|---|---|---|---|
+| A. Invoice terms/service periods with recurring-care agreements | Matches care delivery; supports deposits and instalments; one receivable per care episode | Needs term, service-period and proration logic | Financial: predictable receivables; requires accounting sign-off. Operational: new dunning/renewal work | Phase 4 schema gains terms, service periods and agreements; requires proration tests |
+| B. Per-service billing | Simple, itemised, fits existing invoice items | No episode-level terms or agreements; care episodes become many invoices | Financial: higher invoice volume; harder reconciliation | Smallest schema change; extends existing invoice items only |
+| C. Another approved financial model | Finance can fit existing accounting practice | Unknown until specified | Depends entirely on the approved model | Blocks Phase 4 until the model is written down |
+
+**Engineering recommendation (not an approved decision).** Option A, because existing invoice items and
+payments already support service periods and instalments while leaving SaaS subscriptions separate.
+
+**Required approving roles.** Finance, Product, Legal.
+
+**Blocks later phases.** Yes — Phase 4 finance schema and workflows.
+
+### DEC-06 — Primary navigation
+
+**Decision statement.** Choose six areas (Home, Patients, Care, Departments, Finance, Administration),
+retain the current 14-section model, or another approved information architecture.
+
+**Why it matters.** It defines the UI migration, composed workspaces, route inventory and redirect plan.
+
+| Option | Advantages | Disadvantages | Consequences | Implementation consequences |
+|---|---|---|---|---|
+| A. Six areas | Department-aligned mental model; matches Phase 2 queues | Requires every route to find a home; large redirect surface | Operational: retraining and bookmark churn. Clinical: department-first flow | Needs a full route inventory, redirects and parity tests before removal of the 14-section shell |
+| B. Retain 14 sections | No UI migration; no redirects | Does not scale with department queues; duplicated workspaces | Operational: no change, growing inconsistency | No Phase 5 work; Phase 2 queues remain reachable only from existing sections |
+| C. Another approved IA | Fits product direction | Unknown until specified | Depends on the approved IA | Blocks Phase 5 until written down |
+
+**Engineering recommendation (not an approved decision).** Option A, in two steps (add composed
+workspaces and redirects, then retire sections) so no route becomes a dead end.
+
+**Required approving roles.** Product, UX, Clinical/Operations.
+
+**Blocks later phases.** Yes — Phase 5 consolidation; Phase 6 route enforcement depends on the final route map.
+
+### DEC-07 — Patient identifier format and namespace
+
+**Decision statement.** Choose Option A (`MVS-{FACILITY_INITIALS}-{SEQUENCE}`), Option B
+(`MV-XXXX-XXXX`), Option C (an approved hybrid), or defer pending evidence.
+
+**Why it matters.** It determines allocation, usability, privacy, interoperability and migration safety.
+
+**Current status: deferred. No option is approved.** Migration 161 already implements Option A behaviour
+and must not be modified, re-generated, backfilled, aliased or built upon while this decision is deferred.
+
+| Option | Advantages | Disadvantages | Consequences | Implementation consequences |
+|---|---|---|---|---|
+| A. MVS facility-sequential | Human-friendly; facility-scoped uniqueness; already implemented in migration 161 | Reveals facility; sequential numbers are enumerable; duplicates across facilities | Privacy: inferable facility and volume. Interop: FHIR identifier shape fixed | No code change needed; requires only an owner decision and privacy sign-off |
+| B. Platform-wide MV | No facility leakage; random allocation | Migration and compatibility design required; not implemented | Privacy: lower leakage. Operability: new allocation service | Requires a new generator, migration strategy and compatibility tests — all currently forbidden |
+| C. Approved hybrid | Can combine human-friendly display with internal namespace | Two competing standards if not tightly specified | Privacy/operability: depends on canonical rules | Requires an approved canonical architecture before any implementation |
+| D. Defer pending evidence | No irreversible step; keeps 161 intact | Blocks all identifier-dependent Phase 3 work | Privacy/interop: unchanged baseline | Preserves migration 161; blocks Phase 3 identity, alias and workspace work |
+
+**Engineering recommendation (not an approved decision).** Keep the deferral until privacy,
+interoperability and migration evidence is assembled; do not modify migration 161 or run identifier
+backfills in the meantime.
+
+**Required approving roles.** Product Owner, Clinical Safety, Security/Privacy, MPI/Interop.
+
+**Blocks later phases.** Yes — every new identifier schema, generator, backfill, alias migration and
+identifier-dependent Phase 3 feature.
+
+### DEC-08 — Patient identifier alias policy
+
+**Decision statement.** Choose keeping immutable `patients.public_id` as a resolvable legacy/system alias,
+replacing it, or another versioned alias policy.
+
+**Why it matters.** It preserves old cards, links and FHIR identifiers across merges.
+
+| Option | Advantages | Disadvantages | Consequences | Implementation consequences |
+|---|---|---|---|---|
+| A. Keep `public_id` as a resolvable alias | No breakage of cards, links or FHIR references; zero data migration | Permanent dual identifier vocabulary; alias table must never be pruned | Interop: stable. Operational: alias lookup everywhere | Requires resolution and merge-redirect tests in Phase 3 |
+| B. Replace `public_id` | Single identifier vocabulary | Breaks every existing card, link and external reference | Interop: breaking change requiring coordinated external notice | Requires a migration and external compatibility plan — currently forbidden |
+| C. Another versioned alias policy | Can be designed to fit both | Unknown until specified | Depends on the approved policy | Blocks Phase 3 alias, route and merge work until written down |
+
+**Engineering recommendation (not an approved decision).** Option A, because it is the only option that
+needs no identifier migration and keeps DEC-07 open.
+
+**Required approving roles.** Product, MPI/Interop, Privacy.
+
+**Blocks later phases.** Yes — Phase 3 alias, route and merge work; depends on DEC-07.
+
+### DEC-09 — Financial account scope
+
+**Decision statement.** Choose patient, corporate and insurer accounts, patient-only accounts, or another
+explicitly bounded customer/payer model.
+
+**Why it matters.** It determines account ownership, payer liability and reconciliation.
+
+| Option | Advantages | Disadvantages | Consequences | Implementation consequences |
+|---|---|---|---|---|
+| A. Patient, corporate and insurer accounts | Fits real payer arrangements; supports corporate contracts | New account schema, payer rules and reconciliation burden | Financial: split liability. Legal: contract terms required | Phase 4 needs an account model plus payer attribution on invoices |
+| B. Patient-only accounts | Smallest schema; every invoice has one owner | No corporate or insurer billing; contracts handled outside the system | Financial: limited. Operational: manual payer handling | Minimal Phase 4 schema change; invoices stay patient-attributed |
+| C. Another bounded model | Can fit an approved partner arrangement | Unknown until specified | Depends on the approved model | Blocks Phase 4 |
+
+**Engineering recommendation (not an approved decision).** Option B for Phase 4 start, with a recorded
+extension path if corporate/insurer billing is approved later.
+
+**Required approving roles.** Finance, Product, Legal.
+
+**Blocks later phases.** Yes — Phase 4 financial-account schema and workflows.
+
+### DEC-10 — Anonymous pharmacy sale policy
+
+**Decision statement.** Choose requiring a canonical invoice for every sale, permitting a
+facility-policy exception with a traceable sale document, or another legally approved model.
+
+**Why it matters.** It decides whether a traceable invoice or receipt is mandatory for every pharmacy
+sale.
+
+| Option | Advantages | Disadvantages | Consequences | Implementation consequences |
+|---|---|---|---|---|
+| A. Canonical invoice for every sale | Uniform audit trail; one billing engine; simple reconciliation | Blocks walk-in anonymous sales; may not fit facility practice | Legal: strongest traceability. Operational: slower counter flow | Phase 4 reuses the canonical invoice engine for POS; no exception path |
+| B. Facility-policy exception with a traceable sale document | Supports walk-in sales while keeping a trace | Second document type; facility policy must be stored and audited | Legal: policy-dependent. Operational: counter flow preserved | Requires a sale-document model, facility policy storage and audit tests |
+| C. Another legally approved model | Can match local regulation | Unknown until specified | Depends on the approved model | Blocks Phase 4 POS policy until written down |
+
+**Engineering recommendation (not an approved decision).** Option A unless a facility policy is
+approved, because it keeps one invoice engine and one audit trail.
+
+**Required approving roles.** Finance, Legal/Compliance, Clinical.
+
+**Blocks later phases.** Yes — Phase 4 pharmacy POS billing policy; depends on DEC-09.
+
 ## Historical record (superseded)
 
 The previous version of this document recorded DEC-01–DEC-10 as approved per user direction, said the user identified Tom Developer as a delegated approver, and treated MVS as the selected DEC-07 option. The user later explicitly selected pending status for all ten decisions and deferred DEC-07. The previous statement is preserved here for audit history only and must not be used as approval evidence.
