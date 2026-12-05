@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "./fixtures.js";
+import { finishStaffSignIn } from "./gates.js";
 
 /**
  * Phase 3/5 surfaces at the three required widths (360, 768, 1280): each page renders its heading,
@@ -20,10 +21,7 @@ async function signIn(page: Page, email: string): Promise<void> {
   await page.getByRole("button", { name: "Use local development code" }).click();
   await expect(page.getByLabel("Verification code")).toHaveValue(/^\d{6}$/);
   await page.getByRole("button", { name: "Verify and continue" }).click();
-  await expect(page).toHaveURL(/\/(dashboard)?$/);
-  const acceptLegal = page.getByRole("button", { name: /Accept the Terms and acknowledge/ });
-  await acceptLegal.waitFor({ state: "visible", timeout: 3000 }).catch(() => undefined);
-  if (await acceptLegal.isVisible().catch(() => false)) await acceptLegal.click();
+  await finishStaffSignIn(page);
 }
 
 for (const size of WIDTHS) {

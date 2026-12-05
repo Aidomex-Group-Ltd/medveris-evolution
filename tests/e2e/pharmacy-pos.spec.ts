@@ -1,4 +1,5 @@
 import { type Browser, type Page, expect, test } from "./fixtures.js";
+import { finishStaffSignIn } from "./gates.js";
 
 /**
  * Retail pharmacy point of sale. Prerequisites (selling counter, catalogue items, receipts of lots)
@@ -22,7 +23,7 @@ async function signInStaff(page: Page, email: string): Promise<void> {
   await page.getByRole("button", { name: "Use local development code" }).click();
   await expect(page.getByLabel("Verification code")).toHaveValue(/^\d{6}$/);
   await page.getByRole("button", { name: "Verify and continue" }).click();
-  await expect(page).toHaveURL(/\/dashboard$/);
+  await finishStaffSignIn(page);
 }
 
 async function session(browser: Browser, email: string, tenantId?: string): Promise<Session> {

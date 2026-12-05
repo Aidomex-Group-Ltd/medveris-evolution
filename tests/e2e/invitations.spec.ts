@@ -1,6 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test, type Page } from "./fixtures.js";
+import { finishStaffSignIn } from "./gates.js";
 import { totpCode } from "../../packages/auth/src/index.js";
 
 const SEED_PASSWORD = "Medveris!2026";
@@ -46,7 +47,7 @@ test("an administrator's invitation takes a new staff member through confirmatio
   const adminContext = await browser.newContext();
   const admin = await adminContext.newPage();
   await staffSignIn(admin, "admin@medveris.local");
-  await expect(admin).toHaveURL(/\/dashboard$/);
+  await finishStaffSignIn(admin);
   await admin.goto("/admin");
   await admin.getByLabel("Work email").fill(invitee);
   await admin.getByRole("combobox").first().selectOption("receptionist");
