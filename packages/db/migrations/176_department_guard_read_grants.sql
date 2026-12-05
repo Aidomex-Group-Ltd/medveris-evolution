@@ -1,0 +1,13 @@
+-- 176: let the departmental-request scope guard read every table it validates.
+--
+-- app.guard_department_request_scope() (migration 171) is SECURITY DEFINER and owned by
+-- medveris_exchange (BYPASSRLS, NOLOGIN). It validates that a request's unit, medication order and
+-- pharmacy prescription belong to the same tenant and patient, but medveris_exchange was never
+-- granted SELECT on those three tables. PostgreSQL checks the privilege whenever the cached plan
+-- keeps the subquery: always when the link is set, and for unlinked requests once a pooled
+-- connection switches to a generic plan. Either way the insert fails with
+-- "permission denied for table medication_orders" (500).
+--
+-- Additive: read-only grants to the definer-only role; no existing grant is narrowed and no
+-- login role gains access.
+GRANT SELECT ON public.units, public.medication_orders, public.pharmacy_prescriptions TO medveris_exchange;
