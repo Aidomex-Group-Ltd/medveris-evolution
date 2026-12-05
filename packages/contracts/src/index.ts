@@ -19,6 +19,7 @@ import {
   SERVICE_CATEGORY_CODES,
   WORKFLOW_DEPARTMENTS,
   WORKSPACE_KINDS,
+  isPatientNumber,
   normalizePatientNumber,
 } from "@medveris/domain";
 
@@ -62,7 +63,13 @@ export const patientIdentifierSchema = z.preprocess(
   (value) => {
     if (typeof value !== "string") return value;
     const compact = value.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
-    return compact.startsWith("MVS") ? normalizePatientNumber(value) : normalizePatientPublicId(value);
+    // A legacy public ID whose first random character is "S" also starts with "MVS", so only treat the
+    // input as a patient number when it actually normalises to one.
+    if (compact.startsWith("MVS")) {
+      const number = normalizePatientNumber(value);
+      if (isPatientNumber(number)) return number;
+    }
+    return normalizePatientPublicId(value);
   },
   z.string().regex(/^(MVS-[A-Z]{3}-[0-9]{3,}|MV-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4})$/, "Use the patient identifier format MVS-FMC-001"),
 );
