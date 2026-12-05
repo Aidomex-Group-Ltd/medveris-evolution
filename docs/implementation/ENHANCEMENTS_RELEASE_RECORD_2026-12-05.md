@@ -21,6 +21,41 @@ Conditions attached by the owner:
 - Order: secrets → production environment protection → merge → staging (backup, rehearsal, migration 175,
   deploy, verification) → production (backup, migration 175 before code, reviewed manual deploy, verification).
 
+## Pre-migration dry-run exception (owner decision, 2026-12-05)
+
+**Decision.** Before migration 175 is applied, the production dry run (`npm run deploy:production:check`) counts as passing only if its **sole** problem is `1 migration(s) not applied to production: 175_universal_care_billing.sql`.
+
+**No exception for the real release.** `deploy-production.yml` must pass the full gate with zero problems after 175 is applied. The gate is not edited.
+
+**Why the exception is safe.** `scripts/production-deploy.mjs` collects every check into one `problems` list and calls `block()` once (line 232), after all checks. No check stops early, so nothing can hide behind the 175 message. A crash exits with `DEPLOY_UNCAUGHT` instead of a problem list.
+
+**Dry-run evidence:**
+- Command: `npm run deploy:production:check`, run from the release worktree at `5d7ad0f` with a clean tree, through the documented loopback tunnel to `medveris-prod`.
+- Evidence file: `.wrangler/release-evidence/production-2026-12-05T13-48-09-803Z.json`. It is git-ignored and kept locally; sha256 `ee4304d90e26c45623a62ea9b7109ea6eb779f4a53fda36adaacb63d97f52964`.
+- Result: `outcome=blocked` with exactly 1 problem, the 175 migration above. 124 of 125 migrations are applied.
+- Passed: lint, typecheck, tests (143 files / 1,248), runtime dependency audit, build, wrangler packaging dry run, configuration, Hyperdrive, migration read, R2, queues, domain state and secrets. All required Worker secrets are present, so none would be uploaded.
+- Live (blue) version: `e3b435e7-6899-459c-85b0-380c855d96fb`.
+
+**Cause of the earlier "production migration state could not be read".** `db.env` targets `127.0.0.1:55433`, a loopback SSH forward to `medveris-hapi:127.0.0.1:5432`, and that forward was not open. Open it before any gate run:
+
+```
+ssh -f -N -o ExitOnForwardFailure=yes -L 127.0.0.1:55433:127.0.0.1:5432 medveris-hapi
+```
+
+**Caveat: the backup checks passed on old local files, not on current backup health.**
+- The dry run read the local `backup-inventory.json` and `backup-verification.json`: full backup `20261121-182743F`, drill on 2026-11-21.
+- On the host, `pgbackrest.service` is failed and disabled (19,371 restarts, exit 37). IND-02, DR-CRIT-01 and DR-CRIT-03 remain open.
+- The CI workflow reads GitHub secrets instead. `PRODUCTION_BACKUP_INVENTORY` there currently holds an empty upload, so the real release would be blocked until it is replaced.
+
+**Backup ordering constraint (owner condition 4):**
+- The attestation must name the newest full backup, and that is the pre-migration full backup used for the drill. Do not take another full backup before migrating.
+- A fresh pre-migration backup in Step 6.1 must be a diff or incremental. The gate counts only labels matching `^\d{8}-\d{6}F$`, so diff and incremental backups do not change the newest-full check.
+- Host schedule (`/etc/cron.d/pgbackrest-medveris`, UTC):
+  - diff daily at 02:30;
+  - full every Sunday at 03:30;
+  - `check` daily at 04:15.
+- The next scheduled full backup is **2026-12-06 03:30 UTC**. If the drill's full backup is taken before then, the release must complete first, or the owner pauses that cron entry.
+
 ## Commits
 
 | Commit | Step |
