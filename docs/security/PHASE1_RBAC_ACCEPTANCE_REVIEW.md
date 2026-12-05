@@ -115,7 +115,7 @@ existing local results, known limitations and the exact question that needs revi
 
 - **Review criterion:** every role and representative multi-role union reproduces its legacy permission bundle with no added or missing permission at role level.
 - **Implemented behaviour:** the shadow projection reproduces the legacy bundle for each role and for multi-role unions; differences are limited to scope context.
-- **Source files:** `packages/authz/src/responsibility-shadow.ts`, `apps/api/src/authz.ts`.
+- **Source files:** `packages/authz/src/responsibility-shadow.ts`, `apps/api/src/auth/session.ts`, `apps/api/src/routes/me.ts`, `apps/api/src/routes/content.ts`.
 - **Migrations:** `162_rbac_responsibility_shadow.sql`.
 - **Tests:** `tests/unit/authz-responsibility-shadow.test.ts`, `tests/unit/authz-responsibility-shadow-composition.test.ts`.
 - **Existing results (local synthetic):** 4 + 8 tests passed.
@@ -163,7 +163,7 @@ existing local results, known limitations and the exact question that needs revi
 
 - **Review criterion:** cross-tenant reads and writes are denied by RLS, and department/unit scope checks deny cross-scope access.
 - **Implemented behaviour:** tenant RLS filters every shadow read and blocks cross-tenant writes; scope normalisation rejects a scope outside the actor's membership.
-- **Source files:** `packages/authz/src/responsibility-shadow.ts`, `packages/db/src/rls.ts`, `apps/api/src/routes/content.ts`.
+- **Source files:** `packages/authz/src/responsibility-shadow.ts`, `apps/api/src/routes/content.ts`; RLS policies in `packages/db/migrations/162_rbac_responsibility_shadow.sql`, `169_rbac_scope_guards.sql`, `172_rbac_scope_containment.sql`.
 - **Migrations:** `162_rbac_responsibility_shadow.sql`, `169_rbac_scope_guards.sql`, `172_rbac_scope_containment.sql`.
 - **Tests:** `tests/integration/responsibility-shadow-rls.test.ts`, `tests/integration/rbac-scope-containment.test.ts`, `tests/unit/authz-contextual-parity.test.ts`.
 - **Existing results (local synthetic):** 2 + 3 integration tests passed; contextual parity 3 passed.

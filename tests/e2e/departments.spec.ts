@@ -16,6 +16,11 @@ async function signInStaff(page: Page, email: string): Promise<void> {
   await page.getByRole("button", { name: "Use local development code" }).click();
   await expect(page.getByLabel("Verification code")).toHaveValue(/^\d{6}$/);
   await page.getByRole("button", { name: "Verify and continue" }).click();
+  // A fresh test database has not accepted the current legal documents yet; that gate sits in
+  // front of every authenticated route, so clear it before navigating.
+  const acceptLegal = page.getByRole("button", { name: /Accept the Terms and acknowledge/ });
+  await acceptLegal.waitFor({ state: "visible", timeout: 5000 }).catch(() => undefined);
+  if (await acceptLegal.isVisible().catch(() => false)) await acceptLegal.click();
   await expect(page).toHaveURL(/\/dashboard$/);
 }
 

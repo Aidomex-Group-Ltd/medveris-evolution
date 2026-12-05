@@ -33,15 +33,14 @@ RBAC-REV-01, 02, 03, 05, 06, 08, 09.
 
 ## 4. Source files
 
+- packages/authz/src/index.ts (plus policy.ts, matrix.ts, contract.ts)
 - packages/authz/src/responsibilities.ts
 - packages/authz/src/legacy-role-responsibilities.ts
 - packages/authz/src/responsibility-shadow.ts
-- packages/authz/src/authz.ts
 - apps/api/src/auth/session.ts
 - apps/api/src/routes/me.ts
 - apps/api/src/routes/content.ts
-- apps/api/src/authz.ts
-- packages/db/src/rls.ts
+- packages/db/migrations/*.sql (RLS policies; e.g. 162, 169, 172)
 - apps/jobs/src/rbac.ts
 - apps/jobs/src/department-escalation.ts
 - apps/jobs/src/dispatch.ts
