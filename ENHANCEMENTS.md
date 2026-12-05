@@ -2,8 +2,8 @@
 
 - **Document owner:** Medveris Product and Engineering
 - **Status:** Working implementation roadmap; not blanket implementation authorization
-- **Last updated:** 2026-12-04
-- **Revision:** 11
+- **Last updated:** 2026-12-05
+- **Revision:** 12
 - **Current implementation branch:** `feat/enhancements-implementation`, based on `origin/master` at `555808f097bf3010665bcff744b9060b947db02e`
 - **Implementation baseline inspected:** `origin/master` at `555808f097bf3010665bcff744b9060b947db02e`
 - **Controlled implementation briefing reconciled:** 2026-12-03
@@ -20,7 +20,7 @@ This is the authoritative working roadmap for remaining Medveris enhancements.
 - Feature work may proceed only within an explicit phase authorization.
 - Staging and production operations require separate authorization. This document authorizes neither.
 - The controlled implementation briefing supplied 2026-12-03 is process guidance, not a source of technical or stakeholder approval.
-- The latest user decision keeps DEC-01–DEC-10 pending and explicitly defers DEC-07; no product option is approved.
+- On 2026-12-05 the project owner approved the engineering recommendations for DEC-01–DEC-06 and DEC-08–DEC-10 and kept DEC-07 deferred ([owner decision record](docs/architecture/PHASE0_ENHANCEMENTS_DECISION_LOG.md)). This supersedes the earlier all-pending status. Role-specific sign-off evidence fields remain open, and the record authorizes no hosted operation, merge or release.
 - Implementation progress, when formally authorized, must be recorded in `docs/implementation/ENHANCEMENTS_IMPLEMENTATION_LOG.md` and committed one verified step at a time.
 
 ### Phase 0 decision record
@@ -55,7 +55,7 @@ The programme is intended to consolidate Medveris authorization, departmental wo
 - Phase 1 shadow-mode core engineering is implemented through responsibility/grant lifecycle, scope-aware contextual composition, capability reporting, expiry processing and database-enforced membership-scope containment. The `staff_designations` write/verification workflow is deferred and **accepted as deferred for Phase 1 scope**. The review evidence handoff is [recorded](docs/security/PHASE1_RBAC_ACCEPTANCE_REVIEW.md); independent Security/Product/Clinical sign-off and formal acceptance remain pending. Enforcement is disabled.
 - Phase 2 now has a persistence foundation, request/queue API, lifecycle, negative authorization tests, department-queue UI, a scheduled escalation sweep and a cross-department E2E journey. DEC-03 is selected by user direction (authoritative `department_id` with a routing-code compatibility mapping); named Clinical/Operations/Security sign-off remains pending, so production routing migration is not authorized.
 - Migration 161 implements MVS patient identifiers on the current implementation baseline; draft enhancement-branch migrations that also use 161 are not compatible with this base and must not be copied as-is.
-- Patient workspace/discovery, universal billing, six-area navigation and canonical route enforcement are incomplete.
+- Patient workspace/discovery (Phase 3), universal facility-care billing (Phase 4), six-area navigation step 1 (Phase 5) and the canonical authorization decision point (Phase 6) are implemented on this branch. Phases 4–6 sit behind switches that default off. See the [release-readiness record](docs/implementation/ENHANCEMENTS_RELEASE_RECORD_2026-12-05.md).
 - Staging and production release evidence for the enhancement scope does not exist.
 
 ## Major achievements
@@ -70,6 +70,8 @@ The programme is intended to consolidate Medveris authorization, departmental wo
 8. A role/permission matrix and test suite for existing authorization behavior.
 
 ## Governance status
+
+**2026-12-05:** the project owner recorded approval of the DEC-01–06 and DEC-08–10 recommendations; DEC-07 remains deferred. See the [decision log](docs/architecture/PHASE0_ENHANCEMENTS_DECISION_LOG.md). The paragraph below is the prior status, kept for history.
 
 DEC-01, DEC-02 and DEC-04–DEC-10 remain pending; DEC-07 is deferred. DEC-03 is selected by user direction recorded 2026-12-04 (authoritative `department_id` with a routing-code compatibility mapping), with named Clinical/Operations/Security sign-off still outstanding. A previous decision-log entry asserted approval and named Tom Developer as delegated approver based on earlier user-reported delegation; that assertion is superseded as current approval status and is not independently authenticated. Migration 161 already implements an MVS facility-sequential identifier, but its existence is not authorization to retain, replace, extend, backfill, or build dependent features on that architecture.
 
@@ -382,18 +384,18 @@ Commits: `3f698cf` (contextual parity and database containment) and `88079f8` (e
 
 | Phase | Name | Status | Primary dependency | Exit criterion |
 |---|---|---|---|---|
-| 0 | Governance, approvals and baseline | **DEC-01–10 pending; DEC-07 deferred; not approved** | Owner decisions and evidence | Each decision has an accountable owner, recorded disposition and required evidence; baseline and known test finding documented |
+| 0 | Governance, approvals and baseline | **Owner decisions recorded 2026-12-05 (DEC-01–06, 08–10 approved; DEC-07 deferred); role sign-off fields open** | Named role evidence | Each decision has an accountable owner, recorded disposition and required evidence; baseline and known test finding documented |
 | 1 | RBAC and responsibility foundation | **Shadow-mode core, contextual parity and database containment implemented; designation deferral accepted; independent sign-off and formal acceptance pending; enforcement off** | DEC-01/02 pending; named Security/Product/Clinical reviewers required | Lifecycle, persistence, scope, expiry, `/me`, access-review, contextual parity and containment tests pass; designation deferral recorded; Security/Product/Clinical review signatures recorded; enforcement remains off |
 | 2 | Departmental requests and workflows | **API, lifecycle, queues, UI, escalation sweep, notification delivery and cross-department journey implemented; journey passed locally in Chromium; DEC-03 selected with role sign-off pending** | Phase 1 formal acceptance; DEC-03 role sign-off | Request kinds/transitions, standalone support, queues, negative authorization tests, deterministic due/escalation behaviour and the queue journey pass |
-| 3 | Patient identity, discovery and workspace | **Existing MVS identifier slice; DEC-07 deferred and remaining scope incomplete** | DEC-07/08 pending; Phase 2 | Authorized identifier/alias architecture is recorded; workspace/discovery/visibility/consent/merge tests pass |
-| 4 | Universal billing | **Legacy billing exists; enhancement scope incomplete** | DEC-05/09/10 pending and finance approval | Single invoice engine, policy, documents, terms and reconciliation pass |
-| 5 | UI consolidation | **Not started** | DEC-06 and Phases 2-4 | Six-area navigation, workspaces, redirects, parity and accessibility pass |
-| 6 | Authorization enforcement and interoperability | **Not started** | Shadow parity and Phase 5 | 100% protected-route/RLS coverage; FHIR/DICOM/terminology tests pass |
-| 7 | Staging and release readiness | **Not started** | Phases 1-6 gates | Synthetic staging, E2E, rollback/restore/monitoring evidence; separate production authorization |
+| 3 | Patient identity, discovery and workspace | **Workspace, purpose-bound discovery, merge redirect and `public_id` compatibility routes implemented (`143c609`); identifier work blocked by DEC-07** | DEC-07 deferred | Authorized identifier/alias architecture is recorded; workspace/discovery/visibility/consent/merge tests pass |
+| 4 | Universal billing | **Implemented behind `FEATURE_UNIVERSAL_BILLING` (`00f17b4`, migration 175, local only); finance sign-off of billing examples pending** | Finance sign-off | Single invoice engine, policy, documents, terms and reconciliation pass |
+| 5 | UI consolidation | **Step 1 implemented behind `FEATURE_SIX_AREA_NAVIGATION` (`837ebb6`); step 2 (retire 14 sections, mobile tabs) not started** | DEC-06 step 2 | Six-area navigation, workspaces, redirects, parity and accessibility pass |
+| 6 | Authorization enforcement and interoperability | **Decision point, 100% route-to-matrix coverage and shadow/enforce modes implemented, `AUTHZ_ENFORCEMENT=off` (`18fac2f`); shadow soak and promotion to canonical pending; RLS helper functions deferred** | Shadow parity evidence | 100% protected-route/RLS coverage; FHIR/DICOM/terminology tests pass |
+| 7 | Staging and release readiness | **Readiness record written; local evidence only; no staging, CI or production evidence** | Separate authorization | Synthetic staging, E2E, rollback/restore/monitoring evidence; separate production authorization |
 
 # D. Phase 0 — Governance and decisions
 
-DEC-01 through DEC-10 are tracked below. **Current status: every decision is pending; DEC-07 is deferred.** The latest explicit user response supersedes the earlier log's approval assertion. The prior log names Tom Developer based on user-reported delegation; that authority remains unverified.
+DEC-01 through DEC-10 are tracked below. **Update 2026-12-05: the project owner approved the recommended options (DEC-01 C, DEC-02 C, DEC-03 C, DEC-04 C, DEC-05 A, DEC-06 A, DEC-08 A, DEC-09 B, DEC-10 A); DEC-07 stays deferred.** The per-decision "Current status" column below is the pre-decision baseline. The owner record is in the decision log, and the role-specific evidence columns remain open. Earlier text follows: The latest explicit user response supersedes the earlier log's approval assertion. The prior log names Tom Developer based on user-reported delegation; that authority remains unverified.
 
 | ID | Description | Why it matters | Current status | Required approver | Required evidence | Dependencies | Blocks implementation |
 |---|---|---|---|---|---|---|---|
