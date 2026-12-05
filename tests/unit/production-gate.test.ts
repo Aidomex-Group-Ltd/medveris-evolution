@@ -430,6 +430,62 @@ describe("production migration and recovery rules", () => {
       "pgBackRest inventory is missing; supply the production stanza inventory captured with `pgbackrest info --output=json`",
     ]);
   });
+  it("reads the stanza from real `pgbackrest info --output=json` output (synthetic values)", () => {
+    const now = new Date("2026-12-06T00:00:00Z");
+    const t = (iso: string) => Math.floor(Date.parse(iso) / 1000);
+    const backup = (label: string, type: string, start: string, prior: string | null = null) => ({
+      archive: { start: "000000010000000000000010", stop: "000000010000000000000011" },
+      backrest: { format: 5, version: "2.54.0" },
+      database: { id: 1, "repo-key": 1 },
+      error: false,
+      info: { delta: 1000, repository: { delta: 100, size: 100 }, size: 1000 },
+      label,
+      lsn: { start: "0/10000028", stop: "0/11000100" },
+      prior,
+      reference: prior ? [prior] : null,
+      timestamp: { start: t(start), stop: t(start) + 4 },
+      type,
+    });
+    const realShape = (name: string) => [{
+      archive: [{ database: { id: 1, "repo-key": 1 }, id: "18-1", max: "000000010000000000000020", min: "000000010000000000000001" }],
+      backup: [
+        backup("20261129-033001F", "full", "2026-11-29T03:30:01Z"),
+        backup("20261129-033001F_20261205-023001D", "diff", "2026-12-05T02:30:01Z", "20261129-033001F"),
+        backup("20261205-140212F", "full", "2026-12-05T14:02:12Z"),
+      ],
+      cipher: "aes-256-cbc",
+      db: [{ id: 1, "repo-key": 1, "system-id": 7400000000000001, version: "18" }],
+      name,
+      repo: [{ cipher: "aes-256-cbc", key: 1, status: { code: 0, message: "ok" } }],
+      status: { code: 0, lock: { backup: { held: false } }, message: "ok" },
+    }];
+    const good = {
+      provider: PRODUCTION.expectedBackupProvider,
+      targetDatabase: PRODUCTION.database,
+      pointInTimeRecovery: true,
+      encryptedBackups: true,
+      restoreDrillAt: "2026-12-05T15:00:00Z",
+      restoreDrillBy: "ops",
+      backupLabel: "20261205-140212F",
+    };
+    expect(checkBackupAttestation(good, now, realShape(PRODUCTION.expectedBackupStanza))).toEqual([]);
+    // Strictness is unchanged: the newest full must be named, and only the production stanza is accepted.
+    expect(checkBackupAttestation({ ...good, backupLabel: "20261129-033001F" }, now, realShape(PRODUCTION.expectedBackupStanza))).toEqual([
+      "backup verification must name the latest pgBackRest full backup 20261205-140212F, found 20261129-033001F",
+    ]);
+    expect(checkBackupAttestation(good, now, realShape("medveris-staging"))).toEqual([
+      `pgBackRest inventory must contain only the ${PRODUCTION.expectedBackupStanza} stanza`,
+    ]);
+    expect(checkBackupAttestation(good, now, [...realShape(PRODUCTION.expectedBackupStanza), ...realShape("other")])).toEqual([
+      `pgBackRest inventory must contain only the ${PRODUCTION.expectedBackupStanza} stanza`,
+    ]);
+    expect(checkBackupAttestation(good, now, [{ ...realShape(PRODUCTION.expectedBackupStanza)[0], stanza: { name: "other" } }])).toEqual([
+      `pgBackRest inventory must contain only the ${PRODUCTION.expectedBackupStanza} stanza`,
+    ]);
+    expect(checkBackupAttestation(good, now, [{ ...realShape(PRODUCTION.expectedBackupStanza)[0], name: undefined }])).toEqual([
+      `pgBackRest inventory must contain only the ${PRODUCTION.expectedBackupStanza} stanza`,
+    ]);
+  });
 });
 
 describe("production smoke rules", () => {
