@@ -68,4 +68,23 @@ export const NON_PERMISSION_ENDPOINTS: readonly NonPermissionEndpoint[] = [
     kind: "authenticated-self",
     controls: ["requireAuth", "MFA-when-tenant-active", "rate-limit", "server-derived-channel-scope"],
   },
+  {
+    routeFile: "app.ts",
+    routePatterns: ["GET /api/health"],
+    kind: "health",
+    controls: ["intentional-public", "non-sensitive liveness"],
+  },
+  {
+    routeFile: "care-billing.ts",
+    routePatterns: ["GET /public/billing-documents/:token"],
+    kind: "flow-token",
+    controls: ["hashed-token", "expiry<=168h", "revocable", "rate-limit", "audit-on-read", "feature-flag"],
+    notes: "Reads one immutable billing snapshot; unknown, expired and revoked tokens are indistinguishable.",
+  },
+  {
+    routeFile: "me.ts",
+    routePatterns: ["GET /me/capabilities"],
+    kind: "authenticated-self",
+    controls: ["requireAuth", "self-scope", "read-only shadow report"],
+  },
 ];

@@ -16,6 +16,7 @@ import { INTEGRATION_ACTIONS } from "./integration.js";
 import { PLATFORM_ACTIONS } from "./platform.js";
 import { AUDIT_ACTIONS } from "./audit.js";
 import { OPERATIONS_ACTIONS } from "./operations.js";
+import { ENHANCEMENT_ACTIONS } from "./enhancements.js";
 
 /**
  * Canonical authorization matrix, assembled from domain-focused modules.
@@ -42,4 +43,5 @@ export const AUTHORIZATION_MATRIX: readonly MatrixEntry[] = [
   ...PLATFORM_ACTIONS,
   ...AUDIT_ACTIONS,
   ...OPERATIONS_ACTIONS,
+  ...ENHANCEMENT_ACTIONS,
 ];

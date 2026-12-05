@@ -66,6 +66,7 @@ import { workflowRoutes } from "./routes/workflow.js";
 import { departmentRequestRoutes } from "./routes/department-requests.js";
 import { patientWorkspaceRoutes } from "./routes/patient-workspace.js";
 import { careBillingRoutes } from "./routes/care-billing.js";
+import { canonicalAuthorization } from "./auth/canonical-authorization.js";
 import { workforceReferenceRoutes } from "./routes/workforce-reference.js";
 import { paymentCallbackRoutes } from "./routes/payment-callbacks.js";
 import { billingRoutes } from "./routes/billing.js";
@@ -164,6 +165,7 @@ export function createApp(deps: AppBaseDeps): Hono<AppEnv> {
 
   app.use("*", httpCachePolicy());
   app.use("*", authMiddleware(deps));
+  app.use("*", canonicalAuthorization(deps.config.authzEnforcement ?? "off"));
   app.use("*", readYourWrites());
   app.use("*", tenantWriteGuard());
 

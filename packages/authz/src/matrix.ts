@@ -23,6 +23,8 @@ export {
   matrixEntriesForPermission,
   matrixEntriesForRouteFile,
   matrixUnresolvedActions,
+  resolveRouteBinding,
+  canonicalRoutePath,
 } from "./matrix/index.js";
 export type {
   AuthorizationScope,
@@ -32,4 +34,5 @@ export type {
   MatrixRequirement,
   MatrixStatus,
   NonPermissionEndpoint,
+  RouteBinding,
 } from "./matrix/index.js";

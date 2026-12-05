@@ -486,6 +486,8 @@ export {
   matrixEntriesForPermission,
   matrixEntriesForRouteFile,
   matrixUnresolvedActions,
+  resolveRouteBinding,
+  canonicalRoutePath,
 } from "./matrix.js";
 export type {
   AuthorizationScope,
@@ -495,4 +497,5 @@ export type {
   MatrixRequirement,
   MatrixStatus,
   NonPermissionEndpoint,
+  RouteBinding,
 } from "./matrix.js";
