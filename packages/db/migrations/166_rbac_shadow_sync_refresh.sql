@@ -2,6 +2,13 @@
 
 BEGIN;
 
+-- Both functions are already owned by medveris_exchange (migration 165). CREATE OR REPLACE,
+-- ALTER ... OWNER and REVOKE need the owner, and hosted databases give the migrator only a
+-- temporary INHERIT FALSE, SET TRUE membership, so act as the owner for this block only.
+-- SET LOCAL ends with the runner's per-migration transaction; RESET ROLE returns to the migrator
+-- before the runner records the migration in schema_migrations.
+SET LOCAL ROLE medveris_exchange;
+
 CREATE OR REPLACE FUNCTION app.sync_legacy_membership_shadow(p_membership_id uuid)
 RETURNS void
 LANGUAGE plpgsql
@@ -170,5 +177,7 @@ END
 $function$;
 ALTER FUNCTION app.sync_legacy_role_grant_shadow(uuid) OWNER TO medveris_exchange;
 REVOKE ALL ON FUNCTION app.sync_legacy_role_grant_shadow(uuid) FROM PUBLIC;
+
+RESET ROLE;
 
 COMMIT;
