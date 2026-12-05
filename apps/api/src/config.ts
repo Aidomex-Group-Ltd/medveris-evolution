@@ -126,6 +126,8 @@ export interface AppConfig {
     tokenTtlMinutes: number;
   };
   features: Record<string, boolean>;
+  /** Phase 6 canonical authorization mode (AUTHZ_ENFORCEMENT): off (default), shadow or enforce. */
+  authzEnforcement: "off" | "shadow" | "enforce";
   /** Per-integration connection mode derived from the *_MODE environment variables; the feature flag still gates everything. */
   modes: Record<string, IntegrationMode>;
   /** Upload malware scanning. `signature` keeps the pre-existing local signature check only. */
@@ -743,6 +745,7 @@ export function loadConfig(env: EnvLike = process.env): AppConfig {
     integrations: {
       tokenTtlMinutes: Math.max(1, Math.min(integer(env.INTEGRATION_TOKEN_TTL_MINUTES, 15), 60)),
     },
+    authzEnforcement: env.AUTHZ_ENFORCEMENT === "shadow" || env.AUTHZ_ENFORCEMENT === "enforce" ? env.AUTHZ_ENFORCEMENT : "off",
     features: {
       dicomweb: bool(env.FEATURE_DICOMWEB, false),
       erpnext: bool(env.FEATURE_ERPNEXT, false),
@@ -756,6 +759,10 @@ export function loadConfig(env: EnvLike = process.env): AppConfig {
       ledgerAnchoring: bool(env.FEATURE_LEDGER_ANCHORING, false),
       ehmis: bool(env.FEATURE_EHMIS, false),
       nhfr: bool(env.FEATURE_NHFR, false),
+      /** Phase 4 canonical care billing (terms, numbering, snapshots, POS invoices). Default off. */
+      universalBilling: bool(env.FEATURE_UNIVERSAL_BILLING, false),
+      /** Phase 5 six-area navigation shell. Default off; the 14-section model stays until enabled. */
+      sixAreaNavigation: bool(env.FEATURE_SIX_AREA_NAVIGATION, false),
     },
     modes: {
       dicomweb: modeVar(env, "DICOMWEB_MODE"),

@@ -334,6 +334,62 @@ Migration 161 is part of the implementation base and has documented disposable l
 | Blockers | Hosted CI evidence; repeated runs on one long-lived synthetic database still exhaust the migration 161 prefix space and drift seat-capacity expectations, which is a test-isolation limit rather than a phase result |
 | Next step | Obtain a hosted CI run on a fresh database; treat prefix sizing as part of DEC-07 rather than a test fix |
 
+### Step ENH-000 — Record owner decisions
+
+| Field | Required information |
+|---|---|
+| Roadmap phase | 0 |
+| Scope | Record the project owner's 2026-12-05 approval of DEC-01–06 and DEC-08–10 recommendations; DEC-07 deferred; ship as pull request only |
+| Files changed | `docs/architecture/PHASE0_ENHANCEMENTS_DECISION_LOG.md` |
+| Commit | `d564476` |
+| Status | Recorded; role-specific sign-off fields remain open; no hosted operation authorized |
+
+### Step ENH-003 — Patient workspace and discovery (Phase 3)
+
+| Field | Required information |
+|---|---|
+| Scope | Purpose-bound discovery with role-checked purposes, projection, rate limit and audit; key resolution through the merge chain; role-composed workspace with merged-key redirect; web pages |
+| Migration | None. No identifier schema, generator, backfill or alias migration (DEC-07 deferred) |
+| Tests | `tests/unit/patient-workspace-domain.test.ts` 11, `tests/integration/patient-workspace.test.ts` 10 passed |
+| Commit | `143c609` |
+
+### Step ENH-004 — Universal facility-care billing (Phase 4)
+
+| Field | Required information |
+|---|---|
+| Scope | DEC-05 A terms and service periods, DEC-10 A canonical invoice per pharmacy sale, document sequences, immutable receipt/invoice snapshots, expiring share links, ageing/statement/reconciliation, recurring-care agreements and overdue reminders in jobs |
+| Migration | `175_universal_care_billing.sql`, additive, applied to local `medveris_test` only |
+| Switch | `FEATURE_UNIVERSAL_BILLING`, default off; a flags-off control harness proves legacy behaviour |
+| Tests | `tests/unit/care-billing-examples.test.ts` 20, `tests/integration/universal-billing.test.ts` 11 passed; billing regression suites 43 passed |
+| Commit | `00f17b4` |
+
+### Step ENH-005 — Six-area navigation step 1 (Phase 5)
+
+| Field | Required information |
+|---|---|
+| Scope | DEC-06 A step 1: six areas composed over unchanged destinations, `/areas/:area` landings, `/home` alias, route matrix |
+| Switch | `FEATURE_SIX_AREA_NAVIGATION`, default off |
+| Tests | `tests/unit/nav-six-area-parity.test.ts` 17 passed; Playwright `tests/e2e/enhancement-surfaces.spec.ts` 3 passed (Chromium, local); `npm run build:web` passed |
+| Commit | `837ebb6` |
+
+### Step ENH-006 — Canonical authorization decision point (Phase 6)
+
+| Field | Required information |
+|---|---|
+| Scope | Route resolver over the existing matrix, 17 legacy bindings and 3 exemptions for 100% route coverage, off/shadow/enforce middleware |
+| Switch | `AUTHZ_ENFORCEMENT`, default `off`; responsibility enforcement untouched and off |
+| Tests | `tests/unit/authz-route-coverage.test.ts` 10, `tests/unit/authz-matrix.test.ts` 30, `tests/integration/authz-enforcement.test.ts` 4 passed |
+| Deferred | `app.has_permission` / `app.in_scope` SQL helpers (no consuming RLS policy yet) |
+| Commit | `18fac2f` |
+
+### Step ENH-007 — Release-readiness record (Phase 7)
+
+| Field | Required information |
+|---|---|
+| Scope | Release record, roadmap status, this log; no deployment |
+| Tests | Fresh synthetic DB: `npm test` 143 files / 1,247 tests passed; `npm run typecheck` and `npm run lint` exit 0. The first run on the long-lived DB failed 11 tests with migration 161 prefix exhaustion (see DEPT-006); the guarded local reset cleared it |
+| Status | Not released. Blocked on hosted CI, synthetic staging, monitoring, shadow soak, finance sign-off and named role sign-offs |
+
 ## Implementation rules
 
 - Preserve `tests/unit/e2e-env.test.ts` unchanged in implementation commits.

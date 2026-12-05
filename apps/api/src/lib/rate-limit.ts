@@ -43,6 +43,8 @@ export const RATE_LIMIT_POLICIES = {
   "invitation.decline": { limit: 20, windowSeconds: 60, distributed: true, failureMode: "local" },
   "patient.resolve": { limit: 30, windowSeconds: 60, distributed: true, failureMode: "local-strict" },
   "patient.search": { limit: 60, windowSeconds: 60, distributed: true, failureMode: "local-strict" },
+  /** Purpose-bound discovery (Phase 3): tighter than facility search because it backs every workspace picker. */
+  "patient.discover": { limit: 40, windowSeconds: 60, distributed: true, failureMode: "local-strict" },
   "reports.run": { limit: 30, windowSeconds: 60, distributed: true, failureMode: "local" },
   "jobs.submit": { limit: 20, windowSeconds: 600, distributed: true, failureMode: "local-strict" },
   "upload": { limit: 20, windowSeconds: 3600, distributed: true, failureMode: "local-strict" },

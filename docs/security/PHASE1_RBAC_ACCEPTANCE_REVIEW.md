@@ -115,7 +115,7 @@ existing local results, known limitations and the exact question that needs revi
 
 - **Review criterion:** every role and representative multi-role union reproduces its legacy permission bundle with no added or missing permission at role level.
 - **Implemented behaviour:** the shadow projection reproduces the legacy bundle for each role and for multi-role unions; differences are limited to scope context.
-- **Source files:** `packages/authz/src/responsibility-shadow.ts`, `apps/api/src/authz.ts`.
+- **Source files:** `packages/authz/src/responsibility-shadow.ts`, `apps/api/src/auth/session.ts`, `apps/api/src/routes/me.ts`, `apps/api/src/routes/content.ts`.
 - **Migrations:** `162_rbac_responsibility_shadow.sql`.
 - **Tests:** `tests/unit/authz-responsibility-shadow.test.ts`, `tests/unit/authz-responsibility-shadow-composition.test.ts`.
 - **Existing results (local synthetic):** 4 + 8 tests passed.
@@ -163,7 +163,7 @@ existing local results, known limitations and the exact question that needs revi
 
 - **Review criterion:** cross-tenant reads and writes are denied by RLS, and department/unit scope checks deny cross-scope access.
 - **Implemented behaviour:** tenant RLS filters every shadow read and blocks cross-tenant writes; scope normalisation rejects a scope outside the actor's membership.
-- **Source files:** `packages/authz/src/responsibility-shadow.ts`, `packages/db/src/rls.ts`, `apps/api/src/routes/content.ts`.
+- **Source files:** `packages/authz/src/responsibility-shadow.ts`, `apps/api/src/routes/content.ts`; RLS policies in `packages/db/migrations/162_rbac_responsibility_shadow.sql`, `169_rbac_scope_guards.sql`, `172_rbac_scope_containment.sql`.
 - **Migrations:** `162_rbac_responsibility_shadow.sql`, `169_rbac_scope_guards.sql`, `172_rbac_scope_containment.sql`.
 - **Tests:** `tests/integration/responsibility-shadow-rls.test.ts`, `tests/integration/rbac-scope-containment.test.ts`, `tests/unit/authz-contextual-parity.test.ts`.
 - **Existing results (local synthetic):** 2 + 3 integration tests passed; contextual parity 3 passed.
@@ -250,6 +250,24 @@ existing local results, known limitations and the exact question that needs revi
 
 No approval, signature or endorsement is implied by this table. Enforcement stays disabled and no
 shadow record authorizes or denies a real clinical route.
+
+## Reviewer decision tracking (added 2026-12-05)
+
+The four independent review packages, the reviewer response template, the approval
+tracker and the reviewer invitations are prepared under `docs/governance/`:
+
+- docs/governance/PHASE1_SECURITY_APPROVAL.md (RBAC-REV-01, 02, 03, 05, 06, 08, 09)
+- docs/governance/PHASE1_PRODUCT_APPROVAL.md (RBAC-REV-04, 06, 07)
+- docs/governance/PHASE1_CLINICAL_APPROVAL.md (RBAC-REV-03, 07)
+- docs/governance/PHASE1_OPERATIONS_APPROVAL.md (RBAC-REV-08)
+- docs/governance/PHASE1_REVIEWER_RESPONSE_TEMPLATE.md
+- docs/governance/PHASE1_APPROVAL_TRACKER.md
+- docs/governance/reviewer-invitations/{security,product,clinical,operations}.md
+
+No reviewer identity, date or decision has been recorded. Every RBAC-REV row retains
+its `Pending` outcome until a documented reviewer response is received and transcribed
+into the table above and into the corresponding governance package. The four-role
+sign-off table remains blank until then.
 
 ## Remaining gaps before formal Phase 1 acceptance
 

@@ -296,6 +296,7 @@ export default {
         relayBatchSize: config.jobs.relayBatchSize,
         perTenantBatchLimit: config.jobs.perTenantBatchLimit,
         dispatch: outboxDispatch(sql, aiJobRuntime(config)),
+        careBilling: config.features.universalBilling,
       });
       if (result.checkpointError) {
         console.error(JSON.stringify({ event: "checkpoint_failed", message: result.checkpointError }));

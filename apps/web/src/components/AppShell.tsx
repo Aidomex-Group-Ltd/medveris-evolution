@@ -9,6 +9,7 @@ import { api } from "../lib/api";
 import {
   NAV_GROUPS,
   NAV_SECTIONS,
+  DESTINATION_AREAS,
   activeDestination,
   activeMobileTabForPath,
   facilityExperienceFor,
@@ -21,11 +22,13 @@ import {
   type PlatformNavItem,
   MOBILE_TABS,
   type NavDestination,
+  type NavAreaId,
   type NavSectionId,
 } from "../lib/nav";
 import { workspaceProfile } from "../lib/workspace";
 import { useFocusTrap } from "../lib/focusTrap";
 import { DemoEnvironmentBanner } from "./DemoEnvironmentBanner";
+import { useFeatureFlag } from "../lib/environment";
 import type { MeResponse } from "../lib/types";
 
 interface BillingStatusView {
@@ -318,7 +321,7 @@ function PrimaryNavStrip({ sections, platform, active, locationPathname }: { sec
       {sections.map((section) => {
         const primaryItem = section.items[0];
         const itemId = primaryItem?.id;
-        const isActive = active?.id === itemId || active?.section === section.id;
+        const isActive = active?.id === itemId || active?.section === section.id || (active ? DESTINATION_AREAS[active.id] === section.id : false);
         const href = primaryItem?.to;
         return (
           <Link
@@ -357,13 +360,14 @@ export function AppShell() {
   const [navOpen, setNavOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [mobileSheet, setMobileSheet] = useState<MobileTabId | null>(null);
-  const [openSections, setOpenSections] = useState<NavSectionId[]>([]);
+  const [openSections, setOpenSections] = useState<Array<NavSectionId | NavAreaId>>([]);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
-  const { sections, platform } = me ? navFor(me) : { sections: [], platform: [] as const };
+  const sixAreas = useFeatureFlag("sixAreaNavigation");
+  const { sections, platform } = me ? navFor(me, { sixAreas }) : { sections: [], platform: [] as const };
   const active = activeDestination(location.pathname);
-  const activeSection = active?.section;
+  const activeSection = active ? (sixAreas ? DESTINATION_AREAS[active.id] ?? active.section : active.section) : undefined;
   const mobileTabs = me ? mobileTabsFor(me) : [];
   const activeMobileTab = activeMobileTabForPath(location.pathname);
   const mobileHomeTarget = me?.patientId ? "/portal" : facilityExperienceFor(me) === "drugshop" ? "/drugshop" : "/dashboard";
@@ -444,7 +448,7 @@ export function AppShell() {
     menuButtonRef.current?.focus();
   }
 
-  function toggleSection(section: NavSectionId) {
+  function toggleSection(section: NavSectionId | NavAreaId) {
     setOpenSections((previous) => (previous.includes(section) ? previous.filter((id) => id !== section) : [...previous, section]));
   }
 

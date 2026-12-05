@@ -5,6 +5,7 @@ import {
   isPatientNumber,
   normalizePatientNumber,
 } from "@medveris/domain";
+import { patientIdentifierSchema } from "@medveris/contracts";
 
 describe("MVS patient number", () => {
   it("formats the first and second registration with three digits", () => {
@@ -33,5 +34,21 @@ describe("MVS patient number", () => {
     expect(() => formatPatientNumber("FMC", 0)).toThrow();
     expect(isPatientNumber("MVS-FMC-1")).toBe(false);
     expect(isPatientNumber("MV-FMC-001")).toBe(false);
+  });
+});
+
+describe("combined patient identifier lookup", () => {
+  it("keeps a typed legacy public ID whose random part starts with S (MV-S... is not an MVS number)", () => {
+    for (const id of ["MV-S7K2-9QRT-4M8D-2HXC", "MV-A7K2-9QRT-4M8D-2H10"]) {
+      const typed = id.toLowerCase().replace(/-/g, " ").replace(/0/g, "o").replace(/1/g, "l");
+      expect(patientIdentifierSchema.parse(typed)).toBe(id);
+    }
+  });
+
+  it("still canonicalises typed MVS patient numbers and rejects malformed input", () => {
+    expect(patientIdentifierSchema.parse("mvs fmc 001")).toBe("MVS-FMC-001");
+    expect(patientIdentifierSchema.parse("MVS-FMC-001")).toBe("MVS-FMC-001");
+    expect(patientIdentifierSchema.safeParse("MVS-FM-001").success).toBe(false);
+    expect(patientIdentifierSchema.safeParse("MV-S7K2-9QRT").success).toBe(false);
   });
 });

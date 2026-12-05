@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { totpCode } from "@medveris/auth";
 import { withContext } from "@medveris/db";
-import { createHarness, type Session } from "./support.js";
+import { createHarness, type Session, uniqueFacilityName } from "./support.js";
 
 /**
  * A Drugshop registered through the real workspace flow: its interface, its licence gate, its
@@ -82,7 +82,7 @@ beforeAll(async () => {
     path: "independent",
     owner: { email, password: PASSWORD, givenName: "Synthetic", familyName: "Drugshop Owner" },
     workspace: {
-      name: `Synthetic Corner Drugshop ${run}`,
+      name: uniqueFacilityName(`Synthetic Corner Drugshop ${run}`),
       workspaceKind: "service-unit",
       serviceCategory: "drug-shop",
       ownership: "private-for-profit",
@@ -371,7 +371,7 @@ describe("a Drugshop with no licence recorded", () => {
       path: "independent",
       owner: { email: unlicensedEmail, password: PASSWORD, givenName: "Synthetic", familyName: "Unlicensed Drugshop" },
       workspace: {
-        name: `Synthetic Unlicensed Drugshop ${run}`,
+        name: uniqueFacilityName(`Synthetic Unlicensed Drugshop ${run}`),
         workspaceKind: "service-unit",
         serviceCategory: "drug-shop",
         ownership: "private-for-profit",

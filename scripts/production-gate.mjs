@@ -151,6 +151,11 @@ export function checkProductionConfig(config) {
     check(vars[flag] === "false", `${flag} must be false until its adapter is implemented and verified`);
   }
   check(["false", "true"].includes(String(vars.FEATURE_PAYMENTS ?? "false")), "FEATURE_PAYMENTS must be true or false");
+  for (const flag of ["FEATURE_UNIVERSAL_BILLING", "FEATURE_SIX_AREA_NAVIGATION"]) {
+    check(["false", "true"].includes(String(vars[flag])), `${flag} must be declared true or false`);
+  }
+  // Enforcement needs a recorded shadow-parity cut-over (docs/security/PHASE6_CANONICAL_AUTHORIZATION.md).
+  check(["off", "shadow"].includes(String(vars.AUTHZ_ENFORCEMENT)), "AUTHZ_ENFORCEMENT must be off or shadow in production until a recorded cut-over");
   check(["disabled", "production", undefined].includes(vars.YO_MODE), "YO_MODE must be disabled or production; the Yo! sandbox is never used in production");
   if (vars.FEATURE_PAYMENTS === "true") {
     const provider = String(vars.PAYMENT_PROVIDER ?? "yo").trim();
@@ -384,7 +389,9 @@ function pgBackRestFullBackupLabels(inventory) {
   const rows = Array.isArray(inventory) ? inventory : inventory && typeof inventory === "object" ? [inventory] : [];
   if (!rows.length) return { labels: [], problems: ["pgBackRest inventory is missing; supply the production stanza inventory captured with `pgbackrest info --output=json`"] };
   const problems = [];
-  const stanzas = [...new Set(rows.map((row) => String(row?.stanza?.name ?? "")).filter(Boolean))];
+  // Real `pgbackrest info --output=json` names the stanza in a top-level `name`; older hand-shaped
+  // inventories used `stanza.name`. Both are read, and every name found must be the production stanza.
+  const stanzas = [...new Set(rows.flatMap((row) => [row?.name, row?.stanza?.name]).filter((name) => typeof name === "string" && name !== ""))];
   if (stanzas.length !== 1 || stanzas[0] !== PRODUCTION.expectedBackupStanza) {
     problems.push(`pgBackRest inventory must contain only the ${PRODUCTION.expectedBackupStanza} stanza`);
   }

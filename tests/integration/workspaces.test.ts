@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { totpCode } from "@medveris/auth";
-import { KAMPALA_TENANT, createHarness, type Session } from "./support.js";
+import { KAMPALA_TENANT, createHarness, type Session, uniqueFacilityName } from "./support.js";
 
 const h = createHarness("workspaces");
 const PASSWORD = "Synthetic-Workspace-2026!";
@@ -68,12 +68,12 @@ describe("onboarding keeps category, official level and Medveris equivalent apar
   it("refuses an inferred hospital level and a clinic equivalent above the suggestion without justification", async () => {
     const hospital = await register({
       path: "independent", owner: owner("hospital-guess"),
-      workspace: { name: `Synthetic Guess Hospital ${run}`, serviceCategory: "hospital", ownership: "private-for-profit", levelStatus: "medveris-equivalent", equivalentLevel: "general-hospital" },
+      workspace: { name: uniqueFacilityName(`Synthetic Guess Hospital ${run}`), serviceCategory: "hospital", ownership: "private-for-profit", levelStatus: "medveris-equivalent", equivalentLevel: "general-hospital" },
     }, 422);
     expect(hospital.error.message).toMatch(/never inferred/);
     await register({
       path: "independent", owner: owner("clinic-hc3"),
-      workspace: { name: `Synthetic Scope Clinic ${run}`, serviceCategory: "clinic", serviceSubtype: "general-outpatient", ownership: "private-for-profit", levelStatus: "medveris-equivalent", equivalentLevel: "hc3" },
+      workspace: { name: uniqueFacilityName(`Synthetic Scope Clinic ${run}`), serviceCategory: "clinic", serviceSubtype: "general-outpatient", ownership: "private-for-profit", levelStatus: "medveris-equivalent", equivalentLevel: "hc3" },
     }, 422);
   });
 
@@ -82,7 +82,7 @@ describe("onboarding keeps category, official level and Medveris equivalent apar
     const created = await register({
       path: "independent", owner: shopOwner,
       workspace: {
-        name: `Synthetic Corner Drug Shop ${run}`, workspaceKind: "service-unit", serviceCategory: "drug-shop", ownership: "private-for-profit",
+        name: uniqueFacilityName(`Synthetic Corner Drug Shop ${run}`), workspaceKind: "service-unit", serviceCategory: "drug-shop", ownership: "private-for-profit",
         levelStatus: "not-applicable", district: "Wakiso", registrations: [{ kind: "nda-drug-shop", identifier: `NDA-DS-${run}` }],
       },
     });
@@ -100,16 +100,17 @@ describe("onboarding keeps category, official level and Medveris equivalent apar
 
   it("records a clinic's HC II-equivalent and keeps the earlier value when an official level is confirmed", async () => {
     const clinicOwner = owner("clinic");
+    const hillsideName = uniqueFacilityName(`Synthetic Hillside Clinic ${run}`);
     const created = await register({
       path: "independent", owner: clinicOwner,
-      workspace: { name: `Synthetic Hillside Clinic ${run}`, serviceCategory: "clinic", serviceSubtype: "general-outpatient", ownership: "private-not-for-profit", levelStatus: "medveris-equivalent", equivalentLevel: "hc2" },
+      workspace: { name: hillsideName, serviceCategory: "clinic", serviceSubtype: "general-outpatient", ownership: "private-not-for-profit", levelStatus: "medveris-equivalent", equivalentLevel: "hc2" },
     });
     const session = await signInOwner(clinicOwner.email);
     const before = await get(session, "/api/v1/workspace");
     expect(before.level).toMatchObject({ status: "medveris-equivalent", official: false });
     expect(before.level.label).toContain("Medveris equivalent — confirm service scope");
     await put(session, "/api/v1/workspace/profile", {
-      name: `Synthetic Hillside Clinic ${run}`, serviceCategory: "clinic", serviceSubtype: "general-outpatient", ownership: "private-not-for-profit",
+      name: hillsideName, serviceCategory: "clinic", serviceSubtype: "general-outpatient", ownership: "private-not-for-profit",
       levelStatus: "official", officialLevel: "hc3", officialLevelSource: "nhfr", officialLevelReference: nhfr("hillside"),
     });
     const after = await get(session, "/api/v1/workspace");
@@ -117,7 +118,7 @@ describe("onboarding keeps category, official level and Medveris equivalent apar
     expect(after.level.official).toBe(true);
     expect(after.levelHistory.map((entry: any) => entry.levelStatus)).toEqual(["official", "medveris-equivalent"]);
     const downgrade = await h.call(session, "/api/v1/workspace/profile", { method: "PUT", body: JSON.stringify({
-      name: `Synthetic Hillside Clinic ${run}`, serviceCategory: "clinic", ownership: "private-not-for-profit", levelStatus: "not-yet-assigned",
+      name: hillsideName, serviceCategory: "clinic", ownership: "private-not-for-profit", levelStatus: "not-yet-assigned",
     }) });
     expect(downgrade.status).toBe(422);
   });
@@ -125,8 +126,8 @@ describe("onboarding keeps category, official level and Medveris equivalent apar
   it("refuses a second workspace for an NHFR ID that is already onboarded", async () => {
     const id = nhfr("dup");
     const workspace = { serviceCategory: "health-centre", ownership: "private-not-for-profit", levelStatus: "official", officialLevel: "hc3", officialLevelSource: "nhfr", officialLevelReference: id, registrations: [{ kind: "nhfr-id", identifier: id }] };
-    await register({ path: "independent", owner: owner("hc-a"), workspace: { name: `Synthetic HC A ${run}`, ...workspace } });
-    const duplicate = await register({ path: "independent", owner: owner("hc-b"), workspace: { name: `Synthetic HC B ${run}`, ...workspace } }, 409);
+    await register({ path: "independent", owner: owner("hc-a"), workspace: { name: uniqueFacilityName(`Synthetic HC A ${run}`), ...workspace } });
+    const duplicate = await register({ path: "independent", owner: owner("hc-b"), workspace: { name: uniqueFacilityName(`Synthetic HC B ${run}`), ...workspace } }, 409);
     expect(duplicate.error.message).toMatch(/already recorded/);
   });
 });
@@ -138,7 +139,7 @@ describe("organizations, sites and explicit linking", () => {
   let pharmacyUnitId = "";
   let clinicOwner: Session;
   let clinicId = "";
-  const hospitalName = `Synthetic Lakeside Hospital ${run}`;
+  const hospitalName = uniqueFacilityName(`Synthetic Lakeside Hospital ${run}`);
 
   it("creates an organization with its first hospital site and adds a pharmacy unit that inherits the hospital level for roll-ups", async () => {
     const ownerInput = owner("org");
@@ -154,7 +155,7 @@ describe("organizations, sites and explicit linking", () => {
     expect(list.organizations).toEqual([expect.objectContaining({ id: organizationId, role: "organization_owner", activeSites: 1 })]);
 
     const site = await h.post(orgOwner, `/api/v1/organizations/${organizationId}/sites`, {
-      name: `Synthetic Lakeside Pharmacy ${run}`, workspaceKind: "service-unit", serviceCategory: "pharmacy", ownership: "private-not-for-profit",
+      name: uniqueFacilityName(`Synthetic Lakeside Pharmacy ${run}`), workspaceKind: "service-unit", serviceCategory: "pharmacy", ownership: "private-not-for-profit",
       levelStatus: "not-applicable", hostTenantId: hospitalId,
     });
     pharmacyUnitId = site.site.id;
@@ -170,7 +171,7 @@ describe("organizations, sites and explicit linking", () => {
     const clinicInput = owner("joiner");
     const created = await register({
       path: "independent", owner: clinicInput,
-      workspace: { name: `Synthetic Joining Clinic ${run}`, serviceCategory: "clinic", ownership: "private-for-profit", levelStatus: "not-yet-assigned" },
+      workspace: { name: uniqueFacilityName(`Synthetic Joining Clinic ${run}`), serviceCategory: "clinic", ownership: "private-for-profit", levelStatus: "not-yet-assigned" },
     });
     clinicId = created.workspace.id;
     clinicOwner = await signInOwner(clinicInput.email);
@@ -243,13 +244,13 @@ describe("organizations, sites and explicit linking", () => {
     const created = await register({
       path: "organization", owner: ownerInput,
       organization: { name: `Synthetic RLS Org ${run}`, kind: "hospital", ownership: "private-not-for-profit" },
-      workspace: { name: `Synthetic RLS Source ${run}`, serviceCategory: "hospital", ownership: "private-not-for-profit", levelStatus: "not-yet-assigned" },
+      workspace: { name: uniqueFacilityName(`Synthetic RLS Source ${run}`), serviceCategory: "hospital", ownership: "private-not-for-profit", levelStatus: "not-yet-assigned" },
     });
     const session = await signInOwner(ownerInput.email);
     const orgId = created.organization.id as string;
     const sourceId = created.workspace.id as string;
     const dest = await h.post(session, `/api/v1/organizations/${orgId}/sites`, {
-      name: `Synthetic RLS Dest ${run}`, workspaceKind: "facility", serviceCategory: "pharmacy", ownership: "private-not-for-profit", levelStatus: "not-yet-assigned",
+      name: uniqueFacilityName(`Synthetic RLS Dest ${run}`), workspaceKind: "facility", serviceCategory: "pharmacy", ownership: "private-not-for-profit", levelStatus: "not-yet-assigned",
     });
     const destId = dest.site.id as string;
 
@@ -393,12 +394,12 @@ describe("shared-supply security closure", () => {
     const created = await register({
       path: "organization", owner: ownerInput,
       organization: { name: `Synthetic Sec Org ${label} ${run}`, kind: "hospital", ownership: "private-not-for-profit" },
-      workspace: { name: `Synthetic Sec Source ${label} ${run}`, serviceCategory: "hospital", ownership: "private-not-for-profit", levelStatus: "not-yet-assigned" },
+      workspace: { name: uniqueFacilityName(`Synthetic Sec Source ${label} ${run}`), serviceCategory: "hospital", ownership: "private-not-for-profit", levelStatus: "not-yet-assigned" },
     });
     const session = await signInOwner(ownerInput.email);
     const orgId = created.organization.id as string;
     const sourceId = created.workspace.id as string;
-    const dest = await createSite(session, orgId, { name: `Synthetic Sec Dest ${label} ${run}`, category: "pharmacy" });
+    const dest = await createSite(session, orgId, { name: uniqueFacilityName(`Synthetic Sec Dest ${label} ${run}`), category: "pharmacy" });
     const destId = dest.site.id as string;
     await enableSharedSupply(session, orgId, [sourceId, destId]);
 

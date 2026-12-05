@@ -52,3 +52,20 @@ export function useAppEnvironment(): AppEnvironment {
   }, []);
   return describeEnvironment(state.appEnv, state.devTotpCodes, state.syntheticData);
 }
+
+/** A server feature flag from /public/config. False until known, so flagged surfaces stay off by default. */
+export function useFeatureFlag(name: string): boolean {
+  const [enabled, setEnabled] = useState(false);
+  useEffect(() => {
+    let active = true;
+    publicConfig()
+      .then((config) => {
+        if (active) setEnabled(config.features?.[name] === true);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [name]);
+  return enabled;
+}

@@ -97,7 +97,7 @@ describe("front-door sections", () => {
 
   it("Reception & Billing covers registration, appointments, check-in, and billing", () => {
     const ids = NAV_DESTINATIONS.filter((item) => item.section === "reception").map((item) => item.id);
-    expect(ids).toEqual(["patients", "appointments", "exchange", "finance", "pos", "price-list"]);
+    expect(ids).toEqual(["patients", "patient-discover", "appointments", "exchange", "finance", "pos", "price-list"]);
     expect(NAV_DESTINATIONS.find((item) => item.id === "patients")?.activePrefixes).toEqual(["/visits", "/queues"]);
   });
 

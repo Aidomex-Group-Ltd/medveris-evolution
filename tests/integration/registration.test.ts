@@ -8,6 +8,7 @@ import { UnconfiguredEmailAdapter } from "../../apps/api/src/lib/email.js";
 import { LocalMailSink } from "../../apps/api/src/lib/local-email.js";
 import { LocalStorage } from "../../apps/api/src/lib/local-storage.js";
 import type { AppDeps } from "../../apps/api/src/types.js";
+import { uniqueFacilityName } from "./support.js";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for registration tests");
@@ -57,7 +58,7 @@ const resetTokens = (email: string) => linkTokens(email, "/reset-password");
 async function registerFacilityAdmin(): Promise<string> {
   const email = `recovery.${crypto.randomUUID()}@example.test`;
   const response = await post("/api/v1/auth/register/facility", {
-    email, password, givenName: "Synthetic", familyName: "Recovery", facilityName: "Synthetic Recovery Clinic",
+    email, password, givenName: "Synthetic", familyName: "Recovery", facilityName: uniqueFacilityName("Synthetic Recovery Clinic"),
   });
   expect(response.status).toBe(201);
   return email;
@@ -66,19 +67,20 @@ async function registerFacilityAdmin(): Promise<string> {
 describe("self-service registration", () => {
   it("registers a facility and makes the registrant its owner and facility administrator", async () => {
     const email = `facility.${crypto.randomUUID()}@example.test`;
+    const facilityName = uniqueFacilityName("Synthetic Registration Clinic");
     const response = await post("/api/v1/auth/register/facility", {
       email,
       password,
       givenName: "Synthetic",
       familyName: "Registrant",
-      facilityName: "Synthetic Registration Clinic",
+      facilityName,
       facilityType: "outpatient",
       city: "Kampala",
       country: "Uganda",
     });
     const body = await response.json() as any;
     expect(response.status, JSON.stringify(body)).toBe(201);
-    expect(body.facility.name).toBe("Synthetic Registration Clinic");
+    expect(body.facility.name).toBe(facilityName);
 
     const login = await post("/api/v1/auth/login", { email, password });
     const session = await login.json() as any;
@@ -92,7 +94,7 @@ describe("self-service registration", () => {
 
   it("rejects a duplicate facility registrant email without creating a second facility", async () => {
     const email = `facility.${crypto.randomUUID()}@example.test`;
-    const input = { email, password, givenName: "Dup", familyName: "Check", facilityName: "Synthetic Duplicate Clinic" };
+    const input = { email, password, givenName: "Dup", familyName: "Check", facilityName: uniqueFacilityName("Synthetic Duplicate Clinic") };
     expect((await post("/api/v1/auth/register/facility", input)).status).toBe(201);
     expect((await post("/api/v1/auth/register/facility", input)).status).toBe(409);
   });

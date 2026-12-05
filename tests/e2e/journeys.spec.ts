@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page } from "./fixtures.js";
+import { finishStaffSignIn } from "./gates.js";
 import { openNavItem } from "./nav.js";
 
 /**
@@ -24,7 +25,7 @@ async function signInStaff(page: Page, email: string): Promise<void> {
   await page.getByRole("button", { name: "Use local development code" }).click();
   await expect(page.getByLabel("Verification code")).toHaveValue(/^\d{6}$/);
   await page.getByRole("button", { name: "Verify and continue" }).click();
-  await expect(page).toHaveURL(/\/dashboard$/);
+  await finishStaffSignIn(page);
 }
 
 async function session(browser: Browser, email: string, tenantId?: string): Promise<Session> {
@@ -128,6 +129,8 @@ test("Journey C — radiology: order, study, structured report, radiologist sign
   await radiologist.page.goto("/radiology");
   await radiologist.page.getByRole("tab", { name: "Templates" }).click();
   const chestRow = radiologist.page.getByRole("row", { name: /Chest X-ray/ });
+  // count() does not wait: let the catalogue finish loading before deciding whether approval is needed.
+  await expect(chestRow).toBeVisible();
   if (await chestRow.getByText("not approved").count()) {
     await chestRow.getByRole("button", { name: "Review and approve" }).click();
     await radiologist.page.getByLabel("Approval note").fill("Synthetic approval for browser journey testing only.");

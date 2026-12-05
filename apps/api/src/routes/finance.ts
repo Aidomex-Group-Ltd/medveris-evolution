@@ -22,6 +22,7 @@ import type { Tx } from "@medveris/db";
 import {
   assertFacilityPrice,
   DEFAULT_SIGNIFICANT_PRICE_CHANGE_PERCENT,
+  dueDateFor,
   isSignificantPriceChange,
   fitsCurrencyPrecision,
   maskMsisdn,
@@ -42,6 +43,7 @@ import { assertIntegrationAvailable, integrationStatus, isIntegrationOperational
 import { createYoClient, yoConfigProblems, yoOutcome, YoTransportError, type YoClient } from "../integrations/yo.js";
 import { createFxProvider, FxUnavailableError } from "../integrations/fx.js";
 import { invoiceNumber, invoiceTotals, receiptNumber, refreshInvoice } from "../services/billing.js";
+import { allocateDocumentNumber, snapshotReceipt, type SnapshotRef } from "../services/care-billing.js";
 import { applyMobileMoneyEvidence, type MobileMoneyActor, type MobileMoneyEvidence } from "../services/mobile-money.js";
 import type { AppEnv } from "../types.js";
 
@@ -690,7 +692,12 @@ financeRoutes.post("/invoices", async (c) => {
   const auth = c.get("auth")!;
   const body = await parseJson(c, invoiceSchema);
   const invoiceId = crypto.randomUUID();
-  const number = `INV-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
+  const universal = c.get("deps").config.features.universalBilling;
+  if (!universal && (body.paymentTermsDays !== undefined || body.servicePeriodStart || body.sourceKind)) {
+    throw new ValidationError("Payment terms, service periods and invoice sources need universal care billing to be enabled");
+  }
+  let number = `INV-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
+  let dueDate: string | null = null;
   await withStaffActor(c, async (tx) => {
     const linked = await tx`select 1 from tenant_patient_links where tenant_id = ${auth.activeTenant!.id} and patient_id = ${body.patientId}`;
     if (!linked[0]) throw new ValidationError("Patient is not linked to this facility");
@@ -733,11 +740,26 @@ financeRoutes.post("/invoices", async (c) => {
     }
     const currency = prepared[0]?.currency ?? "UGX";
     if (prepared.some((item) => item.currency !== currency)) throw new ValidationError("All invoice lines must use the same currency");
-    await tx`
-      insert into invoices (id, tenant_id, patient_id, encounter_id, number, currency, notes, issued_by, department_id, unit_id)
-      values (${invoiceId}, ${auth.activeTenant!.id}, ${body.patientId}, ${body.encounterId ?? null}, ${number}, ${currency}, ${body.notes || null}, ${auth.user.id},
-        ${attribution.departmentId}, ${attribution.unitId})
-    `;
+    if (universal) {
+      // Phase 4: sequence-numbered, with facility default terms unless the bill states its own.
+      const [policy] = await tx`select default_payment_terms_days from facility_billing_settings where tenant_id = ${auth.activeTenant!.id}`;
+      const terms = body.paymentTermsDays ?? Number(policy?.defaultPaymentTermsDays ?? 0);
+      number = await allocateDocumentNumber(tx, "invoice");
+      dueDate = dueDateFor(new Date(), terms);
+      await tx`
+        insert into invoices (id, tenant_id, patient_id, encounter_id, number, currency, notes, issued_by, department_id, unit_id,
+          payment_terms_days, due_date, service_period_start, service_period_end, source_kind)
+        values (${invoiceId}, ${auth.activeTenant!.id}, ${body.patientId}, ${body.encounterId ?? null}, ${number}, ${currency}, ${body.notes || null}, ${auth.user.id},
+          ${attribution.departmentId}, ${attribution.unitId}, ${terms}, ${dueDate}, ${body.servicePeriodStart ?? null}, ${body.servicePeriodEnd ?? null},
+          ${body.sourceKind ?? "care"})
+      `;
+    } else {
+      await tx`
+        insert into invoices (id, tenant_id, patient_id, encounter_id, number, currency, notes, issued_by, department_id, unit_id)
+        values (${invoiceId}, ${auth.activeTenant!.id}, ${body.patientId}, ${body.encounterId ?? null}, ${number}, ${currency}, ${body.notes || null}, ${auth.user.id},
+          ${attribution.departmentId}, ${attribution.unitId})
+      `;
+    }
     for (const item of prepared) {
       await tx`
         insert into invoice_items (id, tenant_id, invoice_id, service_id, description, quantity, unit_price, amount)
@@ -761,7 +783,7 @@ financeRoutes.post("/invoices", async (c) => {
     rethrowPriceGuard(error);
     throw error;
   });
-  return c.json({ ok: true, invoice: { id: invoiceId, number } }, 201);
+  return c.json({ ok: true, invoice: { id: invoiceId, number, dueDate } }, 201);
 });
 
 financeRoutes.get("/invoices/:id", async (c) => {
@@ -823,6 +845,7 @@ financeRoutes.post("/invoices/:id/payments", async (c) => {
   const body = await parseJson(c, paymentSchema);
   if (body.invoiceId !== id) throw new ValidationError("The payment invoice does not match the route");
   const paymentId = crypto.randomUUID();
+  let receipt: SnapshotRef | null = null;
   await withStaffActor(c, async (tx) => {
     const invoice = await requireRows(await tx`
       select id, patient_id, status from invoices where id = ${id} and tenant_id = ${auth.activeTenant!.id} for update
@@ -833,13 +856,14 @@ financeRoutes.post("/invoices/:id/payments", async (c) => {
       values (${paymentId}, ${auth.activeTenant!.id}, ${id}, ${body.amount}, ${body.method}, ${body.reference || null}, ${body.notes || null}, ${auth.user.id}, ${receiptNumber()})
     `;
     await refreshInvoice(tx, auth.activeTenant!.id, id, auth.user.id);
+    if (c.get("deps").config.features.universalBilling) receipt = await snapshotReceipt(tx, auth.activeTenant!.id, paymentId, auth.user.id);
     await writeAudit(tx, c.get("deps").config, requestAudit(c, "payment.receive", {
       subjectPatientId: String(invoice.patientId), resourceType: "Payment", resourceId: paymentId,
       metadata: { invoiceId: id, amount: body.amount, method: body.method },
     }));
     await writeOutbox(tx, { tenantId: auth.activeTenant!.id, eventType: "payment.received", aggregateId: paymentId, payload: { invoiceId: id, amount: body.amount } });
   });
-  return c.json({ ok: true, payment: { id: paymentId } }, 201);
+  return c.json({ ok: true, payment: { id: paymentId }, receiptSnapshot: receipt }, 201);
 });
 
 financeRoutes.post("/payments/:id/reverse", async (c) => {

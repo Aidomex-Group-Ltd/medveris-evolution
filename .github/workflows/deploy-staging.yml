@@ -19,10 +19,6 @@ on:
 
 # Staging is a non-production environment. Keep the name stable so repository/branch protection
 # and GitHub Environment rules can target it consistently.
-environment:
-  name: staging
-  url: https://medveris-staging.aidomexgroupltd.workers.dev
-
 permissions:
   contents: read
 
@@ -32,6 +28,11 @@ concurrency:
 
 jobs:
   staging:
+    # Job-level: GitHub Actions has no top-level environment key. This is what applies the
+    # environment's required reviewers, branch policy and environment secrets to the job.
+    environment:
+      name: staging
+      url: https://medveris-staging.aidomexgroupltd.workers.dev
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -71,11 +72,10 @@ jobs:
           printf '%s\n' "$STAGING_RESEND_ENV" > "$dir/resend.env"
           echo "STAGING_SECRETS_FILE=$dir/secrets.env" >> "$GITHUB_ENV"
           echo "STAGING_RESEND_FILE=$dir/resend.env" >> "$GITHUB_ENV"
+        # The script now reads runner-local files created above from GitHub secrets,
+        # never a developer's ~/.config directory. Only missing Worker secrets are uploaded.
+        # Required GitHub secrets: CLOUDFLARE_DEPLOY_TOKEN, STAGING_SECRETS_ENV, STAGING_RESEND_ENV.
+        # Required Cloudflare resources: staging Hyperdrive configs, R2 bucket
+        # medveris-staging-uploads and the staging queues referenced by wrangler.jsonc.
       - name: Staging deployment gate
         run: npm run deploy:staging
-        env:
-          # The script now reads runner-local files created above from GitHub secrets,
-          # never a developer's ~/.config directory. Only missing Worker secrets are uploaded.
-          # Required GitHub secrets: CLOUDFLARE_DEPLOY_TOKEN, STAGING_SECRETS_ENV, STAGING_RESEND_ENV.
-          # Required Cloudflare resources: staging Hyperdrive configs, R2 bucket
-          # medveris-staging-uploads and the staging queues referenced by wrangler.jsonc.

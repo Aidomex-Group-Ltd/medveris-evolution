@@ -29,10 +29,6 @@ on:
         description: "Short note about this production release (what is being promoted and why)."
         required: true
 
-environment:
-  name: production
-  url: https://medveris.online
-
 permissions:
   contents: read
 
@@ -42,6 +38,11 @@ concurrency:
 
 jobs:
   production:
+    # Job-level: GitHub Actions has no top-level environment key. This is what applies the
+    # environment's required reviewers, branch policy and environment secrets to the job.
+    environment:
+      name: production
+      url: https://medveris.online
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -88,16 +89,15 @@ jobs:
           printf '%s\n' "$PRODUCTION_BACKUP_ATTESTATION" > "$dir/backup-verification.json"
           printf '%s\n' "$PRODUCTION_BACKUP_INVENTORY" > "$dir/backup-inventory.json"
           echo "PRODUCTION_SECRETS_DIR=$dir" >> "$GITHUB_ENV"
+        # Runner-local files created above from GitHub secrets; no developer ~/.config
+        # directory is used. The script uploads only secrets the Worker lacks.
+        # Required GitHub secrets: CLOUDFLARE_DEPLOY_TOKEN, PRODUCTION_SECRETS_ENV,
+        # PRODUCTION_RESEND_ENV, PRODUCTION_DB_ENV, PRODUCTION_BACKUP_ATTESTATION,
+        # PRODUCTION_BACKUP_INVENTORY.
+        # Required Cloudflare resources: production Hyperdrive configs, R2 bucket
+        # medveris-production-uploads and production queues in wrangler.jsonc.
       - name: Production release
         run: npm run deploy:production
-        env:
-          # Runner-local files created above from GitHub secrets; no developer ~/.config
-          # directory is used. The script uploads only secrets the Worker lacks.
-          # Required GitHub secrets: CLOUDFLARE_DEPLOY_TOKEN, PRODUCTION_SECRETS_ENV,
-          # PRODUCTION_RESEND_ENV, PRODUCTION_DB_ENV, PRODUCTION_BACKUP_ATTESTATION,
-          # PRODUCTION_BACKUP_INVENTORY.
-          # Required Cloudflare resources: production Hyperdrive configs, R2 bucket
-          # medveris-production-uploads and production queues in wrangler.jsonc.
       - name: Release note
         run: |
           set -euo pipefail

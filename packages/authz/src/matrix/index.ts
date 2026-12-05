@@ -23,3 +23,5 @@ export {
 } from "./lookup/index.js";
 export { decideAction, assertMatrixAuthorized, MatrixDeniedError } from "./decision/index.js";
 export type { MatrixDecision } from "./decision/index.js";
+export { resolveRouteBinding, canonicalRoutePath } from "./route-resolver.js";
+export type { RouteBinding } from "./route-resolver.js";

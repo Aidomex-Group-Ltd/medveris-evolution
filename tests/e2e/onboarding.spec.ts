@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "./fixtures.js";
 import { openNavItem } from "./nav.js";
+import { acceptLegalIfNeeded, finishStaffSignIn } from "./gates.js";
 
 const PASSWORD = "Medveris!2026";
 
@@ -11,7 +12,7 @@ async function signInStaff(page: Page, email: string): Promise<void> {
   await expect(page.getByText("Two-step verification")).toBeVisible();
   await page.getByRole("button", { name: "Use local development code" }).click();
   await page.getByRole("button", { name: "Verify and continue" }).click();
-  await expect(page).toHaveURL(/\/dashboard$/);
+  await finishStaffSignIn(page);
 }
 
 test("clinician reviews onboarding guidance and searches the Uganda catalogue", async ({ page }) => {
@@ -33,6 +34,7 @@ test("patient opens the caregiver path and sees the inactive-request guidance", 
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL(/\/portal$/);
+  await acceptLegalIfNeeded(page);
   await openNavItem(page, "Caregivers");
   await expect(page.getByRole("heading", { name: "Your caregiver access" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Invite a caregiver" })).toBeVisible();

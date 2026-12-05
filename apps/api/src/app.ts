@@ -64,6 +64,9 @@ import { procurementRoutes } from "./routes/procurement.js";
 import { ehmisRoutes } from "./routes/ehmis.js";
 import { workflowRoutes } from "./routes/workflow.js";
 import { departmentRequestRoutes } from "./routes/department-requests.js";
+import { patientWorkspaceRoutes } from "./routes/patient-workspace.js";
+import { careBillingRoutes } from "./routes/care-billing.js";
+import { canonicalAuthorization } from "./auth/canonical-authorization.js";
 import { workforceReferenceRoutes } from "./routes/workforce-reference.js";
 import { paymentCallbackRoutes } from "./routes/payment-callbacks.js";
 import { billingRoutes } from "./routes/billing.js";
@@ -162,6 +165,7 @@ export function createApp(deps: AppBaseDeps): Hono<AppEnv> {
 
   app.use("*", httpCachePolicy());
   app.use("*", authMiddleware(deps));
+  app.use("*", canonicalAuthorization(deps.config.authzEnforcement ?? "off"));
   app.use("*", readYourWrites());
   app.use("*", tenantWriteGuard());
 
@@ -206,6 +210,7 @@ export function createApp(deps: AppBaseDeps): Hono<AppEnv> {
   app.route("/api/v1", legalRoutes);
   app.route("/api/v1", dataExchangeRoutes);
   app.route("/api/v1", meRoutes);
+  app.route("/api/v1", patientWorkspaceRoutes);
   app.route("/api/v1", receptionRoutes);
   app.route("/api/v1", clinicalRoutes);
   app.route("/api/v1", consentRoutes);
@@ -216,6 +221,7 @@ export function createApp(deps: AppBaseDeps): Hono<AppEnv> {
   app.route("/api/v1", pharmacyRoutes);
   app.route("/api/v1", pharmacyPosRoutes);
   app.route("/api/v1", financeRoutes);
+  app.route("/api/v1", careBillingRoutes);
   app.route("/api/v1", workflowRoutes);
   app.route("/api/v1", departmentRequestRoutes);
   app.route("/api/v1", paymentCallbackRoutes);
