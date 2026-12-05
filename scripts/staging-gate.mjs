@@ -11,6 +11,12 @@ export const EXPECTED = Object.freeze({
   aivenService: "pg-22a3085",
   aivenHostSuffix: ".aivencloud.com",
   aivenCaCertificateId: "0e96af5a-5edf-4dcd-9dac-85baf1ab74a5",
+  // Kamatera staging: the dedicated `medveris-staging` cluster (loopback 127.0.0.1:5433 on the VM),
+  // reached through its own Workers VPC service on the shared Cloudflare Tunnel. Production's VPC
+  // service (5432) must never be used by staging.
+  kamateraVpcServiceId: "01a24845-d3b3-7061-a120-a56547cca881",
+  kamateraVpcPort: 5433,
+  productionVpcServiceId: "01a1b714-bfb7-7101-a857-6a9cf6020ae9",
   bucket: "medveris-staging-uploads",
   origin: "https://medveris-staging.aidomexgroupltd.workers.dev",
 });
@@ -235,6 +241,17 @@ export function checkHyperdriveRemote(binding, remote) {
   if (remote.caching?.disabled !== true) problems.push(`${binding}: query caching must be disabled`);
   if (remote.origin.database !== EXPECTED.database) problems.push(`${binding}: origin database must be ${EXPECTED.database}`);
   if (remote.origin.user !== role) problems.push(`${binding}: origin user must be ${role}`);
+  // Kamatera staging: a Workers VPC origin has no public host or server certificate; the tunnel carries
+  // the TCP stream privately (as for production). It must be the dedicated staging VPC service, whose
+  // target is checked separately by checkStagingVpcService.
+  const serviceId = String(remote.origin.service_id ?? "");
+  if (serviceId) {
+    if (serviceId === EXPECTED.productionVpcServiceId) problems.push(`${binding}: Hyperdrive must not use the production Workers VPC service`);
+    else if (serviceId !== EXPECTED.kamateraVpcServiceId) problems.push(`${binding}: Workers VPC origin must be the staging service ${EXPECTED.kamateraVpcServiceId}`);
+    if (remote.origin.host) problems.push(`${binding}: a Workers VPC origin must not also set a host`);
+    if (PRODUCTION_REFERENCE.test(String(remote.name ?? ""))) problems.push(`${binding}: Hyperdrive config references production`);
+    return problems;
+  }
   const host = String(remote.origin.host ?? "");
   if (!host) problems.push(`${binding}: origin host is missing`);
   else if (LOCAL_HOST.test(host)) problems.push(`${binding}: origin host is a local or private address`);
@@ -254,6 +271,26 @@ export function checkHyperdriveRemote(binding, remote) {
 }
 
 /**
+ * The staging Workers VPC service must reach only the Kamatera staging cluster: TCP/PostgreSQL to
+ * loopback 127.0.0.1:5433 on the VM, never production's service or port.
+ * @param {any} service `result` of GET /accounts/:id/connectivity/directory/services/:service_id
+ * @returns {string[]}
+ */
+export function checkStagingVpcService(service) {
+  if (!service || typeof service !== "object") return ["the staging Workers VPC service could not be read"];
+  const problems = [];
+  if (service.service_id === EXPECTED.productionVpcServiceId) problems.push("Workers VPC service is the production service");
+  else if (service.service_id !== EXPECTED.kamateraVpcServiceId) problems.push(`Workers VPC service must be ${EXPECTED.kamateraVpcServiceId}`);
+  if (service.type !== "tcp" || service.app_protocol !== "postgresql") problems.push("Workers VPC service must be a TCP PostgreSQL service");
+  if (service.tcp_port !== EXPECTED.kamateraVpcPort) problems.push(`Workers VPC service must target the staging cluster port ${EXPECTED.kamateraVpcPort}`);
+  if (service.host?.ipv4 !== "127.0.0.1" || service.host?.ipv6 || service.host?.hostname) {
+    problems.push("Workers VPC service must target loopback 127.0.0.1 on the VM");
+  }
+  if (PRODUCTION_REFERENCE.test(String(service.name ?? ""))) problems.push("Workers VPC service name references production");
+  return problems;
+}
+
+/**
  * Both bindings must reach the same staging database through different roles.
  * @param {any} runtime
  * @param {any} jobs
@@ -261,7 +298,7 @@ export function checkHyperdriveRemote(binding, remote) {
  */
 export function checkHyperdrivePair(runtime, jobs) {
   if (!runtime?.origin || !jobs?.origin) return [];
-  const same = ["host", "port", "database"].every((key) => runtime.origin[key] === jobs.origin[key]);
+  const same = ["host", "port", "database", "service_id"].every((key) => runtime.origin[key] === jobs.origin[key]);
   return same ? [] : ["HYPERDRIVE and HYPERDRIVE_JOBS must target the same staging database host, port and database"];
 }
 

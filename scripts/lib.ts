@@ -8,6 +8,17 @@ const STAGING_DATABASE = "medveris_staging";
 const STAGING_AIVEN_SERVICE = "pg-22a3085";
 const STAGING_AIVEN_HOST_SUFFIX = ".aivencloud.com";
 const STAGING_CA_PATH = resolve(homedir(), ".config/medveris/staging/aiven-ca.pem");
+/**
+ * Staging database targets. `aiven` (the default when unset) is the managed Aiven service reached
+ * over CA-verified TLS. `kamatera` is the dedicated `medveris-staging` PostgreSQL cluster on the
+ * Kamatera VM, which listens on loopback only: operator tooling reaches it through an SSH tunnel on
+ * a fixed local port, so SSH provides the transport encryption, as for production.
+ */
+export type StagingDatabaseTarget = "aiven" | "kamatera";
+/** Local SSH-tunnel port for the Kamatera staging cluster; never the production tunnel port (55433). */
+export const STAGING_KAMATERA_TUNNEL_PORT = "55434";
+const PRODUCTION_TUNNEL_PORT = "55433";
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 const STAGING_SOCKET_ATTEMPT_TIMEOUT_MS = 1_000;
 const STAGING_DATABASE_URLS = {
   MIGRATION_DATABASE_URL: "medveris_migrator",
@@ -16,6 +27,7 @@ const STAGING_DATABASE_URLS = {
 } as const;
 const STAGING_ENV_KEYS = [
   "APP_ENV",
+  "STAGING_DATABASE_TARGET",
   "PGADMIN_URL",
   ...Object.keys(STAGING_DATABASE_URLS),
   "MIGRATOR_PASSWORD",
@@ -45,9 +57,45 @@ export function verifiedStagingPostgresUrl(connectionString: string, caPath: str
   return url.toString();
 }
 
+export function stagingDatabaseTarget(env: Record<string, string | undefined> = process.env): StagingDatabaseTarget {
+  const value = env.STAGING_DATABASE_TARGET ?? "aiven";
+  if (value !== "aiven" && value !== "kamatera") {
+    throw new Error("STAGING_DATABASE_TARGET must be aiven or kamatera");
+  }
+  return value;
+}
+
+/** `cluster_name` and port of the dedicated Kamatera staging cluster (production is 18/main on 5432). */
+export const STAGING_KAMATERA_CLUSTER = { name: "18/medveris-staging", port: "5433" } as const;
+
+/**
+ * After connecting in kamatera mode, proves the session reached the dedicated staging cluster and not
+ * the production cluster on the same VM (for example through a mis-pointed tunnel). No-op for Aiven.
+ */
+export async function assertStagingServerIdentity(
+  client: { query: (sql: string) => Promise<{ rows: Array<Record<string, unknown>> }> },
+): Promise<void> {
+  if (process.env.APP_ENV !== "staging" || stagingDatabaseTarget() !== "kamatera") return;
+  const { rows } = await client.query("select current_setting('cluster_name') as cluster, current_setting('port') as port");
+  const cluster = String(rows[0]?.cluster ?? "");
+  const port = String(rows[0]?.port ?? "");
+  if (cluster !== STAGING_KAMATERA_CLUSTER.name || port !== STAGING_KAMATERA_CLUSTER.port) {
+    throw new Error(`Refusing to continue: connected to cluster "${cluster}" on port ${port}, expected the Kamatera staging cluster ${STAGING_KAMATERA_CLUSTER.name} on ${STAGING_KAMATERA_CLUSTER.port}`);
+  }
+}
+
 export function stagingPostgresConnectionString(connectionString: string): string {
   if (process.env.APP_ENV !== "staging") {
     throw new Error("Aiven CA configuration is only available when APP_ENV=staging");
+  }
+  if (stagingDatabaseTarget() === "kamatera") {
+    // Loopback SSH tunnel to the Kamatera staging cluster: identity was checked when the protected
+    // file was loaded; SSH encrypts the transport, so libpq TLS is not negotiated.
+    const problems = kamateraStagingUrlProblems("connection", connectionString);
+    if (problems.length) throw new Error(problems.join("; "));
+    const url = new URL(connectionString);
+    url.searchParams.set("sslmode", "disable");
+    return url.toString();
   }
   loadStagingDatabaseCa();
   return verifiedStagingPostgresUrl(connectionString, STAGING_CA_PATH);
@@ -62,9 +110,24 @@ function parseEnv(text: string): Map<string, string> {
   return values;
 }
 
+function kamateraStagingUrlProblems(name: string, value: string): string[] {
+  const url = new URL(value);
+  const problems: string[] = [];
+  if (!LOOPBACK_HOSTS.has(url.hostname)) problems.push(`${name} must use the local SSH tunnel to the Kamatera staging cluster (127.0.0.1)`);
+  if (url.port === PRODUCTION_TUNNEL_PORT) problems.push(`${name} must not use the production tunnel port ${PRODUCTION_TUNNEL_PORT}`);
+  else if (url.port !== STAGING_KAMATERA_TUNNEL_PORT) problems.push(`${name} must use the staging tunnel port ${STAGING_KAMATERA_TUNNEL_PORT}`);
+  return problems;
+}
+
 function stagingDatabaseIdentityProblems(env: Record<string, string | undefined>): string[] {
   const problems: string[] = [];
   if (env.APP_ENV !== "staging") problems.push("staging database file must set APP_ENV=staging");
+  let target: StagingDatabaseTarget = "aiven";
+  try {
+    target = stagingDatabaseTarget(env);
+  } catch (error) {
+    problems.push((error as Error).message);
+  }
   const parsed = new Map<string, URL>();
   for (const [name, role] of Object.entries(STAGING_DATABASE_URLS)) {
     const value = env[name];
@@ -77,7 +140,9 @@ function stagingDatabaseIdentityProblems(env: Record<string, string | undefined>
       if (!["postgres:", "postgresql:"].includes(url.protocol) || !url.hostname) {
         problems.push(`${name} must be a PostgreSQL URL with a host`);
       }
-      if (!url.hostname.includes(STAGING_AIVEN_SERVICE) || !url.hostname.endsWith(STAGING_AIVEN_HOST_SUFFIX)) {
+      if (target === "kamatera") {
+        problems.push(...kamateraStagingUrlProblems(name, value));
+      } else if (!url.hostname.includes(STAGING_AIVEN_SERVICE) || !url.hostname.endsWith(STAGING_AIVEN_HOST_SUFFIX)) {
         problems.push(`${name} must use the staging Aiven service`);
       }
       if (databaseName(value) !== STAGING_DATABASE) problems.push(`${name} must target ${STAGING_DATABASE}`);

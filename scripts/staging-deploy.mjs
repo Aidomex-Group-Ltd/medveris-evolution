@@ -8,6 +8,7 @@ import {
   blueVersion,
   checkHyperdrivePair,
   checkHyperdriveRemote,
+  checkStagingVpcService,
   checkResendKey,
   checkSecretValues,
   checkStagingConfig,
@@ -115,6 +116,11 @@ for (const binding of ["HYPERDRIVE", "HYPERDRIVE_JOBS"]) {
   problems.push(...checkHyperdriveRemote(binding, remoteHyperdrive[binding]));
 }
 problems.push(...checkHyperdrivePair(remoteHyperdrive.HYPERDRIVE, remoteHyperdrive.HYPERDRIVE_JOBS));
+const vpcServiceIds = new Set(Object.values(remoteHyperdrive).map((remote) => remote?.origin?.service_id).filter(Boolean));
+for (const serviceId of vpcServiceIds) {
+  const service = await cloudflare(`/accounts/${ACCOUNT_ID}/connectivity/directory/services/${encodeURIComponent(serviceId)}`).catch(() => null);
+  problems.push(...checkStagingVpcService(service?.success ? service.result : null));
+}
 
 const bucket = EXPECTED.bucket;
 const bucketInfo = wrangler("r2", "bucket", "info", bucket, "--json");

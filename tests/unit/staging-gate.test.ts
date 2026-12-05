@@ -4,6 +4,7 @@ import {
   EXPECTED,
   checkHyperdrivePair,
   checkHyperdriveRemote,
+  checkStagingVpcService,
   checkResendKey,
   checkSecretValues,
   checkStagingConfig,
@@ -113,6 +114,66 @@ describe("staging gate configuration rules", () => {
       "AUDIT_SIGNING_KEY must be listed in env.staging.secrets.required",
       "MFA_ENCRYPTION_KEY must be listed in env.staging.secrets.required",
     ]));
+  });
+});
+
+describe("staging gate Kamatera (Workers VPC) rules", () => {
+  const vpcRemote = (user: string, serviceId: string = EXPECTED.kamateraVpcServiceId, extra: Record<string, unknown> = {}) => ({
+    id: "a".repeat(32),
+    name: "medveris-staging-kamatera",
+    origin: { database: EXPECTED.database, scheme: "postgresql", user, service_id: serviceId },
+    caching: { disabled: true },
+    mtls: {},
+    ...extra,
+  });
+  const vpcService = (extra: Record<string, unknown> = {}) => ({
+    service_id: EXPECTED.kamateraVpcServiceId,
+    type: "tcp",
+    name: "medveris-pg18-staging",
+    tcp_port: 5433,
+    app_protocol: "postgresql",
+    host: { ipv4: "127.0.0.1", ipv6: null, hostname: null, network: { tunnel_id: "e48e45dd-af49-4180-92c8-87b18927821e" } },
+    ...extra,
+  });
+
+  it("accepts both bindings on the dedicated staging VPC service, with no Aiven TLS requirement", () => {
+    const runtime = vpcRemote(EXPECTED.runtimeRole);
+    const jobs = vpcRemote(EXPECTED.jobsRole);
+    expect([...checkHyperdriveRemote("HYPERDRIVE", runtime), ...checkHyperdriveRemote("HYPERDRIVE_JOBS", jobs), ...checkHyperdrivePair(runtime, jobs)])
+      .toEqual([]);
+    expect(checkStagingVpcService(vpcService())).toEqual([]);
+  });
+
+  it("never accepts the production VPC service, another service, a host, or the wrong database or role", () => {
+    expect(checkHyperdriveRemote("HYPERDRIVE", vpcRemote(EXPECTED.runtimeRole, EXPECTED.productionVpcServiceId)))
+      .toEqual(["HYPERDRIVE: Hyperdrive must not use the production Workers VPC service"]);
+    expect(checkHyperdriveRemote("HYPERDRIVE", vpcRemote(EXPECTED.runtimeRole, "01a1d809-cef2-7e03-b9bb-9794aa4d0a33")))
+      .toEqual([`HYPERDRIVE: Workers VPC origin must be the staging service ${EXPECTED.kamateraVpcServiceId}`]);
+    const withHost = vpcRemote(EXPECTED.runtimeRole);
+    (withHost.origin as Record<string, unknown>).host = "127.0.0.1";
+    expect(checkHyperdriveRemote("HYPERDRIVE", withHost)).toEqual(["HYPERDRIVE: a Workers VPC origin must not also set a host"]);
+    const prodDb = vpcRemote(EXPECTED.runtimeRole);
+    (prodDb.origin as Record<string, unknown>).database = "medveris-prod";
+    expect(checkHyperdriveRemote("HYPERDRIVE", prodDb)).toEqual(["HYPERDRIVE: origin database must be medveris_staging"]);
+    expect(checkHyperdriveRemote("HYPERDRIVE", vpcRemote("medveris_app"))).toEqual(["HYPERDRIVE: origin user must be medveris_runtime"]);
+    expect(checkHyperdriveRemote("HYPERDRIVE", vpcRemote(EXPECTED.runtimeRole, EXPECTED.kamateraVpcServiceId, { name: "medveris-kamatera-prod" })))
+      .toEqual(["HYPERDRIVE: Hyperdrive config references production"]);
+    expect(checkHyperdrivePair(vpcRemote(EXPECTED.runtimeRole), vpcRemote(EXPECTED.jobsRole, EXPECTED.productionVpcServiceId)))
+      .toEqual(["HYPERDRIVE and HYPERDRIVE_JOBS must target the same staging database host, port and database"]);
+  });
+
+  it("requires the VPC service to reach only loopback 127.0.0.1:5433 over TCP PostgreSQL", () => {
+    expect(checkStagingVpcService(vpcService({ tcp_port: 5432 })))
+      .toEqual(["Workers VPC service must target the staging cluster port 5433"]);
+    expect(checkStagingVpcService(vpcService({ service_id: EXPECTED.productionVpcServiceId, name: "medveris-pg18" })))
+      .toEqual(["Workers VPC service is the production service"]);
+    expect(checkStagingVpcService(vpcService({ host: { ipv4: "10.0.0.5", ipv6: null, hostname: null } })))
+      .toEqual(["Workers VPC service must target loopback 127.0.0.1 on the VM"]);
+    expect(checkStagingVpcService(vpcService({ type: "http", app_protocol: null })))
+      .toEqual(["Workers VPC service must be a TCP PostgreSQL service"]);
+    expect(checkStagingVpcService(vpcService({ name: "medveris-pg18-production" })))
+      .toEqual(["Workers VPC service name references production"]);
+    expect(checkStagingVpcService(null)).toEqual(["the staging Workers VPC service could not be read"]);
   });
 });
 
