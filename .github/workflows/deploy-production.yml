@@ -29,10 +29,6 @@ on:
         description: "Short note about this production release (what is being promoted and why)."
         required: true
 
-environment:
-  name: production
-  url: https://medveris.online
-
 permissions:
   contents: read
 
@@ -42,6 +38,11 @@ concurrency:
 
 jobs:
   production:
+    # Job-level: GitHub Actions has no top-level environment key. This is what applies the
+    # environment's required reviewers, branch policy and environment secrets to the job.
+    environment:
+      name: production
+      url: https://medveris.online
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:

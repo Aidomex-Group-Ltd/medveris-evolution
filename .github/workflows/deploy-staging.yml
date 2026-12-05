@@ -19,10 +19,6 @@ on:
 
 # Staging is a non-production environment. Keep the name stable so repository/branch protection
 # and GitHub Environment rules can target it consistently.
-environment:
-  name: staging
-  url: https://medveris-staging.aidomexgroupltd.workers.dev
-
 permissions:
   contents: read
 
@@ -32,6 +28,11 @@ concurrency:
 
 jobs:
   staging:
+    # Job-level: GitHub Actions has no top-level environment key. This is what applies the
+    # environment's required reviewers, branch policy and environment secrets to the job.
+    environment:
+      name: staging
+      url: https://medveris-staging.aidomexgroupltd.workers.dev
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
