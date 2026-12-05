@@ -68,6 +68,40 @@ Phase 3 endpoints (`/patients/discover`, `/patients/:key/workspace`) are additiv
 6. Named Clinical/Operations/Security/Finance/Legal sign-offs. The owner record approves direction, but the roadmap's role-specific evidence fields remain open.
 7. DEC-07: no identifier work until it is decided.
 
+## Production shipping configuration (examined 2026-12-05)
+
+**Pipeline.** The path is:
+1. CI (`ci.yml`) on the PR.
+2. Merge.
+3. `deploy-staging.yml`, with staging evidence recorded.
+4. A manual `deploy-production.yml` run.
+
+`deploy-production.yml` runs `npm run deploy:production`: audit, lint, typecheck, tests, build, the production gate, then a blue-green release with automatic restore of the previous version. Deploy scripts never run migrations.
+
+**Configuration committed on this branch:**
+- `wrangler.jsonc` sets the switches explicitly per environment:
+  - production: `FEATURE_UNIVERSAL_BILLING=false`, `FEATURE_SIX_AREA_NAVIGATION=false`, `AUTHZ_ENFORCEMENT=off`;
+  - staging: the same, except `AUTHZ_ENFORCEMENT=shadow`, so staging collects cut-over evidence without changing any response.
+- `scripts/production-gate.mjs` now refuses a production release when:
+  - either feature switch is undeclared;
+  - `AUTHZ_ENFORCEMENT=enforce` (it must stay `off` or `shadow` until a recorded cut-over).
+
+  These rules are covered by `tests/unit/production-gate.test.ts`.
+- `apps/api/src/worker.ts` passes `careBilling: config.features.universalBilling` to the scheduled jobs cycle instead of relying on `process.env`.
+
+**Required order of operations**:
+1. Apply migration 175 to staging, then to production, with the reviewed migration procedure. Do this after a fresh backup; the code must not be deployed first.
+   - The gate already refuses to release while any migration is unapplied.
+   - Old code is compatible with the migrated schema, because the migration only adds.
+   - New code is **not** compatible with an unmigrated schema: for example, `POST /pharmacy/sales/:id/void` reads `pharmacy_sales.invoice_id`.
+2. Deploy staging and verify it, including a shadow divergence review.
+3. Run the production workflow manually.
+
+**Blockers found in the GitHub environment** (the owner must act; not changed by this branch):
+- **Missing secret.** The `production` environment lacks the `PRODUCTION_BACKUP_INVENTORY` secret, which `deploy-production.yml` requires, so the workflow would fail at "Prepare production secret files".
+- **No approval gate.** The `production` environment has only a branch policy and no required reviewers. As the workflow header warns, the job would start without approval. Add required reviewers, with "Prevent self-review".
+- **Loose file permissions.** Locally, `~/.config/medveris/production/backup-verification.json.new` is mode 0644 while the other files are 0600. Tighten it or remove it.
+
 ## Known limitations
 
 - Billing documents are immutable JSON snapshots with printable views. A server-rendered **PDF** is not implemented.

@@ -208,6 +208,11 @@
 				"CONTENT_FEEDS_ENABLED": "true",
 				// Live updates are verified on synthetic staging data before any production use.
 				"REALTIME_ENABLED": "true",
+				// ENHANCEMENTS Phases 4-6. Staging runs canonical authorization in shadow (logs divergences, never
+				// changes a response) to collect cut-over evidence; billing and six-area nav are enabled per test plan.
+				"FEATURE_UNIVERSAL_BILLING": "false",
+				"FEATURE_SIX_AREA_NAVIGATION": "false",
+				"AUTHZ_ENFORCEMENT": "shadow",
 				// Keep provider payments disabled until a genuinely non-transactional staging provider is verified.
 				// LivePay has no test mode; its sandbox playground can initiate real-money transactions.
 				"FEATURE_PAYMENTS": "false",
@@ -393,6 +398,11 @@
 				"LIVEPAY_ACCOUNT_NUMBER": "LP2610311719",
 				"FEATURE_PUBLIC_HEALTH": "false",
 				"FEATURE_LEDGER_ANCHORING": "false",
+				// ENHANCEMENTS Phases 4-6: off until finance sign-off (billing), DEC-06 rollout (navigation) and a
+				// recorded shadow-parity cut-over (authorization). The production gate refuses AUTHZ_ENFORCEMENT=enforce.
+				"FEATURE_UNIVERSAL_BILLING": "false",
+				"FEATURE_SIX_AREA_NAVIGATION": "false",
+				"AUTHZ_ENFORCEMENT": "off",
 				// Off until staging failover and WebSocket verification are signed off.
 				"REALTIME_ENABLED": "false",
 				"REQUEST_LOG_SAMPLE_RATE": "0.1",

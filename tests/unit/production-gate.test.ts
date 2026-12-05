@@ -113,6 +113,19 @@ describe("production configuration rules", () => {
     expect(checkProductionConfig(config)).toEqual([]);
   });
 
+  it("declares the enhancement switches and refuses authorization enforcement", () => {
+    const config = readyConfig();
+    delete config.env.production.vars.FEATURE_UNIVERSAL_BILLING;
+    Object.assign(config.env.production.vars, { FEATURE_SIX_AREA_NAVIGATION: "yes", AUTHZ_ENFORCEMENT: "enforce" });
+    expect(checkProductionConfig(config)).toEqual(expect.arrayContaining([
+      "FEATURE_UNIVERSAL_BILLING must be declared true or false",
+      "FEATURE_SIX_AREA_NAVIGATION must be declared true or false",
+      "AUTHZ_ENFORCEMENT must be off or shadow in production until a recorded cut-over",
+    ]));
+    config.env.production.vars.AUTHZ_ENFORCEMENT = "shadow";
+    expect(checkProductionConfig(config).join("\n")).not.toContain("AUTHZ_ENFORCEMENT");
+  });
+
   it("uses LivePay as the only production payment provider", () => {
     const config = readyConfig();
     expect(checkProductionConfig(config)).toEqual([]);
