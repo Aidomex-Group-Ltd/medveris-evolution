@@ -756,6 +756,10 @@ export function loadConfig(env: EnvLike = process.env): AppConfig {
       ledgerAnchoring: bool(env.FEATURE_LEDGER_ANCHORING, false),
       ehmis: bool(env.FEATURE_EHMIS, false),
       nhfr: bool(env.FEATURE_NHFR, false),
+      /** Phase 4 canonical care billing (terms, numbering, snapshots, POS invoices). Default off. */
+      universalBilling: bool(env.FEATURE_UNIVERSAL_BILLING, false),
+      /** Phase 5 six-area navigation shell. Default off; the 14-section model stays until enabled. */
+      sixAreaNavigation: bool(env.FEATURE_SIX_AREA_NAVIGATION, false),
     },
     modes: {
       dicomweb: modeVar(env, "DICOMWEB_MODE"),

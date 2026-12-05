@@ -1237,6 +1237,30 @@ export const invoiceSchema = z.object({
   notes: z.string().trim().max(2000).optional().or(z.literal("")),
   departmentId: uuidSchema.nullable().optional(),
   unitId: uuidSchema.nullable().optional(),
+  /** Phase 4 terms (honoured when universal billing is enabled). */
+  paymentTermsDays: z.number().int().min(0).max(365).optional(),
+  servicePeriodStart: z.string().date().optional(),
+  servicePeriodEnd: z.string().date().optional(),
+  sourceKind: z.enum(["care", "diagnostics", "other"]).optional(),
+}).refine((value) => Boolean(value.servicePeriodStart) === Boolean(value.servicePeriodEnd), {
+  message: "A service period needs both a start and an end", path: ["servicePeriodEnd"],
+}).refine((value) => !value.servicePeriodStart || !value.servicePeriodEnd || value.servicePeriodEnd >= value.servicePeriodStart, {
+  message: "A service period must end on or after its start", path: ["servicePeriodEnd"],
+});
+
+export const documentShareLinkSchema = z.object({
+  hours: z.number().int().min(1).max(168).default(72),
+});
+
+export const careBillingAgreementSchema = z.object({
+  patientId: uuidSchema,
+  serviceId: uuidSchema,
+  description: z.string().trim().min(3).max(500),
+  interval: z.enum(["weekly", "monthly", "quarterly"]),
+  quantity: z.number().positive().max(10000).default(1),
+  paymentTermsDays: z.number().int().min(0).max(365).default(0),
+  startsOn: z.string().date(),
+  endsOn: z.string().date().optional(),
 });
 
 export const paymentSchema = z.object({

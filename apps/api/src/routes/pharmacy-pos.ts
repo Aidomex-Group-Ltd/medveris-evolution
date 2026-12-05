@@ -12,7 +12,9 @@ import { ensureMatch, parseJson } from "../lib/http.js";
 import { writeAudit, writeOutbox } from "../lib/audit.js";
 import { idempotencyKey, uniqueViolation } from "../lib/idempotency.js";
 import { AppError, ConflictError, ForbiddenError, ValidationError } from "../lib/errors.js";
-import { dispensingDecision } from "@medveris/domain";
+import { canonicalPaymentMethod, dispensingDecision, roundToCurrency } from "@medveris/domain";
+import type { Tx } from "@medveris/db";
+import { allocateDocumentNumber, createCanonicalInvoice, refreshCanonicalStatus, snapshotReceipt } from "../services/care-billing.js";
 import { facilityDispensingPolicy } from "../lib/facility-policy.js";
 import { assertLocationInScope } from "../lib/scope.js";
 import { postMovement } from "./inventory.js";
@@ -142,6 +144,67 @@ async function loadPrescription(
 }
 
 // ---------------------------------------------------------------- catalogue and patients
+
+interface PosInvoice {
+  id: string;
+  number: string;
+  paymentId: string | null;
+  receiptNumber: string | null;
+  receiptSnapshotId: string | null;
+}
+
+/**
+ * Turns a completed POS sale into one canonical invoice with its payment and immutable receipt
+ * (Phase 4, DEC-10 A). Invoice lines carry each sale line's tax-inclusive total; a sale-level
+ * discount is spread across lines in proportion, with the remainder on the last line, so the invoice
+ * total equals the sale total exactly.
+ */
+async function invoicePosSale(tx: Tx, input: {
+  tenantId: string; saleId: string; saleNumber: string; patientId: string; currency: string; total: number;
+  paymentMethod: string; paymentReference: string | null; cashierId: string;
+}): Promise<PosInvoice> {
+  const lines = await tx`
+    select item_id, description, quantity::float8 as quantity, unit_price::float8 as unit_price, line_total::float8 as line_total
+      from pharmacy_sale_lines where sale_id = ${input.saleId} and tenant_id = ${input.tenantId} order by description, id
+  `;
+  const gross = lines.reduce((sum, line) => sum + Number(line.lineTotal), 0);
+  let remaining = roundToCurrency(input.total, input.currency);
+  const invoiceLines = lines.map((line, index) => {
+    const share = index === lines.length - 1 ? remaining : roundToCurrency(gross > 0 ? Number(line.lineTotal) * input.total / gross : 0, input.currency);
+    remaining = roundToCurrency(remaining - share, input.currency);
+    return { description: `${String(line.description)} (POS ${input.saleNumber})`, quantity: Number(line.quantity), unitPrice: Number(line.unitPrice), amount: Math.max(0, share) };
+  });
+  const invoice = await createCanonicalInvoice(tx, {
+    tenantId: input.tenantId, patientId: input.patientId, currency: input.currency, sourceKind: "pharmacy-pos", sourceId: input.saleId,
+    issuedBy: input.cashierId, paymentTermsDays: 0, notes: `Pharmacy sale ${input.saleNumber}`, lines: invoiceLines,
+  });
+  await tx`update pharmacy_sales set invoice_id = ${invoice.id} where id = ${input.saleId} and tenant_id = ${input.tenantId}`;
+  if (input.total <= 0) return { id: invoice.id, number: invoice.number, paymentId: null, receiptNumber: null, receiptSnapshotId: null };
+  const paymentId = crypto.randomUUID();
+  const receipt = await allocateDocumentNumber(tx, "receipt");
+  await tx`
+    insert into payments (id, tenant_id, invoice_id, amount, method, reference, notes, received_by, receipt_number, currency)
+    values (${paymentId}, ${input.tenantId}, ${invoice.id}, ${input.total}, ${canonicalPaymentMethod(input.paymentMethod)},
+      ${input.paymentReference}, ${`POS ${input.paymentMethod}`}, ${input.cashierId}, ${receipt}, ${input.currency})
+  `;
+  await refreshCanonicalStatus(tx, input.tenantId, invoice.id);
+  const snapshot = await snapshotReceipt(tx, input.tenantId, paymentId, input.cashierId);
+  return { id: invoice.id, number: invoice.number, paymentId, receiptNumber: receipt, receiptSnapshotId: snapshot.id };
+}
+
+/** Reverses the sale's canonical payment and voids its invoice; the records and receipt snapshot are kept. */
+async function voidPosInvoice(tx: Tx, tenantId: string, invoiceId: string, actorUserId: string, reason: string): Promise<void> {
+  const [refunded] = await tx`select 1 from payment_refunds where invoice_id = ${invoiceId} limit 1`;
+  if (refunded) throw new ConflictError("This sale's invoice has a refund. Settle it in finance before voiding the sale.");
+  await tx`
+    update payments set reversed_at = now(), reversed_by = ${actorUserId}, reversal_reason = ${reason}
+     where invoice_id = ${invoiceId} and tenant_id = ${tenantId} and reversed_at is null
+  `;
+  await tx`
+    update invoices set status = 'void', void_reason = ${reason}, voided_by = ${actorUserId}, voided_at = now()
+     where id = ${invoiceId} and tenant_id = ${tenantId} and status <> 'void'
+  `;
+}
 
 pharmacyPosRoutes.get("/pharmacy/pos/catalog", async (c) => {
   requireStaff(c);
@@ -392,6 +455,8 @@ pharmacyPosRoutes.post("/pharmacy/sales", async (c) => {
   const policy = await facilityDispensingPolicy(c);
 
   const saleId = crypto.randomUUID();
+  const universal = c.get("deps").config.features.universalBilling;
+  let canonical: PosInvoice | null = null;
   try {
     const result = await withStaffActor(c, async (tx) => {
       const location = await requireRows(await tx`
@@ -420,6 +485,11 @@ pharmacyPosRoutes.post("/pharmacy/sales", async (c) => {
           throw new ValidationError("The prescription belongs to a different patient");
         }
         if (!body.patientId) body.patientId = prescription.patientId;
+      }
+
+      // DEC-10 A: with universal billing every sale is a canonical, patient-attributed invoice.
+      if (universal && !body.patientId) {
+        throw new ValidationError("Choose the patient for this sale: every pharmacy sale is invoiced to a patient");
       }
 
       if (policy.experience === "drugshop") {
@@ -567,6 +637,10 @@ pharmacyPosRoutes.post("/pharmacy/sales", async (c) => {
           updated_at = now()
          where id = ${saleId} and tenant_id = ${tenantId}
       `;
+      if (universal) {
+        canonical = await invoicePosSale(tx, { tenantId, saleId, saleNumber, patientId: body.patientId!, currency: body.currency, total,
+          paymentMethod: body.paymentMethod, paymentReference: body.paymentReference || null, cashierId: auth.user.id });
+      }
 
       if (prescription) {
         const remainingItems = await tx`
@@ -591,7 +665,7 @@ pharmacyPosRoutes.post("/pharmacy/sales", async (c) => {
         tenantId, eventType: "pharmacy.sale.completed", aggregateId: saleId,
         payload: { saleNumber, patientId: body.patientId ?? null, total },
       });
-      return { saleNumber, total, subtotal, tax: taxTotal, discount: saleDiscount, locationName: location.name };
+      return { saleNumber, total, subtotal, tax: taxTotal, discount: saleDiscount, locationName: location.name, invoice: canonical };
     });
     return c.json({ ok: true, sale: { id: saleId, ...result, status: "completed" } }, 201);
   } catch (error) {
@@ -627,10 +701,11 @@ pharmacyPosRoutes.post("/pharmacy/sales/:id/void", async (c) => {
   const body = await parseJson(c, pharmacySaleVoidSchema);
   await withStaffActor(c, async (tx) => {
     const sale = await requireRows(await tx`
-      select id, sale_number, location_id, status, patient_id from pharmacy_sales
+      select id, sale_number, location_id, status, patient_id, invoice_id from pharmacy_sales
        where id = ${id} and tenant_id = ${tenantId} for update
     `, "Sale not found");
     if (String(sale.status) === "voided") throw new ConflictError("This sale has already been voided");
+    if (sale.invoiceId) await voidPosInvoice(tx, tenantId, String(sale.invoiceId), auth.user.id, `Sale ${sale.saleNumber} voided: ${body.reason}`);
     const allocations = await tx`
       select a.lot_id, a.quantity, i.id as item_id, i.base_unit
         from pharmacy_sale_allocations a

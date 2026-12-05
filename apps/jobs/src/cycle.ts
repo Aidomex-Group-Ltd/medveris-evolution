@@ -9,6 +9,7 @@ import { maybeExpireStaleGrants, type GrantExpiryResult } from "./grants.js";
 import { maybeExpireRbacShadowGrants, type RbacExpiryResult } from "./rbac.js";
 import { maybeEscalateDepartmentRequests, type DepartmentEscalationResult } from "./department-escalation.js";
 import { maybePurgeExpiredExports, type ExportPurgeResult } from "./exports.js";
+import { maybeRunCareBilling, type CareBillingResult } from "./care-billing.js";
 import { maybeFlagSecurityAnomaly, type SecurityAnomalyResult } from "./security.js";
 
 export interface JobsCycleResult {
@@ -32,6 +33,8 @@ export interface JobsCycleResult {
   exportsError: string | null;
   security: SecurityAnomalyResult | null;
   securityError: string | null;
+  careBilling: CareBillingResult | null;
+  careBillingError: string | null;
 }
 
 /** Subscription lifecycle work is daily or hourly in nature; running it every few minutes is enough. */
@@ -103,6 +106,8 @@ export interface JobsCycleOptions {
   realtimeEventTypes?: readonly string[];
   relayBatchSize?: number;
   perTenantBatchLimit?: number;
+  /** Phase 4 recurring-care billing and overdue reminders; follows FEATURE_UNIVERSAL_BILLING (default off). */
+  careBilling?: boolean;
 }
 
 export async function drainOutbox(sql: Sql, maxEvents = Number.POSITIVE_INFINITY, options: Pick<JobsCycleOptions, "realtime" | "realtimeEventTypes" | "dispatch"> = {}): Promise<number> {
@@ -161,10 +166,12 @@ export async function runJobsCycle(
     return null;
   });
   const securityPart = { security, securityError: security?.error ?? null };
+  const careBilling = await maybeRunCareBilling(sql, options.careBilling ?? process.env.FEATURE_UNIVERSAL_BILLING === "true");
+  const careBillingPart = { careBilling, careBillingError: careBilling?.error ?? null };
   try {
     const checkpoints = await checkpointAllTenants(sql, signingKey, keyId);
-    return { processed, relay, reclaimed, backlog, checkpoints, checkpointError: null, ...billing, ...notifications, ...grants, ...rbacExpiry, ...departmentEscalations, ...exports, ...securityPart };
+    return { processed, relay, reclaimed, backlog, checkpoints, checkpointError: null, ...billing, ...notifications, ...grants, ...rbacExpiry, ...departmentEscalations, ...exports, ...securityPart, ...careBillingPart };
   } catch (error) {
-    return { processed, relay, reclaimed, backlog, checkpoints: [], checkpointError: (error as Error).message, ...billing, ...notifications, ...grants, ...rbacExpiry, ...departmentEscalations, ...exports, ...securityPart };
+    return { processed, relay, reclaimed, backlog, checkpoints: [], checkpointError: (error as Error).message, ...billing, ...notifications, ...grants, ...rbacExpiry, ...departmentEscalations, ...exports, ...securityPart, ...careBillingPart };
   }
 }
