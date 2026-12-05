@@ -56,6 +56,23 @@ ssh -f -N -o ExitOnForwardFailure=yes -L 127.0.0.1:55433:127.0.0.1:5432 medveris
   - `check` daily at 04:15.
 - The next scheduled full backup is **2026-12-06 03:30 UTC**. If the drill's full backup is taken before then, the release must complete first, or the owner pauses that cron entry.
 
+## Approved deviation: local production release (owner decision, 2026-12-05)
+
+"GitHub runner cannot reach the loopback-only production DB; owner approved local release on 2026-12-05."
+
+- The production database listens only on `127.0.0.1:5432` on `medveris-hapi`. The production Hyperdrive configs reach it over a private Cloudflare route with no public host, and `deploy-production.yml` opens no tunnel, so its gate cannot read migration state.
+- This release therefore runs `npm run deploy:production` from the operator machine at the merge SHA, through the documented loopback tunnel (`127.0.0.1:55433 → medveris-hapi:127.0.0.1:5432`). It uses the same script and gate, and zero problems are required. No GitHub environment reviewer is set for this release.
+- **Follow-up (option C):**
+  1. Add a self-hosted runner that can reach the production DB, used only by the production job.
+  2. Require a named reviewer on the `production` environment with Prevent self-review.
+  3. Turn off admin bypass (`can_admins_bypass` is currently `true`).
+
+## Gate fix and backup evidence
+
+- `1eeb7ff`: the gate reads the pgBackRest stanza from real `info --output=json` (top-level `name`), as approved by the owner. A unit test uses the real output shape with synthetic values. All other checks are unchanged.
+- Secrets set on 2026-12-05: `PRODUCTION_BACKUP_INVENTORY` and `PRODUCTION_BACKUP_ATTESTATION`.
+- PITR drill on `20261205-140212F` passed (`docs/operations/PRODUCTION_BACKUP_DR_EVIDENCE.md` §8). IND-02, DR-CRIT-01 and DR-CRIT-03 are closed.
+
 ## Commits
 
 | Commit | Step |
