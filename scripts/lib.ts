@@ -10,7 +10,7 @@ const STAGING_AIVEN_HOST_SUFFIX = ".aivencloud.com";
 const STAGING_CA_PATH = resolve(homedir(), ".config/medveris/staging/aiven-ca.pem");
 /**
  * Staging database targets. `aiven` (the default when unset) is the managed Aiven service reached
- * over CA-verified TLS. `kamatera` is the dedicated `medveris-staging` PostgreSQL cluster on the
+ * over CA-verified TLS. `kamatera` is the dedicated `medveris_staging` PostgreSQL cluster (18/medveris_staging) on the
  * Kamatera VM, which listens on loopback only: operator tooling reaches it through an SSH tunnel on
  * a fixed local port, so SSH provides the transport encryption, as for production.
  */
@@ -66,7 +66,7 @@ export function stagingDatabaseTarget(env: Record<string, string | undefined> = 
 }
 
 /** `cluster_name` and port of the dedicated Kamatera staging cluster (production is 18/main on 5432). */
-export const STAGING_KAMATERA_CLUSTER = { name: "18/medveris-staging", port: "5433" } as const;
+export const STAGING_KAMATERA_CLUSTER = { name: "18/medveris_staging", port: "5433" } as const;
 
 /**
  * After connecting in kamatera mode, proves the session reached the dedicated staging cluster and not

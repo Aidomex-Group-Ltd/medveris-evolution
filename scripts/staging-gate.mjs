@@ -11,7 +11,7 @@ export const EXPECTED = Object.freeze({
   aivenService: "pg-22a3085",
   aivenHostSuffix: ".aivencloud.com",
   aivenCaCertificateId: "0e96af5a-5edf-4dcd-9dac-85baf1ab74a5",
-  // Kamatera staging: the dedicated `medveris-staging` cluster (loopback 127.0.0.1:5433 on the VM),
+  // Kamatera staging: the dedicated `medveris_staging` cluster (loopback 127.0.0.1:5433 on the VM),
   // reached through its own Workers VPC service on the shared Cloudflare Tunnel. Production's VPC
   // service (5432) must never be used by staging.
   kamateraVpcServiceId: "01a24845-d3b3-7061-a120-a56547cca881",
