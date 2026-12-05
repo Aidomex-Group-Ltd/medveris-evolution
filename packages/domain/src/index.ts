@@ -13,6 +13,7 @@ export * from "./subscription-interval.js";
 export * from "./currency.js";
 export * from "./price-catalogue.js";
 export * from "./facility-experience.js";
+export * from "./patient-workspace.js";
 export type EncounterState =
   | "planned"
   | "arrived"
