@@ -101,6 +101,7 @@ const VisitsPage = lazyPage(() => import("./pages/VisitsPage"), "VisitsPage");
 const WorkQueuePage = lazyPage(() => import("./pages/WorkQueuePage"), "WorkQueuePage");
 const PatientWorkspacePage = lazyPage(() => import("./pages/PatientWorkspacePage"), "PatientWorkspacePage");
 const PatientDiscoverPage = lazyPage(() => import("./pages/PatientWorkspacePage"), "PatientDiscoverPage");
+const NavAreaPage = lazyPage(() => import("./pages/NavAreaPage"), "NavAreaPage");
 const PointOfSalePage = lazyPage(() => import("./pages/PointOfSalePage"), "PointOfSalePage");
 const PriceListPage = lazyPage(() => import("./pages/PriceListPage"), "PriceListPage");
 const ReceiptPage = lazyPage(() => import("./pages/ReceiptPage"), "ReceiptPage");
@@ -171,6 +172,8 @@ export function App() {
         <Route path="drugshop" element={<ProtectedRoute onlyExperience="drugshop"><DrugshopDashboardPage /></ProtectedRoute>} />
         <Route path="drugshop/price-lists" element={<ProtectedRoute onlyExperience="drugshop" roles={["finance", "facility_admin"]}><PriceListManagerPage /></ProtectedRoute>} />
         <Route path="patients" element={<ProtectedRoute roles={["receptionist", "nurse", "clinician", "facility_admin"]}><PatientsPage /></ProtectedRoute>} />
+        <Route path="home" element={<Navigate to="/dashboard" replace />} />
+        <Route path="areas/:area" element={<ProtectedRoute staff><NavAreaPage /></ProtectedRoute>} />
         <Route path="patients/discover" element={<ProtectedRoute staff><PatientDiscoverPage /></ProtectedRoute>} />
         <Route path="patients/:key/workspace" element={<ProtectedRoute staff><PatientWorkspacePage /></ProtectedRoute>} />
         <Route path="queues" element={<ProtectedRoute roles={["receptionist", "nurse", "clinician", "facility_admin"]}><QueuesPage /></ProtectedRoute>} />

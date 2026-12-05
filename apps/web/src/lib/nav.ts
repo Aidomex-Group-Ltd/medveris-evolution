@@ -29,6 +29,9 @@ export type NavSectionId =
 
 export type MobileTabId = "home" | "care" | "analytics" | "knowledge" | "more";
 
+/** Phase 5 (DEC-06 A) primary areas. Rendered only when FEATURE_SIX_AREA_NAVIGATION is enabled. */
+export type NavAreaId = "home" | "patients" | "care" | "departments" | "finance" | "administration";
+
 export type NavSectionGroupId = "operations" | "management" | "intelligence";
 
 export type NavIconName =
@@ -119,7 +122,7 @@ export interface NavDestination {
 }
 
 export interface NavSection {
-  id: NavSectionId;
+  id: NavSectionId | NavAreaId;
   label: string;
   icon: NavIconName;
   /** Sidebar grouping; `null` renders above the first group (Dashboard). */
@@ -199,6 +202,11 @@ export const NAV_DESTINATIONS: readonly NavDestination[] = Object.freeze(
     roles: ["receptionist", "nurse", "clinician", "facility_admin"],
     activePrefixes: ["/visits", "/queues"],
     description: "Register a patient or search existing records", quickAction: true,
+  },
+  {
+    id: "patient-discover", label: "Find a patient", to: "/patients/discover", icon: "search", section: "reception", mobile: "care",
+    staffOnly: true, activePrefixes: ["/patients/discover"],
+    description: "Purpose-bound patient search and the patient workspace",
   },
   {
     id: "appointments", label: "Appointments", to: "/appointments", icon: "calendar", section: "reception", mobile: "care",
@@ -578,8 +586,8 @@ export function platformNavFor(me: MeResponse): readonly PlatformNavItem[] {
 }
 
 /** Backwards-compatible shape used by the shell. */
-export function navFor(me: MeResponse): { sections: VisibleNavSection[]; platform: readonly PlatformNavItem[] } {
-  return { sections: navSectionsFor(me), platform: platformNavFor(me) };
+export function navFor(me: MeResponse, options: { sixAreas?: boolean } = {}): { sections: VisibleNavSection[]; platform: readonly PlatformNavItem[] } {
+  return { sections: options.sixAreas ? navAreasFor(me) : navSectionsFor(me), platform: platformNavFor(me) };
 }
 
 export function navDestinationsFor(me: MeResponse): NavDestination[] {
@@ -630,4 +638,73 @@ export function activeSectionForPath(pathname: string): NavSectionId | undefined
 
 export function activeMobileTabForPath(pathname: string): MobileTabId {
   return activeDestination(pathname)?.mobile ?? "more";
+}
+
+// Six-area navigation (Phase 5, DEC-06 A step 1) -------------------------------------------------
+
+export interface NavArea {
+  id: NavAreaId;
+  label: string;
+  icon: NavIconName;
+  /** Area landing route. Home reuses the dashboard. */
+  to: string;
+}
+
+export const NAV_AREAS: readonly NavArea[] = Object.freeze([
+  { id: "home", label: "Home", icon: "home", to: "/dashboard" },
+  { id: "patients", label: "Patients", icon: "patients", to: "/areas/patients" },
+  { id: "care", label: "Care", icon: "care", to: "/areas/care" },
+  { id: "departments", label: "Departments", icon: "queues", to: "/areas/departments" },
+  { id: "finance", label: "Finance", icon: "finance", to: "/areas/finance" },
+  { id: "administration", label: "Administration", icon: "administration", to: "/areas/administration" },
+]);
+
+/**
+ * Every facility destination belongs to exactly one area. Destinations keep their existing URLs, so
+ * step 1 retires no route; `tests/unit/nav-six-area-parity.test.ts` proves every destination is mapped
+ * and that each role sees the same destinations in both models.
+ */
+export const DESTINATION_AREAS: Readonly<Record<string, NavAreaId>> = Object.freeze({
+  dashboard: "home", reports: "home", content: "home", ai: "home", "ai-chat": "home",
+  portal: "home", "portal-assistant": "home", "portal-consents": "home", "portal-access": "home", caregivers: "home", "content-patient": "home",
+  patients: "patients", "patient-discover": "patients", appointments: "patients", exchange: "patients",
+  "patient-merges": "patients", "caregiver-requests": "patients",
+  worklist: "care", emergency: "care", wards: "care", maternity: "care", theatre: "care", care: "care",
+  programmes: "care", telehealth: "care", devices: "care", "public-health": "care", ehmis: "care",
+  "theatre-queue": "departments", "procedure-room": "departments", diagnostics: "departments", radiology: "departments",
+  "laboratory-queue": "departments", "imaging-queue": "departments", pharmacy: "departments", "pharmacy-pos": "departments",
+  "pharmacy-queue": "departments", operations: "departments", inventory: "departments", procurement: "departments",
+  finance: "finance", pos: "finance", "price-list": "finance", payroll: "finance",
+  workspace: "administration", "provider-directory": "administration", promotions: "administration", admin: "administration",
+  organizations: "administration", credentials: "administration", documents: "administration", workforce: "administration",
+  "clinical-governance": "administration", "emergency-access-review": "administration", onboarding: "administration",
+  "onboarding-workflow": "administration", "catalogue-editor": "administration", subscription: "administration", security: "administration",
+});
+
+export function areaForDestination(item: NavDestination): NavAreaId {
+  const area = DESTINATION_AREAS[item.id];
+  if (!area) throw new Error(`Navigation destination ${item.id} has no six-area mapping`);
+  return area;
+}
+
+export function isNavAreaId(value: string): value is NavAreaId {
+  return NAV_AREAS.some((area) => area.id === value);
+}
+
+/** The six areas with the destinations this account may see. Drug shops keep their own shop navigation. */
+export function navAreasFor(me: MeResponse): VisibleNavSection[] {
+  if (facilityExperienceFor(me) === "drugshop") return sectionsFrom(DRUGSHOP_SECTIONS, DRUGSHOP_DESTINATIONS, me);
+  return NAV_AREAS
+    .map((area) => ({
+      id: area.id,
+      label: area.label,
+      icon: area.icon,
+      group: null,
+      items: NAV_DESTINATIONS.filter((item) => areaForDestination(item) === area.id && canSeeNavItem(item, me)),
+    }))
+    .filter((area) => area.items.length > 0);
+}
+
+export function areaDestinationsFor(me: MeResponse, area: NavAreaId): NavDestination[] {
+  return navDestinationsFor(me).filter((item) => DESTINATION_AREAS[item.id] === area);
 }
