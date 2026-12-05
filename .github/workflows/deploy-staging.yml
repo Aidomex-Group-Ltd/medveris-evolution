@@ -72,11 +72,10 @@ jobs:
           printf '%s\n' "$STAGING_RESEND_ENV" > "$dir/resend.env"
           echo "STAGING_SECRETS_FILE=$dir/secrets.env" >> "$GITHUB_ENV"
           echo "STAGING_RESEND_FILE=$dir/resend.env" >> "$GITHUB_ENV"
+        # The script now reads runner-local files created above from GitHub secrets,
+        # never a developer's ~/.config directory. Only missing Worker secrets are uploaded.
+        # Required GitHub secrets: CLOUDFLARE_DEPLOY_TOKEN, STAGING_SECRETS_ENV, STAGING_RESEND_ENV.
+        # Required Cloudflare resources: staging Hyperdrive configs, R2 bucket
+        # medveris-staging-uploads and the staging queues referenced by wrangler.jsonc.
       - name: Staging deployment gate
         run: npm run deploy:staging
-        env:
-          # The script now reads runner-local files created above from GitHub secrets,
-          # never a developer's ~/.config directory. Only missing Worker secrets are uploaded.
-          # Required GitHub secrets: CLOUDFLARE_DEPLOY_TOKEN, STAGING_SECRETS_ENV, STAGING_RESEND_ENV.
-          # Required Cloudflare resources: staging Hyperdrive configs, R2 bucket
-          # medveris-staging-uploads and the staging queues referenced by wrangler.jsonc.
