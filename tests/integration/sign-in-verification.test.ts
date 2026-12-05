@@ -8,6 +8,7 @@ import { loadConfig } from "../../apps/api/src/config.js";
 import { LocalMailSink } from "../../apps/api/src/lib/local-email.js";
 import { LocalStorage } from "../../apps/api/src/lib/local-storage.js";
 import type { AppDeps } from "../../apps/api/src/types.js";
+import { uniqueFacilityName } from "./support.js";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for sign-in verification tests");
@@ -79,7 +80,7 @@ async function emailedCodes(): Promise<string[]> {
 beforeAll(async () => {
   expect((await post("/api/v1/auth/register/facility", {
     legal: await legalAcceptance(),
-    email, password, givenName: "Synthetic", familyName: "SignIn", facilityName: "Synthetic Sign-in Clinic",
+    email, password, givenName: "Synthetic", familyName: "SignIn", facilityName: uniqueFacilityName("Synthetic Sign-in Clinic"),
   })).status).toBe(201);
   const login = await post("/api/v1/auth/login", { email, password });
   const session = await login.json() as any;

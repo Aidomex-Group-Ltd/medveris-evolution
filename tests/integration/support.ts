@@ -183,3 +183,16 @@ export function createHarness(label: string, options: HarnessOptions = {}) {
 
   return { app, sql, config, mailDir, json, login, call, expectOk, post, registerPatient, legalAcceptance };
 }
+
+/**
+ * Migration 161 derives a facility's three-letter patient-number prefix from the initials of the first three
+ * words of its name and resolves collisions by varying only the third letter, so each two-letter start has 26
+ * slots. Fixed test names ("Synthetic Second Clinic" -> SS?) exhaust that space after ~26 runs on one
+ * long-lived database. Two random leading words spread test tenants over 676 starts. Migration 161 itself is
+ * unchanged (DEC-07 deferred).
+ */
+export function uniqueFacilityName(label: string): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(4));
+  const word = (a: number, b: number) => String.fromCharCode(65 + (a % 26)) + String.fromCharCode(97 + (b % 26));
+  return `${word(bytes[0]!, bytes[1]!)} ${word(bytes[2]!, bytes[3]!)} ${label}`;
+}

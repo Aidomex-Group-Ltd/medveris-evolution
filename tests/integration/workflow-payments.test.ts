@@ -1,7 +1,7 @@
 import { createSign, generateKeyPairSync } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import { totpCode } from "@medveris/auth";
-import { KAMPALA_TENANT, createHarness, type Session } from "./support.js";
+import { KAMPALA_TENANT, createHarness, type Session, uniqueFacilityName } from "./support.js";
 
 const keys = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const yoPublicKey = keys.publicKey.export({ type: "spki", format: "pem" }).toString();
@@ -109,7 +109,7 @@ describe("onboarding and workspace restore", () => {
         legal: await h.legalAcceptance(),
         path: "independent",
         owner: { email, password: PASSWORD, givenName: "Synthetic", familyName: "LabOwner" },
-        workspace: { name: `Synthetic Diagnostic Laboratory ${run}`, workspaceKind: "service-unit", serviceCategory: "laboratory", ownership: "private-for-profit", levelStatus: "not-applicable", registrations: [] },
+        workspace: { name: uniqueFacilityName(`Synthetic Diagnostic Laboratory ${run}`), workspaceKind: "service-unit", serviceCategory: "laboratory", ownership: "private-for-profit", levelStatus: "not-applicable", registrations: [] },
       }),
     });
     const body = await h.json(response);

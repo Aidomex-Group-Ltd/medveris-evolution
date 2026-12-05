@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sha256Hex, totpCode } from "@medveris/auth";
 import { withContext } from "@medveris/db";
-import { createHarness, type Session } from "./support.js";
+import { createHarness, type Session, uniqueFacilityName } from "./support.js";
 
 /**
  * The platform reviewer side of optional licence documentation: a reviewer sees recorded
@@ -37,12 +37,14 @@ function cookieFrom(response: Response): string {
   return match.split(";")[0]!;
 }
 
+const licenceFacilityName = uniqueFacilityName(`Synthetic Licence Review ${run}`);
+
 beforeAll(async () => {
   const registrationResponse = await anonymous("/api/v1/auth/register/workspace", {
     path: "independent",
     owner: { email, password: PASSWORD, givenName: "Synthetic", familyName: "Licence Owner" },
     workspace: {
-      name: `Synthetic Licence Review ${run}`,
+      name: licenceFacilityName,
       workspaceKind: "service-unit",
       serviceCategory: "drug-shop",
       ownership: "private-for-profit",
@@ -95,7 +97,7 @@ describe("platform review of optional facility licences", () => {
     const view = await queue();
     const row = view.queue.find((item) => item.id === currentLicenceId);
     expect(row).toMatchObject({
-      facilityName: `Synthetic Licence Review ${run}`,
+      facilityName: licenceFacilityName,
       serviceCategory: "drug-shop",
       kind: "nda-drug-shop",
       identifier: `NDA-DS-${run}`,

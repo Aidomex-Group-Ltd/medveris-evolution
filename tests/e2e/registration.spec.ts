@@ -1,6 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test } from "./fixtures.js";
+import { uniqueFacilityName } from "./names.js";
 import { totpCode } from "../../packages/auth/src/index.js";
 
 async function latestLink(email: string, path: "/reset-password" | "/verify-email"): Promise<string> {
@@ -39,9 +40,10 @@ test("a new registrant verifies their email from the emailed link", async ({ pag
 });
 
 test("a user recovers a forgotten password from the sign-in page", async ({ page }) => {
+  const facilityName = uniqueFacilityName("Synthetic Recovery Clinic");
   const email = `recovery.${Date.now()}@example.test`;
   const registered = await page.request.post("/api/v1/auth/register/facility", {
-    data: { email, password: "Synthetic-Original-2026!", givenName: "Synthetic", familyName: "Recovery", facilityName: "Synthetic Recovery Clinic", legal: await legalAcceptance(page.request) },
+    data: { email, password: "Synthetic-Original-2026!", givenName: "Synthetic", familyName: "Recovery", facilityName, legal: await legalAcceptance(page.request) },
   });
   expect(registered.status()).toBe(201);
 
@@ -74,6 +76,7 @@ test("a reset link without a token offers to request a new one", async ({ page }
 });
 
 test("a visitor sets up an independent drug shop workspace without API errors", async ({ page }) => {
+  const facilityName = uniqueFacilityName("Synthetic E2E Drug Shop");
   const failures: string[] = [];
   page.on("response", (response) => {
     if (response.url().includes("/api/") && response.status() >= 400) failures.push(`${response.status()} ${new URL(response.url()).pathname}`);
@@ -87,7 +90,7 @@ test("a visitor sets up an independent drug shop workspace without API errors", 
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByText("Choose what kind of unit or service this is")).toBeVisible();
   await page.locator("#ws-unit-type").selectOption("drug-shop");
-  await page.locator("#ws-unit-name").fill("Synthetic E2E Drug Shop");
+  await page.locator("#ws-unit-name").fill(facilityName);
   await page.locator("#ws-unit-city").fill("Kampala");
   await page.getByRole("button", { name: "Continue" }).click();
 
@@ -101,7 +104,7 @@ test("a visitor sets up an independent drug shop workspace without API errors", 
   await page.locator("#ws-confirm").fill("Synthetic-Registration-2026!");
   await page.getByRole("button", { name: "Continue" }).click();
 
-  await expect(page.getByText("Synthetic E2E Drug Shop · Drug shop")).toBeVisible();
+  await expect(page.getByText(`${facilityName} · Drug shop`)).toBeVisible();
   await page.getByRole("button", { name: "Create workspace", exact: true }).click();
 
   await expect(page).toHaveURL(/\/mfa-setup(?:\?welcome=1)?$/);
@@ -110,6 +113,7 @@ test("a visitor sets up an independent drug shop workspace without API errors", 
 });
 
 test("an independent laboratory owner lands on the laboratory dashboard with unit navigation, then and at the next sign-in", async ({ page }) => {
+  const facilityName = uniqueFacilityName("Synthetic E2E Laboratory");
   const email = `lab.owner.${Date.now()}@example.test`;
   const password = "Synthetic-Laboratory-2026!";
   const failures: string[] = [];
@@ -119,7 +123,7 @@ test("an independent laboratory owner lands on the laboratory dashboard with uni
   await page.goto("/register?type=facility");
   await page.locator("#ws-path").selectOption("independent");
   await page.locator("#ws-unit-type").selectOption("laboratory");
-  await page.locator("#ws-unit-name").fill("Synthetic E2E Laboratory");
+  await page.locator("#ws-unit-name").fill(facilityName);
   await page.getByRole("button", { name: "Continue" }).click();
   await page.locator("#ws-given").fill("Synthetic");
   await page.locator("#ws-family").fill("LabOwner");
@@ -137,7 +141,7 @@ test("an independent laboratory owner lands on the laboratory dashboard with uni
   await page.getByRole("button", { name: /I have saved my codes/ }).click();
 
   await expect(page).toHaveURL(/\/dashboard$/);
-  await expect(page.getByRole("heading", { name: "Synthetic E2E Laboratory", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: facilityName, level: 1 })).toBeVisible();
   await expect(page.getByRole("link", { name: "Open laboratory queue" })).toBeVisible();
   const drawer = page.locator("#app-sidebar");
   if (!(await drawer.isVisible())) await page.getByRole("button", { name: "Open navigation" }).click();
@@ -164,7 +168,7 @@ test("an independent laboratory owner lands on the laboratory dashboard with uni
   await page.getByLabel("Verification code").fill(await totpCode(secret));
   await page.getByRole("button", { name: "Verify and continue" }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
-  await expect(page.getByRole("heading", { name: "Synthetic E2E Laboratory", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: facilityName, level: 1 })).toBeVisible();
   expect(failures).toEqual([]);
 });
 

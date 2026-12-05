@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { totpCode } from "@medveris/auth";
 import { createSql } from "@medveris/db";
-import { createHarness, type Session } from "./support.js";
+import { createHarness, type Session, uniqueFacilityName } from "./support.js";
 
 const h = createHarness("billing", { env: { BILLING_ENFORCEMENT: "enforce", USAGE_METERING: "true" } });
 const run = crypto.randomUUID().slice(0, 8);
@@ -60,7 +60,7 @@ beforeAll(async () => {
     path: "independent",
     owner: { email: ownerEmail, password: PASSWORD, givenName: "Synthetic", familyName: "BillOwner" },
     workspace: {
-      name: `Synthetic Billing Clinic ${run}`, workspaceKind: "facility", serviceCategory: "clinic",
+      name: uniqueFacilityName(`Synthetic Billing Clinic ${run}`), workspaceKind: "facility", serviceCategory: "clinic",
       ownership: "private-for-profit", levelStatus: "not-yet-assigned", registrations: [],
     },
   });

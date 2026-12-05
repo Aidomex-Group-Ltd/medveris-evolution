@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { totpCode } from "@medveris/auth";
 import { withContext } from "@medveris/db";
-import { createHarness, KAMPALA_TENANT, type Session } from "./support.js";
+import { createHarness, KAMPALA_TENANT, type Session, uniqueFacilityName } from "./support.js";
 import { assertStaffCapacity, staffSeatUsage } from "../../apps/api/src/services/capacity.js";
 
 const h = createHarness("invitations");
@@ -81,7 +81,7 @@ async function registerFacility(): Promise<{ admin: Session; tenantId: string }>
   const email = uniqueEmail("admin-b");
   const registered = await anonymous("/api/v1/auth/register/facility", {
     legal: await h.legalAcceptance(),
-    email, password: PASSWORD, givenName: "Synthetic", familyName: "Administrator", facilityName: "Synthetic Second Clinic",
+    email, password: PASSWORD, givenName: "Synthetic", familyName: "Administrator", facilityName: uniqueFacilityName("Synthetic Second Clinic"),
   });
   const body = await h.json(registered);
   expect(registered.status, JSON.stringify(body)).toBe(201);
