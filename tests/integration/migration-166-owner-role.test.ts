@@ -46,29 +46,68 @@ async function functionState(client: Client) {
   return rows;
 }
 
+/** What setup actually created, so cleanup only undoes those steps. */
+const created = { connected: false, role: false, membership: false, schemaGrants: false, ledgerGrant: false };
+
+/** PostgreSQL "undefined_object": the role or grant to undo is already gone. */
+const UNDEFINED_OBJECT = "42704";
+
+async function cleanup(): Promise<void> {
+  if (!created.connected) return;
+  const steps: Array<[keyof typeof created, string]> = [
+    ["ledgerGrant", `revoke all on schema_migrations from ${PROBE}`],
+    ["schemaGrants", `revoke all on schema public, app from ${PROBE}`],
+    ["membership", `revoke medveris_exchange from ${PROBE}`],
+    ["role", `drop role ${PROBE}`],
+  ];
+  const failures: unknown[] = [];
+  for (const [step, statement] of steps) {
+    if (!created[step]) continue;
+    try {
+      await admin.query(statement);
+    } catch (error) {
+      if ((error as { code?: string }).code !== UNDEFINED_OBJECT) failures.push(error);
+    }
+    created[step] = false;
+  }
+  try {
+    await admin.end();
+  } catch (error) {
+    failures.push(error);
+  }
+  created.connected = false;
+  if (failures.length) throw failures[0];
+}
+
 beforeAll(async () => {
   migration = (await loadMigrations()).find((m) => m.version === VERSION)!;
-  admin = new Client({ connectionString: adminUrl.toString() });
-  await admin.connect();
-  const { rows: [server] } = await admin.query<{ version: number }>("select current_setting('server_version_num')::int as version");
-  const version = server!.version;
-  await admin.query(`drop role if exists ${PROBE}`);
-  // A login role with only the hosted-style membership in medveris_exchange: it may SET ROLE but does
-  // not inherit the owner's privileges, exactly the condition that broke 166 on staging.
-  await admin.query(`create role ${PROBE} login nosuperuser nobypassrls ${version >= 160000 ? "" : "noinherit"} password '${PROBE_PASSWORD}'`);
-  await admin.query(`grant medveris_exchange to ${PROBE}${version >= 160000 ? " with inherit false, set true" : ""}`);
-  // The migrator's own schema rights (it creates functions in app), but nothing it would inherit from the owner.
-  await admin.query(`grant usage, create on schema public, app to ${PROBE}`);
-  await admin.query(`grant insert, select on schema_migrations to ${PROBE}`);
+  let ready = false;
+  try {
+    admin = new Client({ connectionString: adminUrl.toString() });
+    await admin.connect();
+    created.connected = true;
+    const { rows: [server] } = await admin.query<{ version: number }>("select current_setting('server_version_num')::int as version");
+    const version = server!.version;
+    // A login role with only the hosted-style membership in medveris_exchange: it may SET ROLE but does
+    // not inherit the owner's privileges, exactly the condition that broke 166 on staging.
+    await admin.query(`create role ${PROBE} login nosuperuser nobypassrls ${version >= 160000 ? "" : "noinherit"} password '${PROBE_PASSWORD}'`);
+    created.role = true;
+    await admin.query(`grant medveris_exchange to ${PROBE}${version >= 160000 ? " with inherit false, set true" : ""}`);
+    created.membership = true;
+    // The migrator's own schema rights (it creates functions in app), but nothing it would inherit from the owner.
+    await admin.query(`grant usage, create on schema public, app to ${PROBE}`);
+    created.schemaGrants = true;
+    await admin.query(`grant insert, select on schema_migrations to ${PROBE}`);
+    created.ledgerGrant = true;
+    ready = true;
+  } finally {
+    // A failed setup undoes only what it created; afterAll then has nothing left to do. The setup
+    // error is the one to report, so a cleanup failure here must not replace it.
+    if (!ready) await cleanup().catch(() => undefined);
+  }
 });
 
-afterAll(async () => {
-  await admin.query(`revoke all on schema_migrations from ${PROBE}`);
-  await admin.query(`revoke all on schema public, app from ${PROBE}`);
-  await admin.query(`revoke medveris_exchange from ${PROBE}`);
-  await admin.query(`drop role if exists ${PROBE}`);
-  await admin.end();
-});
+afterAll(cleanup);
 
 describe("migration 166 under a non-inheriting exchange membership", () => {
   it("contains a role switch that the runner's transaction-wrapper stripping keeps", () => {
