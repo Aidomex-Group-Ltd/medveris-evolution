@@ -1,9 +1,32 @@
 # Phase 0 — Enhancement decision register
 
 **Specification:** [`ENHANCEMENTS.md`](../../ENHANCEMENTS.md)
-**Status date:** 2026-12-03
-**Current status:** DEC-01, DEC-02 and DEC-04–DEC-10 remain pending; DEC-07 is deferred. DEC-03 is selected by user direction recorded 2026-12-04 with named Clinical/Operations/Security sign-off still pending. The prior log named Tom Developer based on user-reported delegation; that authority is unverified.
-**Scope:** Local enhancement planning only. This log does not authorize implementation of decision-dependent work, hosted migrations/backfills, staging, production, deployment, release, or merge.
+**Status date:** 2026-12-05
+**Current status:** DEC-01–DEC-06 and DEC-08–DEC-10 are **approved by the project owner** on 2026-12-05 (engineering recommendations accepted; see *Owner decision record 2026-12-05*). DEC-07 remains **deferred**. Independent per-discipline sign-offs named in each brief are not separately evidenced.
+**Scope:** The owner decision authorizes implementation of the dependent phases on the implementation branch and a pull request. It does not authorize hosted migrations/backfills, staging, production, deployment, release, or merge.
+
+## Owner decision record 2026-12-05
+
+The project owner (repository account `Aidomex-Group-Ltd`) instructed in an interactive Claude Code session on 2026-12-05 to *approve the engineering recommendations*, keep DEC-07 *deferred*, and ship as a *pull request only*. This record supersedes the pending status below for the listed decisions.
+
+| ID | Approved option | Approved by | Date | Evidence reference |
+|---|---|---|---|---|
+| DEC-01 | C — hybrid bridge; legacy role bundles authoritative until a recorded cut-over | Project owner | 2026-12-05 | Owner session instruction; this record |
+| DEC-02 | C — bounded combination: membership standing authority plus scoped, time-bound grants | Project owner | 2026-12-05 | Owner session instruction; this record |
+| DEC-03 | C — authoritative `department_id`, `routing_code` compatibility metadata | Project owner | 2026-12-05 | Confirms the 2026-12-04 selection |
+| DEC-04 | C — compatibility route strategy on the existing `public_id`; legacy patient and encounter links keep working and redirect | Project owner | 2026-12-05 | Owner session instruction; this record |
+| DEC-05 | A — facility-care invoice terms and service periods; SaaS subscriptions stay separate | Project owner | 2026-12-05 | Owner session instruction; this record |
+| DEC-06 | A — six areas, delivered in two steps (composed areas and redirects first, section retirement later) | Project owner | 2026-12-05 | Owner session instruction; this record |
+| DEC-07 | **Deferred** — no identifier option approved; migration 161 is preserved unchanged | Project owner | 2026-12-05 | Owner session instruction; this record |
+| DEC-08 | A — immutable `public_id` remains a resolvable legacy/system alias (no alias migration) | Project owner | 2026-12-05 | Owner session instruction; this record |
+| DEC-09 | B — patient-only financial accounts, with a recorded extension path for corporate/insurer payers | Project owner | 2026-12-05 | Owner session instruction; this record |
+| DEC-10 | A — a canonical invoice for every pharmacy sale | Project owner | 2026-12-05 | Owner session instruction; this record |
+
+Consequences:
+
+- Phase 3 work proceeds only where it needs no new identifier: workspace, discovery, visibility and merge redirects are keyed on the existing `public_id` and UUID. No identifier schema, generator, backfill or alias table is added.
+- New behaviour reaches users only behind feature flags that default off (Phase 7 rule).
+- Responsibility-based enforcement stays off by default (DEC-01 C: legacy remains authoritative until a recorded cut-over).
 
 ## Status reconciliation
 
@@ -12,6 +35,8 @@ The latest explicit user response selected **pending** for DEC-01–DEC-10 and *
 The user's earlier preference for the MVS format is a proposed product preference, not authorization to retain or extend the existing architecture. Migration `161_patient_identification.sql` already implements MVS behavior on the current baseline. Its existence and local synthetic-database test evidence do not resolve DEC-07.
 
 ## Current decision register
+
+The table below is the pre-2026-12-05 register and is retained for its option analysis; the owner decision record above is the current status.
 
 | ID | Exact decision and available options | Existing implementation affected | Consequences and implementation block | Required approver(s) | Required evidence | Dependencies | Current status |
 |---|---|---|---|---|---|---|---|
