@@ -5,6 +5,22 @@
 - **Authorization:** the project owner approved the DEC-01–06 and DEC-08–10 recommendations on 2026-12-05; DEC-07 stays deferred. Shipping is limited to **pull request only**: no merge, no deploy, no hosted migration.
 - **Release decision:** **not released.** Staging and production need separate, recorded authorization.
 
+## Release authorization
+
+Recorded 2026-12-05 from the project owner's instruction, verbatim in substance:
+
+> I, the project owner, authorize on 2026-12-05: merging PR #9, applying migration 175 to staging and then
+> production, and deploying to staging and then production, with FEATURE_UNIVERSAL_BILLING=false,
+> FEATURE_SIX_AREA_NAVIGATION=false, AUTHZ_ENFORCEMENT=off (production) / shadow (staging). This does NOT
+> authorize turning any switch on.
+
+Conditions attached by the owner:
+- Never print, log or commit a secret value; never overwrite or rotate an existing secret.
+- Never bypass a gate, check, test or required review; if a gate refuses, stop and report.
+- If any step fails, stop and do not continue to the next step.
+- Order: secrets → production environment protection → merge → staging (backup, rehearsal, migration 175,
+  deploy, verification) → production (backup, migration 175 before code, reviewed manual deploy, verification).
+
 ## Commits
 
 | Commit | Step |
