@@ -163,7 +163,7 @@ button, input, select, textarea { font: inherit; }
   padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
   transform: translateX(-100%);
   visibility: hidden;
-  transition: transform 0.24s ease, visibility 0.24s ease;
+  transition: transform 0.24s ease;
   z-index: 60;
   box-shadow: 18px 0 40px rgba(4, 20, 16, 0.28);
   overflow-y: auto;
