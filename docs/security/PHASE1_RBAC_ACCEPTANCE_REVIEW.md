@@ -251,6 +251,24 @@ existing local results, known limitations and the exact question that needs revi
 No approval, signature or endorsement is implied by this table. Enforcement stays disabled and no
 shadow record authorizes or denies a real clinical route.
 
+## Reviewer decision tracking (added 2026-12-05)
+
+The four independent review packages, the reviewer response template, the approval
+tracker and the reviewer invitations are prepared under `docs/governance/`:
+
+- docs/governance/PHASE1_SECURITY_APPROVAL.md (RBAC-REV-01, 02, 03, 05, 06, 08, 09)
+- docs/governance/PHASE1_PRODUCT_APPROVAL.md (RBAC-REV-04, 06, 07)
+- docs/governance/PHASE1_CLINICAL_APPROVAL.md (RBAC-REV-03, 07)
+- docs/governance/PHASE1_OPERATIONS_APPROVAL.md (RBAC-REV-08)
+- docs/governance/PHASE1_REVIEWER_RESPONSE_TEMPLATE.md
+- docs/governance/PHASE1_APPROVAL_TRACKER.md
+- docs/governance/reviewer-invitations/{security,product,clinical,operations}.md
+
+No reviewer identity, date or decision has been recorded. Every RBAC-REV row retains
+its `Pending` outcome until a documented reviewer response is received and transcribed
+into the table above and into the corresponding governance package. The four-role
+sign-off table remains blank until then.
+
 ## Remaining gaps before formal Phase 1 acceptance
 
 1. Independent reviewer names, roles, dates, outcomes and findings for RBAC-REV-01–09.
