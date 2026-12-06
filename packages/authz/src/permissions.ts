@@ -653,6 +653,16 @@ const contentEditorCore: Permission[] = [
   "content.source.manage",
 ];
 
+/**
+ * Facility administration, held by `facility_admin` and `owner` (who implies it). Never clinical authority:
+ * triage, encounter transitions, programme care, prescribing, signing and verification stay with qualified
+ * roles (`tests/unit/owner-capabilities.test.ts`).
+ *
+ * Not granted here although the live routes let these roles register patients and take payments:
+ * `patient.register`, `patient.lookup.exact` and `finance.payment.record` also gate bulk import/export in
+ * data-exchange.ts, which deliberately excludes administration. They need splitting before canonical
+ * enforcement is promoted for the reception and cashier routes.
+ */
 const adminCore: Permission[] = [
   "organization.membership.manage",
   "inventory.catalogue.read",
@@ -697,6 +707,7 @@ const adminCore: Permission[] = [
   "role_grant.request",
   "role_grant.approve",
   "privilege.review",
+  // Administrative care-team assignment (POST /admin/care-team); not a clinical act.
   "clinical.care_team.manage",
   "care_team.read",
   "audit.read",
@@ -830,18 +841,13 @@ const adminCore: Permission[] = [
   "patient.entry.read",
   "patient.resource.manage",
   "patient.resource.read",
-  "patient.transition.manage",
-  "patient.triage.complete.manage",
-  "patient.triage.manage",
   "pharmacy.lot.manage",
   "pharmacy.lot.read",
   "pharmacy.medication.read",
   "pharmacy.movement.manage",
   "pharmacy.resource.manage",
   "pharmacy.resource.read",
-  "programme.advance_care.manage",
   "programme.enrolment.read",
-  "programme.event.manage",
   "programme.programme.read",
   "programme.report.read",
   "programme.resource.read",
@@ -905,11 +911,9 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "patient.entry.read",
     "patient.resource.manage",
     "patient.resource.read",
-    "patient.transition.manage",
-    "patient.triage.complete.manage",
-    "patient.triage.manage",
   ],
-  nurse: [...clinicalRegisterDispense, ...nursingCore, ...clinicalGapCore, ...maternityInpatientCore, ...documentReadCore, "radiology.images.view",
+  // Triage and encounter transitions follow the live route predicate (nurse or clinician, reception.ts).
+  nurse: [...clinicalRegisterDispense, "patient.triage.manage", "patient.triage.complete.manage", "patient.transition.manage", ...nursingCore, ...clinicalGapCore, ...maternityInpatientCore, ...documentReadCore, "radiology.images.view",
     "emergency.access.activate",
     "emergency.access.revoke",
     "clinical.board.read",
@@ -951,7 +955,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "clinical.void.manage",
     "clinical.workflow.read",
   ],
-  clinician: [...clinicalRegisterDispense, ...clinicalCore, ...clinicalGapCore, ...maternityInpatientCore, ...documentReadCore, ...aiReadCore, "clinical.note.sign", "clinical.note.amend", "clinical.note.error", "clinical.note.void", "clinical.note.archive", "emergency.access.activate", "emergency.access.revoke", "diagnostic.result.validate", "radiology.images.view",
+  clinician: [...clinicalRegisterDispense, "patient.triage.manage", "patient.triage.complete.manage", "patient.transition.manage", ...clinicalCore, ...clinicalGapCore, ...maternityInpatientCore, ...documentReadCore, ...aiReadCore, "clinical.note.sign", "clinical.note.amend", "clinical.note.error", "clinical.note.void", "clinical.note.archive", "emergency.access.activate", "emergency.access.revoke", "diagnostic.result.validate", "radiology.images.view",
     "clinical.board.read",
     "clinical.consent.manage",
     "clinical.count.manage",
@@ -1172,9 +1176,6 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "patient.entry.read",
     "patient.resource.manage",
     "patient.resource.read",
-    "patient.transition.manage",
-    "patient.triage.complete.manage",
-    "patient.triage.manage",
   ],
   quality: [
     ...inventoryRead,
