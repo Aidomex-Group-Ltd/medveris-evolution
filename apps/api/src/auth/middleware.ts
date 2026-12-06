@@ -229,7 +229,11 @@ export async function withStaffActor<T>(c: Context<AppEnv>, fn: (tx: Tx) => Prom
 }
 
 export async function revokeCurrentSession(c: Context<AppEnv>): Promise<void> {
-  const auth = requireAuth(c);
+  const auth = c.get("auth");
+  if (!auth) {
+    clearSessionCookie(c);
+    return;
+  }
   await revokeSession(c.get("deps").sql, auth.session.id, "user-logout");
   clearSessionCookie(c);
   // Open live-update connections would otherwise run until their own expiry.

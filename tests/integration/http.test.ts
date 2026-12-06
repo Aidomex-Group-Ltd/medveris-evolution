@@ -128,6 +128,45 @@ describe("authentication and session controls", () => {
     expect(body.activeTenant.roles).toContain("clinician");
     expect(body.activeTenant.name).toContain("Kampala");
   });
+
+  it("logs out idempotently: valid, revoked, and no cookie", async () => {
+    const session = await login("clinician@medveris.local");
+
+    // Valid session: logout revokes session, clears cookie, returns ok
+    const logout1 = await fetchAs(session, "/api/v1/auth/logout", { method: "POST" });
+    expect(logout1.status).toBe(200);
+    expect((await json(logout1)).ok).toBe(true);
+    const setCookies1 = logout1.headers.getSetCookie?.() ?? [];
+    expect(setCookies1.some((c) => c.startsWith("mv_session=") && (/Max-Age=0/i.test(c) || /Expires=Thu, 01 Jan 1970/i.test(c)))).toBe(true);
+
+    // Old session cookie no longer works (revoked)
+    const meAfter = await app.fetch(new Request("http://localhost/api/v1/me", { headers: { cookie: session.cookie } }));
+    expect(meAfter.status).toBe(401);
+
+    // Revoked/expired session: logout still returns 200 and clears cookie
+    const logout2 = await fetchAs({ ...session }, "/api/v1/auth/logout", { method: "POST" });
+    expect(logout2.status).toBe(200);
+    expect((await json(logout2)).ok).toBe(true);
+
+    // No cookie at all: 200 ok
+    const logout3 = await app.fetch(new Request("http://localhost/api/v1/auth/logout", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+    }));
+    expect(logout3.status).toBe(200);
+    expect((await json(logout3)).ok).toBe(true);
+  });
+
+  it("logout CSRF: valid session requires CSRF header for mutating requests (logout is POST, CSRF enforced when auth present)", async () => {
+    const session = await login("clinician@medveris.local");
+    // POST logout with valid session but missing CSRF should be rejected by CSRF middleware
+    const logoutNoCsrf = await app.fetch(new Request("http://localhost/api/v1/auth/logout", {
+      method: "POST",
+      headers: { cookie: session.cookie, "content-type": "application/json" },
+    }));
+    expect(logoutNoCsrf.status).toBe(403);
+    expect((await json(logoutNoCsrf)).error.code).toBe("forbidden");
+  });
 });
 
 describe("authorization boundaries over HTTP", () => {
