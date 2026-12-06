@@ -499,3 +499,4 @@ export type {
   NonPermissionEndpoint,
   RouteBinding,
 } from "./matrix.js";
+export * from "./command.js";

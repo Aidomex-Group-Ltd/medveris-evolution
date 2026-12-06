@@ -8,7 +8,7 @@ export function RootGate() {
   // The operator console is an internal surface on its own hostname: never a marketing page and
   // never a public sign-up. ProtectedRoute turns an anonymous visit into a sign-in that returns
   // to this console, and a signed-in account without a platform role is refused there.
-  if (isOperatorConsoleHost()) return <Navigate to="/platform-observability" replace />;
+  if (isOperatorConsoleHost()) return <Navigate to="/command" replace />;
   if (loading) return null;
   if (me) return <Navigate to="/dashboard" replace />;
   return <LandingPage />;

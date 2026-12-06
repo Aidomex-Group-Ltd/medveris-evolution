@@ -17,6 +17,7 @@ const GUARD_MARKERS = [
   "withReviewerActor",
   "loadAuthContext",
   "verifyIntegratorToken",
+  "requireCommand",
 ];
 
 /** Public surfaces, documented in the authorization matrix exemptions with their compensating controls. */
@@ -29,6 +30,18 @@ const PUBLIC_ROUTE_FILES: Record<string, RegExp[]> = {
 const routeFiles = readdirSync(ROUTES_DIR).filter((name) => name.endsWith(".ts")).sort();
 
 describe("route authorization coverage", () => {
+  it("guards every Command Centre handler individually", () => {
+    const source = readFileSync(join(ROUTES_DIR, "command.ts"), "utf8");
+    const handlers = source.split(/\n(?=commandRoutes\.(?:get|post|put|patch|delete)\()/).slice(1);
+    expect(handlers.length).toBeGreaterThanOrEqual(30);
+    // The status probe reports the signed-out state; sign-out only revokes the caller's own session.
+    const selfOnly = ['commandRoutes.get("/command/auth/status"', 'commandRoutes.post("/command/auth/sign-out"'];
+    for (const handler of handlers) {
+      if (selfOnly.some((prefix) => handler.startsWith(prefix))) continue;
+      expect(/requireCommand\(|assertAssurance\(/.test(handler), handler.split("\n")[0]).toBe(true);
+    }
+  });
+
   it("inventories the expected route surface", () => {
     expect(routeFiles.length).toBeGreaterThanOrEqual(50);
   });

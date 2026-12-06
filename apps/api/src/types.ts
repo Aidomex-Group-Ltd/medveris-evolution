@@ -147,6 +147,8 @@ export interface AppDeps {
   fxProvider?: FxProvider | null;
   /** Cloudflare observability proxy; absent means one is built from `config.cloudflare` per request. */
   cloudflareObservability?: CloudflareObservabilityClient | null;
+  /** Command Centre telemetry client; injectable for tests. */
+  commandTelemetry?: import("./command/telemetry.js").CommandTelemetryClient | null;
 }
 
 export interface AppVariables {
