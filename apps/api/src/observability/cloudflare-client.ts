@@ -70,7 +70,7 @@ export class CloudflareObservabilityError extends Error {
   }
 }
 
-type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
+export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
 export interface CloudflareClientOptions {
   config: CloudflareObservabilityConfig;
@@ -124,10 +124,10 @@ export interface TraceSpanSummary {
 }
 
 export class CloudflareObservabilityClient {
-  private readonly config: CloudflareObservabilityConfig;
-  private readonly fetchImpl: FetchLike;
-  private readonly now: () => number;
-  private readonly cache: TtlCache;
+  protected readonly config: CloudflareObservabilityConfig;
+  protected readonly fetchImpl: FetchLike;
+  protected readonly now: () => number;
+  protected readonly cache: TtlCache;
 
   constructor(options: CloudflareClientOptions) {
     this.config = options.config;
@@ -154,7 +154,7 @@ export class CloudflareObservabilityClient {
    * On failure the last good response is served with `stale: true` so the operator still sees
    * the previous snapshot rather than an empty page.
    */
-  private async cached<T>(
+  protected async cached<T>(
     key: string,
     span: ObservabilitySpan,
     fetcher: (range: TimeRange) => Promise<T>,
@@ -215,14 +215,19 @@ export class CloudflareObservabilityClient {
     };
   }
 
-  private requireAuth(): { token: string; accountId: string } {
+  protected requireAuth(): { token: string; accountId: string } {
     if (!this.isConfigured() || !this.config.apiToken || !this.config.accountId) {
       throw new CloudflareObservabilityError("Cloudflare observability is not configured", "not_configured");
     }
     return { token: this.config.apiToken, accountId: this.config.accountId };
   }
 
-  private async restGet<T>(path: string, signal?: AbortSignal): Promise<T> {
+  protected async restGet<T>(path: string, signal?: AbortSignal): Promise<T> {
+    return this.rest<T>("GET", path, undefined, signal);
+  }
+
+  /** REST call; only read endpoints are reachable (GET, or POST to query endpoints that change nothing). */
+  protected async rest<T>(method: "GET" | "POST" | "DELETE", path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
     const { token } = this.requireAuth();
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.config.timeoutMs);
@@ -230,8 +235,13 @@ export class CloudflareObservabilityClient {
     signal?.addEventListener("abort", onAbort, { once: true });
     try {
       const response = await this.fetchImpl(`${CF_API}${path}`, {
-        method: "GET",
-        headers: { authorization: `Bearer ${token}`, accept: "application/json" },
+        method,
+        headers: {
+          authorization: `Bearer ${token}`,
+          accept: "application/json",
+          ...(body === undefined ? {} : { "content-type": "application/json" }),
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         signal: controller.signal,
       });
       if (response.status === 429) {
@@ -239,15 +249,18 @@ export class CloudflareObservabilityClient {
         throw new CloudflareObservabilityError(retry ? `Rate limited; retry after ${retry}s` : "Rate limited", "rate_limited");
       }
       if (response.status === 401 || response.status === 403) {
-        throw new CloudflareObservabilityError("Cloudflare rejected the API token", "unauthorized");
+        throw new CloudflareObservabilityError(`Cloudflare rejected the API token for this endpoint (HTTP ${response.status}); the token may lack the required read permission`, "unauthorized");
       }
-      if (!response.ok) throw new CloudflareObservabilityError(`Cloudflare returned HTTP ${response.status}`, "upstream");
-      const body = (await response.json()) as { success?: boolean; result?: T; errors?: Array<{ message?: string }> };
-      if (body.success === false) {
-        const message = body.errors?.[0]?.message ?? "Cloudflare reported an error";
+      if (!response.ok) {
+        const detail = await response.json().then((payload: { errors?: Array<{ message?: string }> }) => payload.errors?.[0]?.message ?? "", () => "");
+        throw new CloudflareObservabilityError(`Cloudflare returned HTTP ${response.status}${detail ? `: ${String(detail).slice(0, 200)}` : ""}`, "upstream");
+      }
+      const payload = (await response.json()) as { success?: boolean; result?: T; errors?: Array<{ message?: string }> };
+      if (payload.success === false) {
+        const message = payload.errors?.[0]?.message ?? "Cloudflare reported an error";
         throw new CloudflareObservabilityError(message, "upstream");
       }
-      return body.result as T;
+      return payload.result as T;
     } catch (error) {
       if (error instanceof CloudflareObservabilityError) throw error;
       if (signal?.aborted) throw error;
@@ -259,7 +272,7 @@ export class CloudflareObservabilityClient {
     }
   }
 
-  private async graphql<T>(query: string, variables: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
+  protected async graphql<T>(query: string, variables: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
     const { token } = this.requireAuth();
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.config.timeoutMs);

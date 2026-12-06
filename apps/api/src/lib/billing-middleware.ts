@@ -88,8 +88,17 @@ export function isAllowlistedWhileRestricted(method: string, path: string): bool
  * Read access, authentication/session, subscription recovery/payment, public callbacks and health checks
  * remain available. Backend enforcement is authoritative (UI restrictions are not sufficient).
  */
+/**
+ * The Command Centre (/api/v1/command/*) is an internal operator plane: facility subscriptions,
+ * trials and usage metering never apply to it (its access is operator RBAC only).
+ */
+export function isCommandPlanePath(path: string): boolean {
+  return path === "/api/v1/command" || path.startsWith("/api/v1/command/");
+}
+
 export function subscriptionGuard(): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
+    if (isCommandPlanePath(c.req.path)) return next();
     const deps = c.get("deps");
     const auth = c.get("auth");
     if (deps?.config.billing.enforcement === "enforce" && auth?.activeTenant) {
@@ -126,6 +135,7 @@ function byteLength(value: string | null): number {
  */
 export function usageMeter(): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
+    if (isCommandPlanePath(c.req.path)) return next();
     const started = performance.now();
     await next();
     const deps = c.get("deps");

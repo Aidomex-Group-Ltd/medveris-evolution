@@ -242,6 +242,20 @@ try {
     `;
     await tx`select set_config('app.platform_roles_bootstrap', 'false', true)`;
 
+    // Command Centre (migration 179): the synthetic operator is also its Platform Owner, so the
+    // operator console can be exercised end to end. Synthetic environments only (see above).
+    await setLocalContext(tx, { actorKind: "system" });
+    await tx`
+      insert into command_operators (user_id, status, source, decided_at, decision_note)
+      values (${users.reviewer}, 'active', 'bootstrap', now(), 'Synthetic seed operator')
+      on conflict (user_id) do update set status = 'active', updated_at = now()
+    `;
+    await tx`
+      insert into command_operator_roles (user_id, role_key, reason)
+      values (${users.reviewer}, 'platform_owner', 'Synthetic seed operator')
+      on conflict (user_id, role_key) where revoked_at is null do nothing
+    `;
+
     // Billing/catalogue bootstrap in disposable synthetic environments uses a system actor context
     // so RLS-protected platform/account records can be created deterministically.
     await setLocalContext(tx, { actorKind: "system", userId: users.reviewer, platformRole: "platform_operator" });

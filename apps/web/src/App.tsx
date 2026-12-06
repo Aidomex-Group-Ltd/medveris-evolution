@@ -27,6 +27,7 @@ function lazyPage<K extends string>(load: () => Promise<Record<K, ComponentType>
   };
 }
 
+const CommandApp = lazy(() => import("./command/CommandApp"));
 const ForgotPasswordPage = lazyPage(() => import("./pages/ForgotPasswordPage"), "ForgotPasswordPage");
 const ResetPasswordPage = lazyPage(() => import("./pages/ResetPasswordPage"), "ResetPasswordPage");
 const VerifyEmailPage = lazyPage(() => import("./pages/VerifyEmailPage"), "VerifyEmailPage");
@@ -145,6 +146,16 @@ function NotFoundPage() {
   );
 }
 
+/** The Command Centre runs on its own hostname in production; the public site redirects there. */
+function CommandEntry() {
+  const host = window.location.hostname.toLowerCase();
+  if (host === "medveris.online" || host === "www.medveris.online") {
+    window.location.replace(`https://observability.medveris.online${window.location.pathname}${window.location.hash}`);
+    return null;
+  }
+  return <Suspense fallback={null}><CommandApp /></Suspense>;
+}
+
 export function App() {
   return (
     <Routes>
@@ -167,6 +178,8 @@ export function App() {
       <Route path="/facility-staff" element={<FacilityStaffPage />} />
       <Route path="/directory" element={<DirectoryPage />} />
       <Route path="/directory/:publicId" element={<DirectoryDetailPage />} />
+      {/* Medveris Command Centre: its own application on observability.medveris.online. */}
+      <Route path="/command/*" element={<CommandEntry />} />
       <Route path="/" element={<RootGate />} />
       <Route element={<ProtectedRoute><AppShell /></ProtectedRoute>}>
         <Route path="dashboard" element={<DashboardEntry />} />

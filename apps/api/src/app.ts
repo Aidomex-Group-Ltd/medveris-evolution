@@ -58,6 +58,7 @@ import { realtimeRoutes } from "./routes/realtime.js";
 import { opsRoutes } from "./routes/ops.js";
 import { platformObservabilityRoutes } from "./routes/platform-observability.js";
 import { supportCenterRoutes } from "./routes/support-center.js";
+import { commandRoutes } from "./routes/command.js";
 import { workspaceRoutes } from "./routes/workspace.js";
 import { organizationsRoutes } from "./routes/organizations.js";
 import { procurementRoutes } from "./routes/procurement.js";
@@ -72,7 +73,7 @@ import { paymentCallbackRoutes } from "./routes/payment-callbacks.js";
 import { billingRoutes } from "./routes/billing.js";
 import { subscriptionCheckoutRoutes } from "./routes/subscription-checkout.js";
 import { notificationRoutes } from "./routes/notifications.js";
-import { subscriptionGuard, usageMeter } from "./lib/billing-middleware.js";
+import { isCommandPlanePath, subscriptionGuard, usageMeter } from "./lib/billing-middleware.js";
 import { facilityLogoRoutes } from "./routes/facility-logo.js";
 import { legalRoutes } from "./routes/legal.js";
 import { dataExchangeRoutes } from "./routes/data-exchange.js";
@@ -120,7 +121,7 @@ function tenantWriteGuard(): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     const auth = c.get("auth");
     const shards = c.get("deps")?.shards;
-    if (auth?.activeTenant && shards && MUTATING.has(c.req.method) && !FREEZE_EXEMPT.some((pattern) => pattern.test(c.req.path))) {
+    if (auth?.activeTenant && shards && MUTATING.has(c.req.method) && !isCommandPlanePath(c.req.path) && !FREEZE_EXEMPT.some((pattern) => pattern.test(c.req.path))) {
       const decision = shards.resolve(auth.activeTenant.id, auth.activeTenant.shard ?? null);
       if (!decision.writable) {
         c.header("retry-after", "60");
@@ -262,6 +263,7 @@ export function createApp(deps: AppBaseDeps): Hono<AppEnv> {
   app.route("/api/v1", opsRoutes);
   app.route("/api/v1", platformObservabilityRoutes);
   app.route("/api/v1", supportCenterRoutes);
+  app.route("/api/v1", commandRoutes);
 
   app.notFound((c) => {
     if (isFhirPath(c.req.path)) {

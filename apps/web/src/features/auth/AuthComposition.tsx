@@ -45,12 +45,12 @@ export function AuthComposition() {
 
   useEffect(() => {
     if (!me) return;
-    navigate(operatorConsole ? returnTo ?? "/platform-observability" : destination(me, role, returnTo), { replace: true });
+    navigate(operatorConsole ? returnTo ?? "/command" : destination(me, role, returnTo), { replace: true });
   }, [me, role, returnTo, navigate, operatorConsole]);
 
-  const title = operatorConsole ? "Platform operator sign-in" : mode === "signin" ? "Welcome back" : "Create your account";
+  const title = operatorConsole ? "Medveris Command Centre sign-in" : mode === "signin" ? "Welcome back" : "Create your account";
   const subtitle = operatorConsole
-    ? "This console is restricted to MedVeris platform operators. Sign in with an authorized operator account."
+    ? "Sign in with your Medveris identity. Command Centre access is granted separately to approved Medveris personnel; you can request it after signing in."
     : mode === "signin"
       ? role === "provider"
         ? "Sign in to your healthcare or facility account."
