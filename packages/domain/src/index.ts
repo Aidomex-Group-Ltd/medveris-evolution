@@ -15,6 +15,7 @@ export * from "./price-catalogue.js";
 export * from "./facility-experience.js";
 export * from "./patient-workspace.js";
 export * from "./care-billing.js";
+export * from "./department-workflow.js";
 export type EncounterState =
   | "planned"
   | "arrived"

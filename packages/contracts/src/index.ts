@@ -1182,6 +1182,24 @@ export const departmentRequestTransitionSchema = z.object({
   note: z.string().trim().max(4000).optional().or(z.literal("")),
 });
 
+/** Set a department's operational stage (spec §5); clinical facts are never settable here. */
+export const departmentRequestStageSchema = z.object({
+  stage: z.string().trim().regex(/^[a-z][a-z-]{1,40}$/),
+  expectedVersion: z.number().int().min(1),
+});
+
+/** Link the patient's invoice that pays for the requested service (spec §7.4). */
+export const departmentRequestInvoiceSchema = z.object({
+  invoiceId: uuidSchema.nullable(),
+  expectedVersion: z.number().int().min(1),
+});
+
+/** Finance or administrator override of pay-before-service for one routine request. */
+export const departmentRequestPaymentOverrideSchema = z.object({
+  reason: z.string().trim().min(3).max(1000),
+  expectedVersion: z.number().int().min(1),
+});
+
 export const departmentRequestAssignSchema = z.object({
   expectedVersion: z.number().int().min(1),
   assigneeUserId: uuidSchema.nullable(),

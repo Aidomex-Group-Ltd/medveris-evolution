@@ -41,6 +41,7 @@ import { writeAudit, writeOutbox } from "../lib/audit.js";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../lib/errors.js";
 import { ensureMatch, parseJson, parseQuery } from "../lib/http.js";
 import { idempotencyKey, uniqueViolation } from "../lib/idempotency.js";
+import { loadPrepaymentPolicy, presentProgress, requestProgressSelect } from "./department-requests.js";
 import type { AppEnv } from "../types.js";
 
 export const workflowRoutes = new Hono<AppEnv>();
@@ -522,7 +523,8 @@ workflowRoutes.get("/work-queues/:department", async (c) => {
       select r.id, r.patient_id, r.department_id, r.routing_code, r.request_kind, r.description, r.priority,
              r.status, r.due_at, r.assigned_to, r.version, r.created_at,
              p.public_id, p.patient_number, p.given_name, p.family_name,
-             (r.due_at is not null and r.due_at < now()) as overdue
+             (r.due_at is not null and r.due_at < now()) as overdue,
+             ${requestProgressSelect(tx)}
         from department_requests r
         join patients p on p.id = r.patient_id
        where r.tenant_id = ${tenantId} and r.routing_code = any(${routingCodes}::text[])
@@ -532,7 +534,7 @@ workflowRoutes.get("/work-queues/:department", async (c) => {
        limit ${query.limit}
     `;
     await writeAudit(tx, c.get("deps").config, requestAudit(c, "work-queue.read", { resourceType: "WorkQueue", metadata: { department, status: query.status, count: found.length } }));
-    return { found, departmentRequests };
+    return { found, departmentRequests, policy: await loadPrepaymentPolicy(tx, c, tenantId) };
   });
   const showReason = canReadClinical(actor) || canWorkQueue(actor, department);
   return c.json({
@@ -551,6 +553,7 @@ workflowRoutes.get("/work-queues/:department", async (c) => {
       version: Number(row.version),
       createdAt: row.createdAt,
       patient: { id: row.patientId, publicId: row.publicId, patientNumber: row.patientNumber, givenName: row.givenName, familyName: row.familyName },
+      ...presentProgress(row as unknown as Record<string, unknown>, rows.policy),
     })),
     items: rows.found.map((row) => ({
       ...present(row as unknown as RecommendationRow, actor),

@@ -3,7 +3,10 @@ import {
   departmentQueueQuerySchema,
   departmentRequestAssignSchema,
   departmentRequestCreateSchema,
+  departmentRequestInvoiceSchema,
+  departmentRequestPaymentOverrideSchema,
   departmentRequestQuerySchema,
+  departmentRequestStageSchema,
   departmentRequestTransitionSchema,
   departmentRequestUpdateSchema,
   uuidSchema,
@@ -20,7 +23,15 @@ import {
   assertDepartmentRequestTransition,
   departmentRequestIsOverdue,
   departmentRequestNeedsEscalation,
+  departmentStageLabel,
   OPEN_DEPARTMENT_REQUEST_STATUSES,
+  paymentClearance,
+  paymentClearanceBlocksStart,
+  paymentClearanceMessage,
+  resolveStage,
+  SERVICE_START_STATUSES,
+  stagesFor,
+  type PaymentClearance,
   type DepartmentRequestActor,
   type DepartmentRequestRoutingCode,
   type DepartmentRequestStatus,
@@ -77,8 +88,68 @@ const REQUEST_SELECT = (tx: Tx) => tx`
   assignee.display_name as assignee_name,
   assigner.display_name as assigned_by_name,
   p.public_id, p.patient_number, p.given_name, p.family_name,
-  e.state as encounter_state
+  e.state as encounter_state,
+  ${requestProgressSelect(tx)}
 `;
+
+/**
+ * Stage, clinical-progress and payment columns for a request aliased `r`. Shared with the work
+ * queue (workflow.ts) so both views label and gate a request the same way.
+ */
+export const requestProgressSelect = (tx: Tx) => tx`
+  r.invoice_id, r.stage, r.payment_clearance, r.payment_clearance_note, r.payment_cleared_at,
+  (select so.status from service_orders so where so.id = r.service_order_id and so.tenant_id = r.tenant_id) as order_status,
+  (select rr.status from radiology_reports rr
+    where rr.order_id = r.service_order_id and rr.tenant_id = r.tenant_id and rr.status <> 'cancelled'
+    order by case rr.status when 'final' then 0 when 'corrected' then 0 when 'preliminary' then 1 else 2 end, rr.created_at desc
+    limit 1) as report_status,
+  (select bool_and(exists (select 1 from lab_results lr where lr.order_item_id = i.id and lr.status = 'final'))
+     from service_order_items i
+    where i.order_id = r.service_order_id and i.tenant_id = r.tenant_id and i.status <> 'cancelled') as results_final,
+  (select to_jsonb(f) from app.department_request_payment_facts(r.id) f) as payment_facts
+`;
+
+/**
+ * Pay-before-service policy (spec §7). It applies only when universal care billing is switched on;
+ * with the switch off, no department waits for payment and nothing changes for existing facilities.
+ */
+interface PrepaymentPolicy {
+  routingCodes: readonly string[];
+  depositPercent: number;
+}
+
+const NO_PREPAYMENT: PrepaymentPolicy = Object.freeze({ routingCodes: [], depositPercent: 0 });
+
+export async function loadPrepaymentPolicy(tx: Tx, c: Context<AppEnv>, tenantId: string): Promise<PrepaymentPolicy> {
+  if (!c.get("deps").config.features.universalBilling) return NO_PREPAYMENT;
+  const [row] = await tx`
+    select prepayment_routing_codes, deposit_percent::float8 as deposit_percent
+      from facility_billing_settings where tenant_id = ${tenantId}
+  `;
+  if (!row) return NO_PREPAYMENT;
+  return { routingCodes: (row.prepaymentRoutingCodes as string[]) ?? [], depositPercent: Number(row.depositPercent ?? 0) };
+}
+
+/** The client camel-cases jsonb keys too, so the function's snake_case columns arrive camelCased. */
+interface PaymentFacts { invoiceTotal: number | string; invoicePaid: number | string; currency: string; invoiceStatus: string }
+
+function clearanceOf(row: Record<string, unknown>, policy: PrepaymentPolicy): PaymentClearance {
+  const facts = (row.paymentFacts as PaymentFacts | null) ?? null;
+  const total = Number(facts?.invoiceTotal);
+  const paid = Number(facts?.invoicePaid);
+  // A void invoice or unreadable amounts never clear a request: fail closed to "no-invoice".
+  const invoice = facts && facts.invoiceStatus !== "void" && Number.isFinite(total) && Number.isFinite(paid)
+    ? { total, paid, currency: facts.currency }
+    : null;
+  return paymentClearance({
+    routingCode: String(row.routingCode),
+    priority: String(row.priority),
+    prepaymentRoutingCodes: policy.routingCodes,
+    depositPercent: policy.depositPercent,
+    invoice,
+    overridden: row.paymentClearance === "overridden",
+  });
+}
 
 interface RequestRow {
   id: string;
@@ -140,7 +211,7 @@ function transitionActor(actorContext: ActorContext, row: RequestRow, to: Depart
 }
 
 /** Overdue and escalation flags are computed, never stored, so every consumer agrees. */
-function present(row: Record<string, unknown>, now = new Date()) {
+function present(row: Record<string, unknown>, now = new Date(), policy?: PrepaymentPolicy) {
   const status = String(row.status);
   const dueAt = (row.dueAt as string | null) ?? null;
   return {
@@ -176,6 +247,7 @@ function present(row: Record<string, unknown>, now = new Date()) {
     priority: row.priority,
     status,
     statusNote: row.statusNote ?? null,
+    ...presentProgress(row, policy),
     assignedTo: row.assignedTo ?? null,
     assigneeName: row.assigneeName ?? null,
     assignedBy: row.assignedBy ?? null,
@@ -192,6 +264,32 @@ function present(row: Record<string, unknown>, now = new Date()) {
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     completedAt: row.completedAt ?? null,
+  };
+}
+
+/** Stage label, stages and payment clearance; payment is null when no policy was loaded. */
+export function presentProgress(row: Record<string, unknown>, policy?: PrepaymentPolicy) {
+  const status = String(row.status);
+  const clearance = policy ? clearanceOf(row, policy) : null;
+  return {
+    stage: row.stage ?? null,
+    stageLabel: departmentStageLabel({
+      routingCode: String(row.routingCode), status, stage: (row.stage as string | null) ?? null,
+      clinical: {
+        orderStatus: (row.orderStatus as string | null) ?? null,
+        reportStatus: (row.reportStatus as string | null) ?? null,
+        resultsFinal: (row.resultsFinal as boolean | null) ?? null,
+      },
+    }),
+    stages: stagesFor(String(row.routingCode)).map((stage) => ({ code: stage.code, label: stage.label, status: stage.status })),
+    invoiceId: row.invoiceId ?? null,
+    // Only the clearance outcome is shown: department staff never see invoice amounts here.
+    payment: clearance === null ? null : {
+      clearance,
+      blocksStart: paymentClearanceBlocksStart(clearance),
+      note: row.paymentClearance === "overridden" ? (row.paymentClearanceNote ?? null) : null,
+      clearedAt: row.paymentClearedAt ?? null,
+    },
   };
 }
 
@@ -214,7 +312,8 @@ async function loadRequest(tx: Tx, tenantId: string, id: string, lock = false): 
 
 async function recordEvent(tx: Tx, c: Context<AppEnv>, input: {
   requestId: string;
-  event: "created" | "status-changed" | "assigned" | "reassigned" | "priority-changed" | "due-date-changed" | "note" | "escalated";
+  event: "created" | "status-changed" | "assigned" | "reassigned" | "priority-changed" | "due-date-changed" | "note" | "escalated"
+    | "stage-changed" | "invoice-linked" | "payment-overridden" | "payment-bypassed";
   fromStatus?: string | null;
   toStatus?: string | null;
   note?: string | null;
@@ -243,6 +342,47 @@ async function requireActiveAssignee(tx: Tx, tenantId: string, userId: string) {
   `;
   return requireRows(rows, "The assignee is not active staff in this facility");
 }
+
+/**
+ * Pay before service: starting or completing the work needs payment clearance when the facility
+ * requires it for this department. Returns true when an urgent or emergency request goes ahead
+ * unpaid, so the caller records the bypass after its own update.
+ */
+async function requirePaymentClearance(
+  tx: Tx, c: Context<AppEnv>, tenantId: string, row: RequestRow, from: DepartmentRequestStatus, to: DepartmentRequestStatus,
+): Promise<boolean> {
+  if (!SERVICE_START_STATUSES.includes(to) || from === "in-progress") return false;
+  const policy = await loadPrepaymentPolicy(tx, c, tenantId);
+  const clearance = clearanceOf(row as unknown as Record<string, unknown>, policy);
+  if (paymentClearanceBlocksStart(clearance)) throw new ValidationError(paymentClearanceMessage(clearance, policy.depositPercent));
+  return clearance === "urgent-bypass" && row.paymentClearance == null;
+}
+
+async function recordUrgentBypass(tx: Tx, c: Context<AppEnv>, tenantId: string, row: RequestRow): Promise<void> {
+  await tx`
+    update department_requests
+       set payment_clearance = 'urgent-bypass', payment_cleared_at = now(), payment_cleared_by = ${c.get("auth")!.user.id}
+     where id = ${row.id} and tenant_id = ${tenantId} and payment_clearance is null
+  `;
+  await recordEvent(tx, c, { requestId: row.id, event: "payment-bypassed", changes: { priority: row.priority } });
+  await writeAudit(tx, c.get("deps").config, requestAudit(c, "department.request.payment.bypass", {
+    subjectPatientId: String(row.patientId), resourceType: "DepartmentRequest", resourceId: row.id,
+    metadata: { priority: row.priority, routingCode: row.routingCode, invoiceId: row.invoiceId ?? null },
+  }));
+}
+
+/** A stage survives a status change only while it still describes the new status. */
+function stageAfterStatus(row: RequestRow, to: DepartmentRequestStatus): string | null {
+  const current = (row.stage as string | null) ?? null;
+  if (!current) return null;
+  const stage = stagesFor(String(row.routingCode)).find((candidate) => candidate.code === current);
+  return stage && stage.status === to ? current : null;
+}
+
+/** Finance, the front desk and administrators handle invoices; RLS lets only them read invoices. */
+const INVOICE_LINK_ROLES = ["finance", "facility_admin", "receptionist"] as const;
+/** Owner decision 2026-12-06: finance and facility administrators (owners imply admin) may override. */
+const PAYMENT_OVERRIDE_ROLES = ["finance", "facility_admin"] as const;
 
 departmentRequestRoutes.post("/department-requests", async (c) => {
   requireStaff(c);
@@ -390,8 +530,9 @@ departmentRequestRoutes.get("/department-requests", async (c) => {
               r.due_at nulls last, r.created_at desc
      limit ${query.limit}
   `);
+  const policy = await withStaffActor(c, (tx) => loadPrepaymentPolicy(tx, c, tenantId));
   const now = new Date();
-  return c.json({ requests: rows.map((row) => present(row as unknown as Record<string, unknown>, now)) });
+  return c.json({ requests: rows.map((row) => present(row as unknown as Record<string, unknown>, now, policy)) });
 });
 
 departmentRequestRoutes.get("/department-requests/:id", async (c) => {
@@ -412,9 +553,9 @@ departmentRequestRoutes.get("/department-requests/:id", async (c) => {
        where e.tenant_id = ${tenantId} and e.request_id = ${id}
        order by e.occurred_at, e.id
     `;
-    return { row, events };
+    return { row, events, policy: await loadPrepaymentPolicy(tx, c, tenantId) };
   });
-  return c.json({ request: present(data.row as unknown as Record<string, unknown>), events: data.events });
+  return c.json({ request: present(data.row as unknown as Record<string, unknown>, new Date(), data.policy), events: data.events });
 });
 
 departmentRequestRoutes.patch("/department-requests/:id", async (c) => {
@@ -495,16 +636,19 @@ departmentRequestRoutes.post("/department-requests/:id/transitions", async (c) =
       throw new ValidationError("Give a short reason so the requester and the department know why");
     }
     const terminal = body.status === "completed" || body.status === "declined" || body.status === "cancelled";
+    const bypass = await requirePaymentClearance(tx, c, tenantId, row, from, body.status);
+    const stage = stageAfterStatus(row, body.status);
     const updated = await tx`
       update department_requests
          set status = ${body.status}, status_note = ${note ?? (row.statusNote as string | null)},
-             version = version + 1, updated_at = now(),
+             stage = ${stage}, version = version + 1, updated_at = now(),
              completed_at = ${body.status === "completed" ? tx`now()` : null}
        where id = ${id} and tenant_id = ${tenantId} and status = ${from} and version = ${body.expectedVersion}
        returning version
     `;
     if (!updated[0]) throw new ConflictError("The request changed while you were updating it");
     const version = Number(updated[0].version);
+    if (bypass) await recordUrgentBypass(tx, c, tenantId, row);
     await recordEvent(tx, c, {
       requestId: id, event: "status-changed", fromStatus: from, toStatus: body.status, note,
     });
@@ -517,6 +661,133 @@ departmentRequestRoutes.post("/department-requests/:id/transitions", async (c) =
       payload: { from, to: body.status, patientId: row.patientId, terminal },
     });
     return { id, status: body.status, version };
+  });
+  return c.json({ ok: true, request: result });
+});
+
+departmentRequestRoutes.post("/department-requests/:id/stage", async (c) => {
+  requireStaff(c);
+  const actorContext = actor(c);
+  const tenantId = tenantOf(c);
+  const id = uuidSchema.parse(c.req.param("id"));
+  const body = await parseJson(c, departmentRequestStageSchema);
+  const result = await withStaffActor(c, async (tx) => {
+    const row = await loadRequest(tx, tenantId, id, true);
+    if (!canCoordinateRequest(actorContext, String(row.routingCode))) {
+      throw new ForbiddenError("Only the receiving department can record its stages");
+    }
+    ensureMatch(body.expectedVersion, Number(row.version));
+    const stage = resolveStage(String(row.routingCode), body.stage);
+    const from = String(row.status) as DepartmentRequestStatus;
+    if (from !== stage.status) assertDepartmentRequestTransition(from, stage.status, "department");
+    const bypass = from !== stage.status
+      ? await requirePaymentClearance(tx, c, tenantId, row, from, stage.status)
+      : false;
+    const updated = await tx`
+      update department_requests
+         set stage = ${stage.code}, status = ${stage.status}, version = version + 1, updated_at = now()
+       where id = ${id} and tenant_id = ${tenantId} and version = ${body.expectedVersion}
+       returning version
+    `;
+    if (!updated[0]) throw new ConflictError("The request changed while you were updating it");
+    const version = Number(updated[0].version);
+    await recordEvent(tx, c, {
+      requestId: id, event: "stage-changed", fromStatus: from, toStatus: stage.status,
+      changes: { stage: { from: row.stage ?? null, to: stage.code } },
+    });
+    if (bypass) await recordUrgentBypass(tx, c, tenantId, row);
+    await writeAudit(tx, c.get("deps").config, requestAudit(c, "department.request.stage", {
+      subjectPatientId: String(row.patientId), resourceType: "DepartmentRequest", resourceId: id,
+      metadata: { from: row.stage ?? null, to: stage.code, status: stage.status },
+    }));
+    if (from !== stage.status) {
+      await writeOutbox(tx, {
+        tenantId, eventType: "department.request.status-changed", aggregateId: id, aggregateVersion: version,
+        payload: { from, to: stage.status, patientId: row.patientId, terminal: false },
+      });
+    }
+    return { id, status: stage.status, stage: stage.code, stageLabel: stage.label, version };
+  });
+  return c.json({ ok: true, request: result });
+});
+
+departmentRequestRoutes.post("/department-requests/:id/invoice", async (c) => {
+  requireStaff(c);
+  const actorContext = actor(c);
+  const tenantId = tenantOf(c);
+  const id = uuidSchema.parse(c.req.param("id"));
+  const body = await parseJson(c, departmentRequestInvoiceSchema);
+  if (!hasRole(actorContext, ...INVOICE_LINK_ROLES)) {
+    throw new ForbiddenError("Finance, the front desk or an administrator links invoices to requests");
+  }
+  const result = await withStaffActor(c, async (tx) => {
+    const row = await loadRequest(tx, tenantId, id, true);
+    ensureMatch(body.expectedVersion, Number(row.version));
+    if (!OPEN_DEPARTMENT_REQUEST_STATUSES.includes(row.status)) {
+      throw new ValidationError("Only an open request can be linked to an invoice");
+    }
+    if (body.invoiceId) {
+      const [invoice] = await tx`
+        select id, patient_id, status from invoices where id = ${body.invoiceId} and tenant_id = ${tenantId}
+      `;
+      if (!invoice) throw new ValidationError("Invoice not found in this facility");
+      if (String(invoice.patientId) !== String(row.patientId)) throw new ValidationError("The invoice belongs to a different patient");
+      if (invoice.status === "void") throw new ValidationError("A void invoice cannot pay for a service");
+    }
+    const updated = await tx`
+      update department_requests
+         set invoice_id = ${body.invoiceId}, version = version + 1, updated_at = now()
+       where id = ${id} and tenant_id = ${tenantId} and version = ${body.expectedVersion}
+       returning version
+    `;
+    if (!updated[0]) throw new ConflictError("The request changed while you were updating it");
+    await recordEvent(tx, c, {
+      requestId: id, event: "invoice-linked", changes: { invoiceId: { from: row.invoiceId ?? null, to: body.invoiceId } },
+    });
+    await writeAudit(tx, c.get("deps").config, requestAudit(c, "department.request.invoice.link", {
+      subjectPatientId: String(row.patientId), resourceType: "DepartmentRequest", resourceId: id,
+      metadata: { from: row.invoiceId ?? null, to: body.invoiceId },
+    }));
+    return { id, invoiceId: body.invoiceId, version: Number(updated[0].version) };
+  });
+  return c.json({ ok: true, request: result });
+});
+
+departmentRequestRoutes.post("/department-requests/:id/payment-override", async (c) => {
+  requireStaff(c);
+  const actorContext = actor(c);
+  const tenantId = tenantOf(c);
+  const id = uuidSchema.parse(c.req.param("id"));
+  const body = await parseJson(c, departmentRequestPaymentOverrideSchema);
+  if (!hasRole(actorContext, ...PAYMENT_OVERRIDE_ROLES)) {
+    throw new ForbiddenError("Only finance or a facility administrator can override payment before service");
+  }
+  const result = await withStaffActor(c, async (tx) => {
+    const row = await loadRequest(tx, tenantId, id, true);
+    ensureMatch(body.expectedVersion, Number(row.version));
+    if (!OPEN_DEPARTMENT_REQUEST_STATUSES.includes(row.status)) {
+      throw new ValidationError("Only an open request can be cleared for service");
+    }
+    const policy = await loadPrepaymentPolicy(tx, c, tenantId);
+    const clearance = clearanceOf(row as unknown as Record<string, unknown>, policy);
+    if (!paymentClearanceBlocksStart(clearance)) {
+      throw new ValidationError("This request does not need a payment override");
+    }
+    const updated = await tx`
+      update department_requests
+         set payment_clearance = 'overridden', payment_clearance_note = ${body.reason},
+             payment_cleared_by = ${c.get("auth")!.user.id}, payment_cleared_at = now(),
+             version = version + 1, updated_at = now()
+       where id = ${id} and tenant_id = ${tenantId} and version = ${body.expectedVersion}
+       returning version
+    `;
+    if (!updated[0]) throw new ConflictError("The request changed while you were updating it");
+    await recordEvent(tx, c, { requestId: id, event: "payment-overridden", note: body.reason, changes: { previous: clearance } });
+    await writeAudit(tx, c.get("deps").config, requestAudit(c, "department.request.payment.override", {
+      subjectPatientId: String(row.patientId), resourceType: "DepartmentRequest", resourceId: id,
+      metadata: { previous: clearance, reason: body.reason, routingCode: row.routingCode, invoiceId: row.invoiceId ?? null },
+    }));
+    return { id, payment: { clearance: "overridden" as const }, version: Number(updated[0].version) };
   });
   return c.json({ ok: true, request: result });
 });
@@ -644,11 +915,12 @@ departmentRequestRoutes.get("/department-queues/:departmentId", async (c) => {
     throw new ForbiddenError("You do not work in this department's queue");
   }
   const showClinical = canReadClinical(actorContext);
+  const policy = await withStaffActor(c, (tx) => loadPrepaymentPolicy(tx, c, tenantId));
   const now = new Date();
   return c.json({
     department: { id: department.id, code: department.code, name: department.name },
     items: usable.map((row) => {
-      const item = present(row as unknown as Record<string, unknown>, now);
+      const item = present(row as unknown as Record<string, unknown>, now, policy);
       return {
         ...item,
         instructions: showClinical || canViewRequest(actorContext, String(row.routingCode)) ? item.instructions : null,

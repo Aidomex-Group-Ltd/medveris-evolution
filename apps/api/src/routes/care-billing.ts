@@ -3,7 +3,7 @@ import { z } from "zod";
 import { careBillingAgreementSchema, documentShareLinkSchema, uuidSchema } from "@medveris/contracts";
 import { assertFinance } from "@medveris/authz";
 import { withContext } from "@medveris/db";
-import { AGEING_BUCKETS, ageingBucket, daysPastDue, depositRequired, isoDate, roundMoney, type AgeingBucket } from "@medveris/domain";
+import { AGEING_BUCKETS, ageingBucket, DEPARTMENT_REQUEST_ROUTING_CODES, daysPastDue, depositRequired, isoDate, roundMoney, type AgeingBucket } from "@medveris/domain";
 import { billDueAgreements, recordOverdueReminders } from "../../../jobs/src/care-billing.js";
 import { requireStaff, withStaffActor } from "../auth/middleware.js";
 import { requestActor, requestAudit, requireRows } from "../lib/actor.js";
@@ -155,13 +155,15 @@ const policySchema = z.object({
   defaultPaymentTermsDays: z.number().int().min(0).max(365),
   depositPercent: z.number().min(0).max(100),
   reminderIntervalDays: z.number().int().min(1).max(90),
+  /** Departments that need the deposit paid before service starts (spec §7). Omitted keeps the current list. */
+  prepaymentRoutingCodes: z.array(z.enum(DEPARTMENT_REQUEST_ROUTING_CODES)).max(DEPARTMENT_REQUEST_ROUTING_CODES.length).optional(),
 });
 
 careBillingRoutes.get("/finance/billing-policy", async (c) => {
   requireFinance(c);
   const tenantId = c.get("auth")!.activeTenant!.id;
   const [row] = await withStaffActor(c, (tx) => tx`
-    select default_payment_terms_days, deposit_percent::float8 as deposit_percent, reminder_interval_days
+    select default_payment_terms_days, deposit_percent::float8 as deposit_percent, reminder_interval_days, prepayment_routing_codes
       from facility_billing_settings where tenant_id = ${tenantId}
   `);
   return c.json({
@@ -169,6 +171,7 @@ careBillingRoutes.get("/finance/billing-policy", async (c) => {
       defaultPaymentTermsDays: Number(row?.defaultPaymentTermsDays ?? 0),
       depositPercent: Number(row?.depositPercent ?? 0),
       reminderIntervalDays: Number(row?.reminderIntervalDays ?? 7),
+      prepaymentRoutingCodes: (row?.prepaymentRoutingCodes as string[] | undefined) ?? [],
     },
     universalBilling: c.get("deps").config.features.universalBilling,
   });
@@ -181,13 +184,18 @@ careBillingRoutes.put("/finance/billing-policy", async (c) => {
   const auth = c.get("auth")!;
   const tenantId = auth.activeTenant!.id;
   const body = await parseJson(c, policySchema);
+  const prepayment = body.prepaymentRoutingCodes ? [...new Set(body.prepaymentRoutingCodes)] : null;
   await withStaffActor(c, async (tx) => {
     await tx`
-      insert into facility_billing_settings (tenant_id, default_payment_terms_days, deposit_percent, reminder_interval_days, updated_by, updated_at)
-      values (${tenantId}, ${body.defaultPaymentTermsDays}, ${body.depositPercent}, ${body.reminderIntervalDays}, ${auth.user.id}, now())
+      insert into facility_billing_settings (tenant_id, allowed_currencies, default_payment_terms_days, deposit_percent, reminder_interval_days, prepayment_routing_codes, updated_by, updated_at)
+      -- allowed_currencies has had no default since 036; a facility's first save starts with UGX (the 035 default).
+      values (${tenantId}, array['UGX']::text[], ${body.defaultPaymentTermsDays}, ${body.depositPercent}, ${body.reminderIntervalDays},
+        coalesce(${prepayment}::text[], array[]::text[]), ${auth.user.id}, now())
       on conflict (tenant_id) do update set
         default_payment_terms_days = excluded.default_payment_terms_days, deposit_percent = excluded.deposit_percent,
-        reminder_interval_days = excluded.reminder_interval_days, updated_by = excluded.updated_by, updated_at = now(),
+        reminder_interval_days = excluded.reminder_interval_days,
+        prepayment_routing_codes = coalesce(${prepayment}::text[], facility_billing_settings.prepayment_routing_codes),
+        updated_by = excluded.updated_by, updated_at = now(),
         version = facility_billing_settings.version + 1
     `;
     await writeAudit(tx, c.get("deps").config, requestAudit(c, "finance.billing-policy.update", { metadata: body }));
