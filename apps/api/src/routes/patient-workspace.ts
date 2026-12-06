@@ -128,6 +128,42 @@ patientWorkspaceRoutes.get("/patients/:key/resolve", async (c) => {
   return c.json({ patient: { id: resolved.id, publicId: resolved.publicId }, mergedFrom: resolved.mergedFrom });
 });
 
+/**
+ * Encounters for one facility-linked patient, newest first, for encounter pickers.
+ *
+ * Unlike the clinical worklist this includes completed and cancelled encounters, because billing
+ * attaches invoices to finished visits. Roles that see the workspace "encounters" section, or that may
+ * search for patients for billing, may list them. Merged identities resolve to the survivor and include
+ * the encounters recorded against the merged identities.
+ */
+patientWorkspaceRoutes.get("/patients/:key/encounters", async (c) => {
+  requireStaff(c);
+  const auth = c.get("auth")!;
+  const tenantId = auth.activeTenant!.id;
+  const roles = rolesOf(c);
+  if (!workspaceSectionsFor(roles).includes("encounters") && !discoveryPurposeAllowed(roles, "billing")) {
+    throw new ForbiddenError("Encounter access is required");
+  }
+  const encounters = await withStaffActor(c, async (tx) => {
+    const resolved = await resolvePatient(tx, tenantId, c.req.param("key"));
+    const merged = await tx`
+      select s.id from patients s join tenant_patient_links l on l.patient_id = s.id and l.tenant_id = ${tenantId}
+       where s.merged_into = ${resolved.id}::uuid
+    `;
+    const identityIds = [resolved.id, ...merged.map((row) => String(row.id))];
+    const rows = await tx`
+      select e.id, e.patient_id, e.type, e.state, e.reason, e.opened_at, e.closed_at, e.department_id
+        from encounters e where e.tenant_id = ${tenantId} and e.patient_id = any(${identityIds}::uuid[])
+       order by e.opened_at desc limit 50
+    `;
+    await writeAudit(tx, c.get("deps").config, requestAudit(c, "patient.encounters.list", {
+      subjectPatientId: resolved.id, resourceType: "Patient", resourceId: resolved.id, metadata: { results: rows.length },
+    }));
+    return rows;
+  });
+  return c.json({ encounters });
+});
+
 patientWorkspaceRoutes.get("/patients/:key/workspace", async (c) => {
   requireStaff(c);
   const auth = c.get("auth")!;

@@ -320,6 +320,7 @@ button, input, select, textarea { font: inherit; }
 .mv-button--block { width: 100%; }
 
 .mv-field { display: flex; flex-direction: column; gap: 5px; font-size: 0.92rem; }
+.mv-patient-picker { display: flex; flex-direction: column; gap: 6px; }
 .mv-field__label { font-weight: 650; }
 .mv-field__hint { color: var(--mv-text-muted); font-size: 0.82rem; }
 .mv-field__error { color: var(--mv-danger); font-size: 0.84rem; }
