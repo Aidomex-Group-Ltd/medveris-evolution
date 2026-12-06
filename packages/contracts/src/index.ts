@@ -3114,14 +3114,22 @@ export const mobileNetworkSchema = z.enum(["mtn", "airtel"]);
 
 export const subscriptionPlanCodeSchema = z.enum(["basic", "standard", "advanced", "professional", "enterprise"]);
 
+/**
+ * How many intervals to pay for (spec §8: N days, weeks, months or years). Optional so existing
+ * clients keep paying for one interval; the per-interval maximum is enforced in the domain.
+ */
+export const billingIntervalCountSchema = z.coerce.number().int().min(1).max(366).default(1);
+
 export const subscriptionCheckoutQuoteSchema = z.object({
   interval: billingIntervalSchema,
+  count: billingIntervalCountSchema,
   /** The approved plan chosen by the customer; omitted for the legacy per-seat product. */
   planCode: subscriptionPlanCodeSchema.optional(),
 });
 
 export const subscriptionCheckoutSchema = z.object({
   interval: billingIntervalSchema,
+  count: billingIntervalCountSchema,
   msisdn: z.string().trim().min(9).max(24),
   /** The network the payer selected; the number must belong to it. */
   network: mobileNetworkSchema.optional(),

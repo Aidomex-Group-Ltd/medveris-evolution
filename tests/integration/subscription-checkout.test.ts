@@ -323,6 +323,73 @@ describe("subscription checkout", () => {
     await h.post(admin, `/api/v1/billing/subscription-checkout/${created.checkout.id}/cancel`, { reason: "plan checkout verification cleanup" }, 200);
   });
 
+  it("prices N intervals as the unit rate times N and records the duration and pricing basis", async () => {
+    const one = await quote("daily", "standard");
+    const ten = await h.expectOk(await h.call(admin, "/api/v1/billing/subscription-checkout/quote?interval=daily&count=10&planCode=standard"));
+    const tenDays = ten.quote as Quote & { count: number; durationLabel: string; pricingBasis: Record<string, unknown> };
+    expect(tenDays.count).toBe(10);
+    expect(tenDays.durationLabel).toBe("10 days");
+    expect(tenDays.amountUsdMinor).toBe(one.amountUsdMinor * 10);
+    // One rounding on the total, never per day.
+    expect(tenDays.amountUgx).toBe(usdMinorToUgx(one.amountUsdMinor * 10, FX_RATE));
+    expect(new Date(tenDays.periodEnd).getTime() - new Date(tenDays.periodStart).getTime()).toBe(10 * 24 * 60 * 60 * 1000);
+    expect(tenDays.disclosure).toContain("for 10 days");
+    expect(tenDays.pricingBasis).toMatchObject({ rule: "unit-rate-times-count", interval: "daily", count: 10, unitAmountUsdMinor: one.amountUsdMinor });
+
+    // Paying a plan needs a recorded plan consent (database guard), so the paid flow uses the per-seat product.
+    const seatDay = await quote("daily");
+    const created = await h.post(admin, "/api/v1/billing/subscription-checkout", {
+      interval: "daily", count: 10, msisdn: "0772 123456", consent: true,
+    }, 201, crypto.randomUUID()) as { checkout: Checkout & { count: number; pricingBasis: Record<string, unknown> } };
+    expect(created.checkout.count).toBe(10);
+    expect(created.checkout.amountUsdMinor).toBe(seatDay.amountUsdMinor * 10);
+    expect(created.checkout.amountUgx).toBe(usdMinorToUgx(seatDay.amountUsdMinor * 10, FX_RATE));
+    expect(created.checkout.pricingBasis).toMatchObject({ count: 10, unitAmountUsdMinor: seatDay.amountUsdMinor, seats: seatDay.seats });
+
+    const confirmed = await h.expectOk(await paymentNotification(created.checkout.externalReference, created.checkout.amountUgx, `NET-${crypto.randomUUID()}`));
+    expect(confirmed.status).toBe("succeeded");
+    const data = await overview();
+    expect(new Date(data.subscription.currentPeriodEnd).toISOString()).toBe(new Date(created.checkout.periodEnd).toISOString());
+
+    // The next renewal is quoted for the same duration the customer last paid for.
+    const renewal = await h.expectOk(await h.call(admin, "/api/v1/billing/subscription-renewal"));
+    expect(renewal.renewal.interval).toBe("daily");
+    expect(renewal.renewal.count).toBe(10);
+    expect(renewal.renewal.durationLabel).toBe("10 days");
+  });
+
+  it("multiplies an administrator local price by the count", async () => {
+    const planId = "c0000000-0000-4000-8000-000000000003";
+    await h.post(operator, `/api/v1/platform/billing/plans/${planId}/local-price`, {
+      billingInterval: "monthly", currency: "UGX", localPriceUgx: 110000,
+    }, 201);
+    try {
+      const body = await h.expectOk(await h.call(admin, "/api/v1/billing/subscription-checkout/quote?interval=monthly&count=3&planCode=standard"));
+      expect(body.quote.amountUgx).toBe(330000);
+      expect(body.quote.amountUsdMinor).toBe(9000);
+      expect(body.quote.pricingSource).toBe("plan-local-price");
+      expect(body.quote.pricingBasis).toMatchObject({ unitAmountUgx: 110000, count: 3 });
+      expect(body.quote.disclosure).toContain("UGX 110,000 per month × 3");
+    } finally {
+      const { withContext } = await import("@medveris/db");
+      await withContext(h.sql, { actorKind: "system", tenantId: KAMPALA_TENANT }, async (tx) => {
+        await tx`update subscription_plan_local_prices set active = false, updated_at = now() where plan_id = ${planId} and active = true`;
+      });
+    }
+  });
+
+  it("rejects a count outside the interval's range before any prompt is sent", async () => {
+    const before = deposits.length;
+    const tooMany = await h.call(admin, "/api/v1/billing/subscription-checkout/quote?interval=annually&count=6&planCode=standard");
+    expect(tooMany.status).toBe(422);
+    const zero = await h.call(admin, "/api/v1/billing/subscription-checkout/quote?interval=daily&count=0");
+    expect([400, 422]).toContain(zero.status);
+    await h.post(admin, "/api/v1/billing/subscription-checkout", {
+      interval: "monthly", count: 37, msisdn: "0772 123456", planCode: "standard", consent: true,
+    }, 422, crypto.randomUUID());
+    expect(deposits.length).toBe(before);
+  });
+
   it("lets only a platform operator read and change pricing controls", async () => {
     const denied = await h.call(admin, "/api/v1/platform/billing/pricing");
     expect(denied.status).toBe(403);

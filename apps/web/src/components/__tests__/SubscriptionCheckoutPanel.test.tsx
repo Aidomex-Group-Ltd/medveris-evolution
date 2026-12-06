@@ -142,4 +142,66 @@ describe("SubscriptionCheckoutPanel", () => {
     expect(screen.queryByRole("button", { name: "Check status" })).not.toBeInTheDocument();
     expect(screen.queryByText("pending")).not.toBeInTheDocument();
   });
+
+  it("asks the server for N units and states the duration, unit rate and total before payment", async () => {
+    const tenDays = {
+      ...quote, interval: "daily" as const, count: 10, durationLabel: "10 days",
+      amountUsdMinor: 990, amountUgx: 37700,
+      pricingBasis: { unitAmountUsdMinor: 99, unitAmountUgx: null, count: 10 },
+      disclosure: "You will be prompted to pay UGX 37,700 for 10 days. Renewal is manual.",
+    };
+    const paths: string[] = [];
+    api.mockImplementation((path: string) => {
+      paths.push(path);
+      return Promise.resolve({ quote: path.includes("interval=daily") && path.includes("count=10") ? tenDays : quote });
+    });
+    render(<SubscriptionCheckoutPanel />);
+    await screen.findByRole("button", { name: /^Pay UGX/ });
+    fireEvent.change(screen.getByLabelText("Unit"), { target: { value: "daily" } });
+    fireEvent.change(screen.getByLabelText("Length"), { target: { value: "10" } });
+    expect(await screen.findByText(/USD 0\.99 per day × 10/)).toBeInTheDocument();
+    expect(screen.getByText(/· 10 days/)).toBeInTheDocument();
+    expect(screen.getByText(/pay UGX 37,700 for 10 days now/)).toBeInTheDocument();
+    expect(paths.some((path) => path.includes("interval=daily&count=10"))).toBe(true);
+  });
+
+  it("does not quote or offer payment for a length outside the unit's range", async () => {
+    const paths: string[] = [];
+    api.mockImplementation((path: string) => { paths.push(path); return Promise.resolve({ quote }); });
+    render(<SubscriptionCheckoutPanel />);
+    await screen.findByRole("button", { name: /^Pay UGX/ });
+    fireEvent.change(screen.getByLabelText("Unit"), { target: { value: "annually" } });
+    fireEvent.change(screen.getByLabelText("Length"), { target: { value: "6" } });
+    expect(await screen.findByText("Enter a whole number from 1 to 5.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Pay UGX/ })).not.toBeInTheDocument();
+    expect(paths.some((path) => path.includes("count=6"))).toBe(false);
+  });
+
+  it("clears consent when the duration changes, so consent never carries to a new amount", async () => {
+    api.mockImplementation(() => Promise.resolve({ quote }));
+    render(<SubscriptionCheckoutPanel />);
+    await screen.findByRole("button", { name: /^Pay UGX/ });
+    fireEvent.click(screen.getByRole("checkbox"));
+    expect(screen.getByRole("checkbox")).toBeChecked();
+    fireEvent.change(screen.getByLabelText("Length"), { target: { value: "2" } });
+    expect(await screen.findByRole("checkbox")).not.toBeChecked();
+  });
+
+  it("sends the chosen count with the payment request", async () => {
+    const bodies: unknown[] = [];
+    api.mockImplementation((path: string, options: { method?: string; body?: unknown } = {}) => {
+      if (path.startsWith("/billing/subscription-checkout/quote")) return Promise.resolve({ quote });
+      if (options.method === "POST") { bodies.push(options.body); return Promise.resolve({ checkout: checkout("pending") }); }
+      return Promise.reject(new Error("unexpected"));
+    });
+    render(<SubscriptionCheckoutPanel />);
+    await screen.findByRole("button", { name: /^Pay UGX/ });
+    fireEvent.change(screen.getByLabelText("Length"), { target: { value: "3" } });
+    await screen.findByRole("button", { name: /^Pay UGX/ });
+    fireEvent.change(screen.getByLabelText("Mobile money number"), { target: { value: "772123456" } });
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: /^Pay UGX/ }));
+    await screen.findByText("Payment status");
+    expect(bodies[0]).toMatchObject({ interval: "monthly", count: 3 });
+  });
 });

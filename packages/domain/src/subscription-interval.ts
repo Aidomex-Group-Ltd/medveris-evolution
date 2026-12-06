@@ -124,29 +124,109 @@ export function isBillingInterval(value: unknown): value is BillingInterval {
   return typeof value === "string" && (BILLING_INTERVALS as readonly string[]).includes(value);
 }
 
-/** The end of the period that starts at `start`. Calendar months respect month length; days are exact hours. */
-export function addBillingInterval(start: Date, interval: BillingInterval): Date {
+/**
+ * Flexible durations (spec §8): a customer pays for N units of one interval, such as 10 days, 3 weeks,
+ * 6 months or 2 years. The price is the configured rate for one unit multiplied by N (owner decision
+ * 2026-12-06); `quarterly` stays accepted for existing callers and equals three months.
+ *
+ * Upper bounds keep a single mobile-money prompt to a sensible prepayment and stay below the schema
+ * check (`interval_count BETWEEN 1 AND 366`, migration 180).
+ */
+export const MAX_INTERVAL_COUNT: Record<BillingInterval, number> = {
+  daily: 366,
+  weekly: 104,
+  monthly: 36,
+  quarterly: 12,
+  annually: 5,
+};
+
+/** The interval choices shown to customers; `quarterly` is kept for API compatibility only. */
+export const CUSTOMER_BILLING_INTERVALS = ["daily", "weekly", "monthly", "annually"] as const satisfies readonly BillingInterval[];
+
+/** Validates a count of intervals: a whole number from 1 to the interval's maximum. */
+export function assertIntervalCount(interval: BillingInterval, count: number): number {
+  const max = MAX_INTERVAL_COUNT[interval];
+  if (max === undefined) throw new DomainError("Unsupported billing interval");
+  if (!Number.isInteger(count) || count < 1 || count > max) {
+    throw new DomainError(`Choose between 1 and ${max} ${BILLING_INTERVAL_LABELS[interval].plural}`);
+  }
+  return count;
+}
+
+/** "1 month", "10 days", "2 years". */
+export function billingDurationLabel(interval: BillingInterval, count = 1): string {
+  const label = BILLING_INTERVAL_LABELS[interval];
+  if (!label) throw new DomainError("Unsupported billing interval");
+  return `${count} ${count === 1 ? label.singular : label.plural}`;
+}
+
+/**
+ * The end of a period of `count` intervals starting at `start`. Days and weeks are exact 24-hour
+ * multiples. Months and years are calendar arithmetic applied once for the whole duration, so
+ * 31 January + 2 months is 31 March (not 28 March, which stepping one month at a time would give),
+ * and a month-end start clamps to the last day of a shorter target month.
+ */
+export function addBillingDuration(start: Date, interval: BillingInterval, count = 1): Date {
+  assertIntervalCount(interval, count);
   const at = new Date(start.getTime());
+  const day = 24 * 60 * 60 * 1000;
   switch (interval) {
     case "daily":
-      return new Date(at.getTime() + 24 * 60 * 60 * 1000);
+      return new Date(at.getTime() + count * day);
     case "weekly":
-      return new Date(at.getTime() + 7 * 24 * 60 * 60 * 1000);
+      return new Date(at.getTime() + count * 7 * day);
     case "monthly":
-      return addMonths(at, 1);
+      return addMonths(at, count);
     case "quarterly":
-      return addMonths(at, 3);
+      return addMonths(at, 3 * count);
     case "annually":
-      return addMonths(at, 12);
+      return addMonths(at, 12 * count);
     default:
       throw new DomainError("Unsupported billing interval");
   }
 }
 
-export function billingIntervalPeriod(start: Date, interval: BillingInterval): BillingPeriod {
-  const end = addBillingInterval(start, interval);
+/** The end of the period that starts at `start`. Calendar months respect month length; days are exact hours. */
+export function addBillingInterval(start: Date, interval: BillingInterval): Date {
+  return addBillingDuration(start, interval, 1);
+}
+
+export function billingDurationPeriod(start: Date, interval: BillingInterval, count = 1): BillingPeriod {
+  const end = addBillingDuration(start, interval, count);
   if (!(end > start)) throw new DomainError("The billing period must end after it starts");
   return { start: new Date(start.getTime()), end };
+}
+
+export function billingIntervalPeriod(start: Date, interval: BillingInterval): BillingPeriod {
+  return billingDurationPeriod(start, interval, 1);
+}
+
+/**
+ * The USD amount for `count` intervals of a plan: the one-interval amount times the count. The
+ * one-interval amount is already a whole number of cents, so the product is exact.
+ */
+export function planDurationAmountUsdMinor(monthlyPriceMinor: number, interval: BillingInterval, count = 1): number {
+  assertIntervalCount(interval, count);
+  return planAmountUsdMinor(monthlyPriceMinor, interval) * count;
+}
+
+/** The legacy per-seat product for `count` intervals: USD 0.50 per seat per interval. */
+export function seatDurationAmountUsdMinor(seats: number, interval: BillingInterval, count = 1): number {
+  assertIntervalCount(interval, count);
+  return seatAmountUsdMinor(seats) * count;
+}
+
+/** What a checkout records about how its amount was produced, so the price can be reproduced later. */
+export interface DurationPricingBasis {
+  rule: "unit-rate-times-count";
+  interval: BillingInterval;
+  count: number;
+  /** USD cents for one interval for this account (plan amount, or seats × per-seat price). */
+  unitAmountUsdMinor: number;
+  /** Whole shillings for one interval when an administrator-configured local price applied. */
+  unitAmountUgx: number | null;
+  localPriceId: string | null;
+  seats: number;
 }
 
 /** 50 cents per seat, in minor units, so the amount never depends on floating point money. */
@@ -256,18 +336,29 @@ export function checkoutDisclosure(input: {
   planName?: string | null;
   /** Human wording for the rounding applied to `amountUgx`; defaults to whole shillings. */
   roundingLabel?: string | null;
+  /** Number of intervals paid for; defaults to one. */
+  count?: number;
+  /** USD cents for one interval, shown when more than one interval is bought. */
+  unitAmountUsdMinor?: number | null;
+  /** Local shillings for one interval when an administrator price applied. */
+  unitAmountUgx?: number | null;
 }): string {
   const label = BILLING_INTERVAL_LABELS[input.interval];
+  const count = input.count ?? 1;
+  const duration = count === 1 ? `one ${label.singular}` : billingDurationLabel(input.interval, count);
   const usd = `USD ${(input.amountUsdMinor / 100).toFixed(2)}`;
   const rateAt = input.rateTimestamp ? ` published ${input.rateTimestamp.toISOString().slice(0, 16).replace("T", " ")} UTC` : " set by the operator";
   const localPrice = input.rateSource === "plan-local-price";
+  const unitLine = count > 1 && input.unitAmountUsdMinor
+    ? ` That is ${localPrice && input.unitAmountUgx ? `UGX ${input.unitAmountUgx.toLocaleString("en-UG")}` : `USD ${(input.unitAmountUsdMinor / 100).toFixed(2)}`} ${label.per} × ${count}.`
+    : "";
   const priceLine = localPrice
-    ? `You will be prompted to pay UGX ${input.amountUgx.toLocaleString("en-UG")} for one ${label.singular}, the administrator-configured local price for this plan (list price ${usd}).`
-    : `You will be prompted to pay UGX ${input.amountUgx.toLocaleString("en-UG")} for one ${label.singular}, the equivalent of ${usd} at ${input.rate.toLocaleString("en-US", { maximumFractionDigits: 4 })} UGX per USD (${input.rateSource}${rateAt}, ${input.roundingLabel ?? "rounded up to whole shillings"}).`;
+    ? `You will be prompted to pay UGX ${input.amountUgx.toLocaleString("en-UG")} for ${duration}, the administrator-configured local price for this plan (list price ${usd}).${unitLine}`
+    : `You will be prompted to pay UGX ${input.amountUgx.toLocaleString("en-UG")} for ${duration}, the equivalent of ${usd} at ${input.rate.toLocaleString("en-US", { maximumFractionDigits: 4 })} UGX per USD (${input.rateSource}${rateAt}, ${input.roundingLabel ?? "rounded up to whole shillings"}).${unitLine}`;
   return [
     input.planName
-      ? `${input.planName} plan for one ${label.singular}.`
-      : `${input.product} for ${input.seats} active user${input.seats === 1 ? "" : "s"} at USD 0.50 per user ${label.per}.`,
+      ? `${input.planName} plan for ${duration}.`
+      : `${input.product} for ${input.seats} active user${input.seats === 1 ? "" : "s"} at USD 0.50 per user ${label.per}${count > 1 ? `, for ${duration}` : ""}.`,
     priceLine,
     `The paid period runs ${input.periodStart.toISOString().slice(0, 10)} to ${input.periodEnd.toISOString().slice(0, 10)} and ends on that date.`,
     "Renewal is manual: we never charge your phone automatically. We remind you before the period ends and you approve a new payment prompt when you are ready.",

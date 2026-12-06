@@ -3,18 +3,18 @@ import { Badge, Button, Card, ErrorState, Field, Input, Notice, Select } from "@
 import { api, errorMessage } from "../lib/api";
 import { formatDate } from "../lib/format";
 import { useAction } from "../lib/useAction";
-import { PACKAGE_TIERS, ugandaMobileNetwork } from "@medveris/domain";
+import { BILLING_INTERVAL_LABELS, MAX_INTERVAL_COUNT, PACKAGE_TIERS, billingDurationLabel, ugandaMobileNetwork } from "@medveris/domain";
 
 type Interval = "daily" | "weekly" | "monthly" | "quarterly" | "annually";
 type PackageCode = keyof typeof PACKAGE_TIERS;
 type Network = "mtn" | "airtel";
 
-const INTERVALS: Array<{ value: Interval; label: string }> = [
-  { value: "daily", label: "Daily" },
-  { value: "weekly", label: "Weekly" },
-  { value: "monthly", label: "Monthly" },
-  { value: "quarterly", label: "Quarterly" },
-  { value: "annually", label: "Annually" },
+/** Units a customer can choose; any whole number of them is priced as the unit rate times the count. */
+const UNITS: Array<{ value: Interval; label: string }> = [
+  { value: "daily", label: "Days" },
+  { value: "weekly", label: "Weeks" },
+  { value: "monthly", label: "Months" },
+  { value: "annually", label: "Years" },
 ];
 
 const PACKAGE_CODES: PackageCode[] = ["basic", "standard", "professional", "enterprise"];
@@ -28,6 +28,8 @@ const NETWORK_LABEL: Record<Network, string> = { mtn: "MTN", airtel: "Airtel" };
 
 interface Quote {
   interval: Interval;
+  count?: number;
+  durationLabel?: string;
   seats: number;
   unitPriceUsdMinor: number;
   amountUsdMinor: number;
@@ -43,6 +45,7 @@ interface Quote {
   plan: { id: string; code: string; name: string; monthlyPriceMinor: number } | null;
   pricingSource: string;
   roundingLabel?: string;
+  pricingBasis?: { unitAmountUsdMinor: number; unitAmountUgx: number | null; count: number } | null;
 }
 
 interface Checkout {
@@ -75,12 +78,14 @@ function localDigits(input: string): string {
 }
 
 /**
- * Pays for one subscription period with a mobile-money prompt. The amount, period, exchange rate
+ * Pays for one or more subscription periods (N days, weeks, months or years) with a mobile-money prompt. The amount, period, exchange rate
  * and manual-renewal terms are shown before the prompt is sent. Nothing renews automatically, and
  * a browser redirect is never treated as proof of payment.
  */
 export function SubscriptionCheckoutPanel() {
   const [interval, setInterval] = useState<Interval>("monthly");
+  // Kept as text so the field can be cleared while typing; validated before any quote is requested.
+  const [countText, setCountText] = useState("1");
   const [quote, setQuote] = useState<Quote | null>(null);
   const [quoteError, setQuoteError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -91,17 +96,36 @@ export function SubscriptionCheckoutPanel() {
   const [selectedPackage, setSelectedPackage] = useState<PackageCode>("standard");
   const action = useAction();
 
+  const maxCount = MAX_INTERVAL_COUNT[interval];
+  const count = /^\d+$/.test(countText) ? Number(countText) : NaN;
+  const countValid = Number.isInteger(count) && count >= 1 && count <= maxCount;
+
   useEffect(() => {
+    if (!countValid) {
+      setQuote(null);
+      setLoading(false);
+      return;
+    }
     let cancelled = false;
     setLoading(true);
     setQuoteError(null);
     const planCode = planCodeFor(selectedPackage);
-    api<{ quote: Quote }>(`/billing/subscription-checkout/quote?interval=${interval}&planCode=${planCode}`)
-      .then((result) => { if (!cancelled) setQuote(result.quote); })
-      .catch((error) => { if (!cancelled) { setQuote(null); setQuoteError(errorMessage(error)); } })
-      .finally(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; };
-  }, [interval, selectedPackage]);
+    // A short pause so typing "12" does not price "1" first.
+    const timer = window.setTimeout(() => {
+      api<{ quote: Quote }>(`/billing/subscription-checkout/quote?interval=${interval}&count=${count}&planCode=${planCode}`)
+        .then((result) => { if (!cancelled) setQuote(result.quote); })
+        .catch((error) => { if (!cancelled) { setQuote(null); setQuoteError(errorMessage(error)); } })
+        .finally(() => { if (!cancelled) setLoading(false); });
+    }, 250);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [interval, count, countValid, selectedPackage]);
+
+  /** Any change to what is being bought clears the consent given for the previous amount. */
+  function changeTerms(update: () => void): void {
+    update();
+    setCheckout(null);
+    setConsent(false);
+  }
 
   useEffect(() => {
     if (!checkout || !["pending", "indeterminate"].includes(checkout.status)) return;
@@ -136,7 +160,7 @@ export function SubscriptionCheckoutPanel() {
       const result = await api<{ checkout: Checkout }>("/billing/subscription-checkout", {
         method: "POST",
         headers: { "idempotency-key": crypto.randomUUID() },
-        body: { interval, msisdn, network, planCode: planCodeFor(selectedPackage), consent: true },
+        body: { interval, count, msisdn, network, planCode: planCodeFor(selectedPackage), consent: true },
       });
       setCheckout(result.checkout);
       return "Approve the payment prompt on your phone. Nothing is marked paid until the provider confirms it.";
@@ -173,7 +197,7 @@ export function SubscriptionCheckoutPanel() {
 
   const ugx = (value: number) => `UGX ${value.toLocaleString("en-UG")}`;
   const usd = (minor: number) => `USD ${(minor / 100).toFixed(2)}`;
-  const periodLabel = (value: Interval) => INTERVALS.find((option) => option.value === value)?.label.toLowerCase() ?? value;
+  const durationOf = (value: Quote) => value.durationLabel ?? billingDurationLabel(value.interval, value.count ?? 1);
 
   const planName = quote?.plan?.name ?? PACKAGE_TIERS[selectedPackage].name;
 
@@ -187,15 +211,32 @@ export function SubscriptionCheckoutPanel() {
 
       <div className="mv-form-grid">
         <Field label="Plan" htmlFor="checkout-package">
-          <Select id="checkout-package" value={selectedPackage} onChange={(event) => { setSelectedPackage(event.target.value as PackageCode); setCheckout(null); }}>
+          <Select id="checkout-package" value={selectedPackage} onChange={(event) => changeTerms(() => setSelectedPackage(event.target.value as PackageCode))}>
             {PACKAGE_CODES.map((code) => (
               <option key={code} value={code}>{PACKAGE_TIERS[code].name}</option>
             ))}
           </Select>
         </Field>
-        <Field label="Billing period" htmlFor="checkout-interval">
-          <Select id="checkout-interval" value={interval} onChange={(event) => { setInterval(event.target.value as Interval); setCheckout(null); }}>
-            {INTERVALS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+        <Field
+          label="Length"
+          htmlFor="checkout-count"
+          hint={countValid ? undefined : `Enter a whole number from 1 to ${maxCount}.`}
+        >
+          <Input
+            id="checkout-count"
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={maxCount}
+            step={1}
+            value={countText}
+            aria-invalid={!countValid}
+            onChange={(event) => changeTerms(() => setCountText(event.target.value.replace(/[^\d]/g, "").slice(0, 3)))}
+          />
+        </Field>
+        <Field label="Unit" htmlFor="checkout-interval">
+          <Select id="checkout-interval" value={interval} onChange={(event) => changeTerms(() => setInterval(event.target.value as Interval))}>
+            {UNITS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
           </Select>
         </Field>
       </div>
@@ -211,9 +252,16 @@ export function SubscriptionCheckoutPanel() {
         <>
           <div className="mv-note">
             <div className="mv-spread">
-              <span><strong>{planName}</strong> · one {periodLabel(quote.interval)}</span>
+              <span><strong>{planName}</strong> · {durationOf(quote)}</span>
               <strong style={{ fontSize: "1.5rem" }}>{ugx(quote.amountUgx)}</strong>
             </div>
+            {(quote.count ?? 1) > 1 && quote.pricingBasis ? (
+              <p className="mv-small">
+                {quote.pricingBasis.unitAmountUgx
+                  ? `${ugx(quote.pricingBasis.unitAmountUgx)}`
+                  : `${usd(quote.pricingBasis.unitAmountUsdMinor)}`} {BILLING_INTERVAL_LABELS[quote.interval].per} × {quote.count}
+              </p>
+            ) : null}
             <p className="mv-small mv-muted">
               {quote.pricingSource === "plan-local-price"
                 ? `Administrator-configured local price. USD list price ${usd(quote.amountUsdMinor)}.`
@@ -262,7 +310,7 @@ export function SubscriptionCheckoutPanel() {
           <label className="mv-consent">
             <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
             <span>
-              I have read the amount, the period and the renewal terms. I agree to be prompted to pay {ugx(quote.amountUgx)} for one {periodLabel(quote.interval)} now.
+              I have read the amount, the period and the renewal terms. I agree to be prompted to pay {ugx(quote.amountUgx)} for {durationOf(quote)} now.
             </span>
           </label>
           <div className="mv-row">
