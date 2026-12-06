@@ -70,6 +70,13 @@ describe("WorkQueuePage department requests", () => {
     expect(screen.getByRole("button", { name: "Sample collected" })).toBeInTheDocument();
   });
 
+  it("does not repeat the status badge as a stage line", async () => {
+    renderQueue({ status: "accepted", stageLabel: "Accepted", payment: null });
+    await screen.findByText("Full blood count");
+    expect(screen.getAllByText("Accepted")).toHaveLength(1);
+    expect(screen.queryByText("Stage:")).not.toBeInTheDocument();
+  });
+
   it("marks an urgent request that went ahead before payment", async () => {
     renderQueue({ priority: "urgent", status: "in-progress", payment: { clearance: "urgent-bypass", blocksStart: false, note: null, clearedAt: "2026-12-06T09:00:00.000Z" } });
     expect(await screen.findByText("Started before payment (urgent)")).toBeInTheDocument();

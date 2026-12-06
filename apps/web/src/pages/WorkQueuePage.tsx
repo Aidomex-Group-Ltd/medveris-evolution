@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { WORKFLOW_DEPARTMENTS } from "@medveris/domain";
 import { Button, EmptyState, ErrorState, LoadingState, Notice, PageHeader, Tabs } from "@medveris/ui";
-import { BillingBadge, PriorityBadge, RequestStatusBadge, VisitStateBadge } from "../components/WorkflowBadges";
+import { BillingBadge, PriorityBadge, RequestStatusBadge, STATUS_LABELS, VisitStateBadge } from "../components/WorkflowBadges";
 import { api, errorMessage } from "../lib/api";
 import { formatDateTime } from "../lib/format";
 import { useAction } from "../lib/useAction";
@@ -141,7 +141,8 @@ export function WorkQueuePage() {
                   {item.overdue ? " · Overdue" : ""}
                   {item.assignedTo ? " · Assigned" : " · Unassigned"}
                 </div>
-                {item.stageLabel ? <div className="mv-small"><strong>Stage:</strong> {item.stageLabel}</div> : null}
+                {/* Only when it says more than the status badge beside it (e.g. "Sample collected", "Report verified"). */}
+                {item.stageLabel && item.stageLabel !== STATUS_LABELS[item.status] ? <div className="mv-small"><strong>Stage:</strong> {item.stageLabel}</div> : null}
                 {item.payment && PAYMENT_TEXT[item.payment.clearance] ? (
                   <div className={`mv-small${item.payment.blocksStart ? "" : " mv-muted"}`} role={item.payment.blocksStart ? "status" : undefined}>
                     {PAYMENT_TEXT[item.payment.clearance]}{item.payment.note ? ` (${item.payment.note})` : ""}
