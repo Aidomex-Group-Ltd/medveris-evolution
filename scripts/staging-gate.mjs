@@ -16,6 +16,10 @@ export const EXPECTED = Object.freeze({
   // service (5432) must never be used by staging.
   kamateraVpcServiceId: "01a24845-d3b3-7061-a120-a56547cca881",
   kamateraVpcPort: 5433,
+  // The staging route must verify the cluster's certificate (chain and identity) against the dedicated
+  // MedVeris Staging PostgreSQL CA; it must never skip verification.
+  kamateraCertVerificationMode: "verify_full",
+  kamateraCaCertificateId: "5e66561f-9756-419b-918a-c14118644433",
   productionVpcServiceId: "01a1b714-bfb7-7101-a857-6a9cf6020ae9",
   bucket: "medveris-staging-uploads",
   origin: "https://medveris-staging.aidomexgroupltd.workers.dev",
@@ -272,7 +276,8 @@ export function checkHyperdriveRemote(binding, remote) {
 
 /**
  * The staging Workers VPC service must reach only the Kamatera staging cluster: TCP/PostgreSQL to
- * loopback 127.0.0.1:5433 on the VM, never production's service or port.
+ * loopback 127.0.0.1:5433 on the VM, never production's service or port, with origin certificate
+ * verification (verify_full against the dedicated staging CA) always on.
  * @param {any} service `result` of GET /accounts/:id/connectivity/directory/services/:service_id
  * @returns {string[]}
  */
@@ -287,6 +292,13 @@ export function checkStagingVpcService(service) {
     problems.push("Workers VPC service must target loopback 127.0.0.1 on the VM");
   }
   if (PRODUCTION_REFERENCE.test(String(service.name ?? ""))) problems.push("Workers VPC service name references production");
+  const tls = service.tls_settings ?? {};
+  if (tls.cert_verification_mode !== EXPECTED.kamateraCertVerificationMode) {
+    problems.push(`Workers VPC service must verify the origin certificate with ${EXPECTED.kamateraCertVerificationMode} (found ${tls.cert_verification_mode ?? "default"})`);
+  }
+  if (tls.certificate_authority !== EXPECTED.kamateraCaCertificateId) {
+    problems.push(`Workers VPC service must trust only the MedVeris Staging PostgreSQL CA ${EXPECTED.kamateraCaCertificateId}`);
+  }
   return problems;
 }
 

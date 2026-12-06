@@ -177,3 +177,80 @@ Phase 3 endpoints (`/patients/discover`, `/patients/:key/workspace`) are additiv
 - Mobile bottom tabs are unchanged in six-area step 1. Step 2 (retiring the 14-section model) has not started.
 - Shadow authorization uses route-level context only. Expect `canonical-looser` divergences on care-team, ownership and separation-of-duties checks that need the row, until per-domain resource resolvers exist.
 - Deferred until the first RLS policy needs them: `app.has_permission` and `app.in_scope`.
+
+## Staging moved to Kamatera (owner decision, 2026-12-06)
+
+Staging now runs on a dedicated PostgreSQL 18 cluster on the Kamatera VM, isolated from production's
+`18/main` (5432). The Aiven staging service is no longer the deploy target and is to be retired.
+
+- **Cluster:** `18/medveris_staging`, `127.0.0.1:5433` only, `shared_buffers=256MB`, `max_connections=60`.
+  The first name, `medveris-staging`, could not start: the `postgresql@.service` template expands `%I`
+  to `18/medveris/staging` (`AssertPathExists ... was not met`). It was renamed with `pg_renamecluster`
+  before it ever held data.
+- **Roles:** `medveris_staging_admin` (SUPERUSER, setup/DBA only); `medveris_migrator`, `medveris_runtime`,
+  `medveris_jobs` (LOGIN, no SUPERUSER, no BYPASSRLS); `medveris_exchange`, `medveris_transfer_guard`
+  (NOLOGIN BYPASSRLS). The migrator holds no role memberships at rest.
+- **Database:** `medveris_staging`, 127/127 migrations; `verify:staging:db` PASS; no exchange-owned function
+  is executable by PUBLIC. Seeded with synthetic data only.
+- **Operator access:** SSH tunnel `127.0.0.1:55434 -> 127.0.0.1:5433`; staging tooling refuses the production
+  tunnel port 55433 and verifies `cluster_name = 18/medveris_staging` after connecting.
+- **Cloudflare:** Workers VPC service `medveris-pg18-staging` (`01a24845-d3b3-7061-a120-a56547cca881`,
+  TCP/postgresql to `127.0.0.1:5433`, shared tunnel `e48e45dd-...`). Hyperdrive
+  `medveris-staging-kamatera-runtime` (`b1a50559cc544d74b530798c903d20d8`) and
+  `medveris-staging-kamatera-jobs` (`5b4d2b485aaa4e40a0e6c1471cc909d5`), caching disabled. The previous
+  Aiven Hyperdrive configs (`83900f03...`, `13b44b13...`) are left in place for rollback until Aiven is retired.
+
+### Staging origin TLS (owner decision: verification always on)
+
+The VM's `ssl-cert-snakeoil.pem` could not be used: Cloudflare rejects it as a trusted CA
+(`CA certificate chain contains a leaf certificate. [code: 1470]`; it is self-signed with `CA:FALSE`).
+For the record, that certificate is SHA-256
+`08:D3:75:52:08:2E:2B:E0:B2:4A:90:3F:95:50:B0:8C:17:CD:A3:3B:35:24:3D:C5:08:AC:11:96:C0:0B:4B:53`,
+subject/issuer `CN = medveris`, valid 2026-11-07 to 2036-11-04. Reinstalling or reconfiguring the
+`ssl-cert` package regenerates it; production `18/main` still uses it.
+
+A dedicated private CA was created instead, for the staging cluster only:
+
+| Item | Value |
+|---|---|
+| CA | `CN=MedVeris Staging PostgreSQL CA, OU=MedVeris, O=Aidomex Group Ltd`, RSA 4096, `CA:TRUE, pathlen:0`, valid to 2031-12-05 |
+| CA SHA-256 | `37:3E:72:99:C6:4D:15:AD:BF:44:F7:00:71:09:34:15:4E:95:AB:1F:24:84:53:45:3A:D5:6F:36:E1:2E:4F:50` |
+| CA private key | operator workstation only (`~/.config/medveris/pg-ca/ca.key`, 0600); never on the VM or in Cloudflare |
+| Cloudflare CA id | `5e66561f-9756-419b-918a-c14118644433` (`medveris-staging-pg-ca-20261206`) |
+| Server certificate | `CN=medveris-staging`, SAN `DNS:medveris-staging, DNS:localhost, IP:127.0.0.1`, EKU serverAuth, RSA 3072, valid to 2028-12-05 |
+| Server SHA-256 | `46:19:16:AF:E5:2B:23:D4:43:CC:A2:57:8C:A8:39:5F:7B:A1:F5:D4:15:3F:BE:6F:27:01:3F:68:3F:2B:EA:9B` |
+| Server private key | generated on the VM in `/etc/postgresql/18/medveris_staging/server-staging.key` (postgres, 0600); never exported |
+| Route | `medveris-pg18-staging`: `cert_verification_mode = verify_full`, `certificate_authority = 5e66561f-...` |
+
+Evidence: with the route already on `verify_full` + this CA and the cluster still serving the snakeoil
+certificate, Hyperdrive creation failed (`cert verification failed - self signed certificate
+[CERTIFICATE_VERIFY_FAILED]`); after the staging cluster switched to the CA-issued certificate, both
+Hyperdrive configs were created on the same route. `openssl s_client -starttls postgres` through the
+tunnel verified the chain and hostname `medveris-staging` (return code 0).
+Limitation: the route addresses the origin by IP (`127.0.0.1`), so the identity `verify_full` matches is
+the certificate's `IP:127.0.0.1` SAN; no separate negative test with a mismatched name was run.
+The staging gate (`checkStagingVpcService`) now fails unless the route is `verify_full` with this CA.
+Renew the server certificate before 2028-12-05 (CSR on the VM, sign on the workstation).
+
+### Findings from building staging from empty
+
+1. **Fresh hosted build needs an inheriting owner membership.** 26 older migrations make
+   `medveris_exchange`/`medveris_transfer_guard` the owner of functions that later migrations
+   `CREATE OR REPLACE` without `SET LOCAL ROLE`. With the hosted SET-only membership (`INHERIT FALSE`) the
+   build stops at 016 (`must be owner of function is_platform_operator`). Staging was built with a
+   temporary `INHERIT TRUE, SET TRUE` membership (the CI/local path), revoked afterwards. Production is
+   restored from pgBackRest, not rebuilt from migrations, so it is not affected today.
+2. **Synthetic seed on hosted targets.** Since 177, `app.suggest_facility_prefix(text,text)` is executable
+   only by `medveris_runtime`. The tenant trigger `app.assign_tenant_patient_prefix()` (SECURITY INVOKER)
+   calls it, so the seed, which connects as the migrator, fails with `permission denied for function
+   suggest_facility_prefix` on hosted targets. The application (runtime) is unaffected; production refuses
+   seeding. Staging was seeded with a temporary inheriting membership, revoked afterwards.
+
+### Follow-ups
+
+- Move the production route `medveris-pg18` from `disabled` to verified TLS by the same method
+  (CSR on the VM, CA-signed certificate for `18/main`, `verify_full` or `verify_ca`).
+- Consider a dedicated CA (or the same private CA) for all PostgreSQL clusters, replacing the snakeoil certificate.
+- Make old migrations hosted-safe (finding 1) or document the inheriting bootstrap as the supported fresh-build path.
+- Decide the seed's hosted-target permission (finding 2): a grant to the migrator, or a documented bootstrap step.
+- Retire the Aiven staging database and its Hyperdrive configs once Kamatera staging has been verified.

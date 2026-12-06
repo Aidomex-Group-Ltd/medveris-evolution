@@ -133,6 +133,7 @@ describe("staging gate Kamatera (Workers VPC) rules", () => {
     tcp_port: 5433,
     app_protocol: "postgresql",
     host: { ipv4: "127.0.0.1", ipv6: null, hostname: null, network: { tunnel_id: "e48e45dd-af49-4180-92c8-87b18927821e" } },
+    tls_settings: { certificate_authority: EXPECTED.kamateraCaCertificateId, cert_verification_mode: "verify_full" },
     ...extra,
   });
 
@@ -174,6 +175,24 @@ describe("staging gate Kamatera (Workers VPC) rules", () => {
     expect(checkStagingVpcService(vpcService({ name: "medveris-pg18-production" })))
       .toEqual(["Workers VPC service name references production"]);
     expect(checkStagingVpcService(null)).toEqual(["the staging Workers VPC service could not be read"]);
+  });
+
+  it("fails unless the route verifies the origin certificate with verify_full against the staging CA", () => {
+    expect(EXPECTED.kamateraCertVerificationMode).toBe("verify_full");
+    expect(checkStagingVpcService(vpcService({ tls_settings: { cert_verification_mode: "disabled" } }))).toEqual([
+      "Workers VPC service must verify the origin certificate with verify_full (found disabled)",
+      `Workers VPC service must trust only the MedVeris Staging PostgreSQL CA ${EXPECTED.kamateraCaCertificateId}`,
+    ]);
+    // A weaker mode, even with the right CA, differs from the approved mode and is refused.
+    expect(checkStagingVpcService(vpcService({ tls_settings: { certificate_authority: EXPECTED.kamateraCaCertificateId, cert_verification_mode: "verify_ca" } })))
+      .toEqual(["Workers VPC service must verify the origin certificate with verify_full (found verify_ca)"]);
+    // Missing TLS settings (public CAs only) or another CA are refused.
+    expect(checkStagingVpcService(vpcService({ tls_settings: undefined }))).toEqual([
+      "Workers VPC service must verify the origin certificate with verify_full (found default)",
+      `Workers VPC service must trust only the MedVeris Staging PostgreSQL CA ${EXPECTED.kamateraCaCertificateId}`,
+    ]);
+    expect(checkStagingVpcService(vpcService({ tls_settings: { certificate_authority: "00000000-0000-0000-0000-000000000000", cert_verification_mode: "verify_full" } })))
+      .toEqual([`Workers VPC service must trust only the MedVeris Staging PostgreSQL CA ${EXPECTED.kamateraCaCertificateId}`]);
   });
 });
 
