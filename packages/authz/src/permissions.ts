@@ -876,6 +876,14 @@ const inventoryOperate: Permission[] = [
   "inventory.count.manage",
 ];
 
+/**
+ * Front-line clinical staff (doctors, nurses, midwives and clinicians) may register patients and
+ * dispense against an approved medication order. Every such registration and dispense is audited and
+ * notifies the facility's administrators (and, for dispensing, its pharmacists).
+ */
+export const CLINICAL_REGISTER_DISPENSE_ROLES = ["clinician", "specialist_clinician", "nurse", "midwife"] as const satisfies readonly Role[];
+const clinicalRegisterDispense: Permission[] = ["patient.register", "medication.dispense"];
+
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   patient: patientSelf,
   proxy: [
@@ -901,7 +909,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "patient.triage.complete.manage",
     "patient.triage.manage",
   ],
-  nurse: [...nursingCore, ...clinicalGapCore, ...maternityInpatientCore, ...documentReadCore, "radiology.images.view",
+  nurse: [...clinicalRegisterDispense, ...nursingCore, ...clinicalGapCore, ...maternityInpatientCore, ...documentReadCore, "radiology.images.view",
     "emergency.access.activate",
     "emergency.access.revoke",
     "clinical.board.read",
@@ -926,7 +934,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "programme.report.read",
     "programme.resource.read",
   ],
-  midwife: [...nursingCore, ...clinicalGapCore, ...maternityInpatientCore, ...documentReadCore, "clinical.note.sign",
+  midwife: [...clinicalRegisterDispense, ...nursingCore, ...clinicalGapCore, ...maternityInpatientCore, ...documentReadCore, "clinical.note.sign",
     "clinical.board.read",
     "clinical.consent.manage",
     "clinical.count.manage",
@@ -943,7 +951,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "clinical.void.manage",
     "clinical.workflow.read",
   ],
-  clinician: [...clinicalCore, ...clinicalGapCore, ...maternityInpatientCore, ...documentReadCore, ...aiReadCore, "clinical.note.sign", "clinical.note.amend", "clinical.note.error", "clinical.note.void", "clinical.note.archive", "emergency.access.activate", "emergency.access.revoke", "diagnostic.result.validate", "radiology.images.view",
+  clinician: [...clinicalRegisterDispense, ...clinicalCore, ...clinicalGapCore, ...maternityInpatientCore, ...documentReadCore, ...aiReadCore, "clinical.note.sign", "clinical.note.amend", "clinical.note.error", "clinical.note.void", "clinical.note.archive", "emergency.access.activate", "emergency.access.revoke", "diagnostic.result.validate", "radiology.images.view",
     "clinical.board.read",
     "clinical.consent.manage",
     "clinical.count.manage",
@@ -967,6 +975,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "programme.resource.read",
   ],
   specialist_clinician: [
+    ...clinicalRegisterDispense,
     ...clinicalCore,
     ...clinicalGapCore,
     ...maternityInpatientCore,

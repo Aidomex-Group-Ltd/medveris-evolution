@@ -28,6 +28,7 @@ import {
 import { workspaceProfile } from "../lib/workspace";
 import { useFocusTrap } from "../lib/focusTrap";
 import { DemoEnvironmentBanner } from "./DemoEnvironmentBanner";
+import { NOTIFICATION_POLL_MS, NotificationsDialog, type NotificationRow, unreadBadgeText, useNotificationSummary } from "./NotificationsCenter";
 import { useFeatureFlag } from "../lib/environment";
 import type { MeResponse } from "../lib/types";
 
@@ -37,16 +38,6 @@ interface BillingStatusView {
   billing: { status: string | null; label: string; trialEndsAt?: string | null; trialDaysRemaining?: number | null; canManage?: boolean };
 }
 
-interface NotificationRow {
-  id: string;
-  kind: string;
-  title: string;
-  body: string;
-  resourceType: string | null;
-  resourceId: string | null;
-  createdAt: string;
-  readAt: string | null;
-}
 
 function SubscriptionBanner() {
   const { me } = useAuth();
@@ -98,10 +89,26 @@ function IntelligenceLink({ me }: { me: MeResponse }) {
 
 function NotificationsMenu() {
   const notifications = useQuery<{ notifications: NotificationRow[] }>("/notifications?limit=8", { enabled: true });
+  const summary = useNotificationSummary();
   const [busy, setBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const menuRef = useRef<HTMLDetailsElement>(null);
   const rows = notifications.data?.notifications ?? [];
-  const unread = rows.filter((row) => !row.readAt).length;
+  // The badge counts every unread notification on the server, not just the rows previewed here.
+  const unread = summary.data?.unread ?? rows.filter((row) => !row.readAt).length;
+  const badge = unreadBadgeText(unread);
+  const { reload: reloadPreview } = notifications;
+
+  useEffect(() => {
+    const onChange = () => reloadPreview();
+    window.addEventListener("medveris:notifications-changed", onChange);
+    const timer = window.setInterval(reloadPreview, NOTIFICATION_POLL_MS);
+    return () => {
+      window.removeEventListener("medveris:notifications-changed", onChange);
+      window.clearInterval(timer);
+    };
+  }, [reloadPreview]);
 
   async function markRead(id: string) {
     setBusy(id);
@@ -109,6 +116,7 @@ function NotificationsMenu() {
     try {
       await api(`/notifications/${id}/read`, { method: "POST" });
       notifications.reload();
+      summary.reload();
     } catch {
       setActionError("The notification could not be marked read.");
     } finally {
@@ -116,37 +124,48 @@ function NotificationsMenu() {
     }
   }
 
+  function openAll() {
+    if (menuRef.current) menuRef.current.open = false;
+    setDialogOpen(true);
+  }
+
   return (
-    <details className="mv-menu mv-menu--notifications">
-      <summary className="mv-icon-button" aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`} title="Notifications">
-        <NavIcon name="bell" size={19} />
-        {unread ? <span className="mv-icon-button__count">{unread > 9 ? "9+" : unread}</span> : null}
-      </summary>
-      <div className="mv-menu__panel mv-menu__panel--wide" role="region" aria-label="Notifications">
-        <div className="mv-menu__head">
-          <strong>Notifications</strong>
-          <span className="mv-small mv-muted">{unread} unread</span>
+    <>
+      <details className="mv-menu mv-menu--notifications" ref={menuRef}>
+        <summary className="mv-icon-button" aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`} title="Notifications">
+          <NavIcon name="bell" size={19} />
+          {badge ? <span className="mv-icon-button__count">{badge}</span> : null}
+        </summary>
+        <div className="mv-menu__panel mv-menu__panel--wide" role="region" aria-label="Notifications">
+          <div className="mv-menu__head">
+            <strong>Notifications</strong>
+            <span className="mv-small mv-muted">{unread} unread</span>
+          </div>
+          {actionError ? <p className="mv-small mv-muted" role="alert">{actionError}</p> : null}
+          {notifications.loading && !notifications.data ? <p className="mv-small mv-muted">Loading notifications…</p> : null}
+          {notifications.error ? <p className="mv-small mv-muted" role="alert">{notifications.error}</p> : null}
+          {!notifications.loading && !notifications.error && !rows.length ? <p className="mv-small mv-muted">No notifications.</p> : null}
+          {rows.map((row) => (
+            <article className={`mv-notification${row.readAt ? " is-read" : ""}`} key={row.id}>
+              <strong>{row.title}</strong>
+              <p className="mv-small">{row.body}</p>
+              <div className="mv-row mv-row--between">
+                <span className="mv-small mv-muted">{new Date(row.createdAt).toLocaleString()}</span>
+                {!row.readAt ? (
+                  <button type="button" className="mv-link-button" disabled={busy === row.id} onClick={() => void markRead(row.id)}>
+                    {busy === row.id ? "Marking…" : "Mark read"}
+                  </button>
+                ) : null}
+              </div>
+            </article>
+          ))}
+          <div className="mv-menu__foot">
+            <Button size="sm" variant="secondary" onClick={openAll}>View all notifications</Button>
+          </div>
         </div>
-        {actionError ? <p className="mv-small mv-muted" role="alert">{actionError}</p> : null}
-        {notifications.loading && !notifications.data ? <p className="mv-small mv-muted">Loading notifications…</p> : null}
-        {notifications.error ? <p className="mv-small mv-muted" role="alert">{notifications.error}</p> : null}
-        {!notifications.loading && !notifications.error && !rows.length ? <p className="mv-small mv-muted">No notifications.</p> : null}
-        {rows.map((row) => (
-          <article className={`mv-notification${row.readAt ? " is-read" : ""}`} key={row.id}>
-            <strong>{row.title}</strong>
-            <p className="mv-small">{row.body}</p>
-            <div className="mv-row mv-row--between">
-              <span className="mv-small mv-muted">{new Date(row.createdAt).toLocaleString()}</span>
-              {!row.readAt ? (
-                <button type="button" className="mv-link-button" disabled={busy === row.id} onClick={() => void markRead(row.id)}>
-                  {busy === row.id ? "Marking…" : "Mark read"}
-                </button>
-              ) : null}
-            </div>
-          </article>
-        ))}
-      </div>
-    </details>
+      </details>
+      <NotificationsDialog open={dialogOpen} onClose={() => setDialogOpen(false)} />
+    </>
   );
 }
 

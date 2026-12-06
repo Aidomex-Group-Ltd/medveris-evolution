@@ -300,7 +300,7 @@ function FacilityOverview() {
   const environment = useAppEnvironment();
   const roles = me?.activeTenant?.roles ?? [];
   const visitRole = VISIT_ROLES.some((role) => roles.includes(role));
-  const frontDesk = roles.some((role) => ["receptionist", "nurse", "clinician", "facility_admin"].includes(role));
+  const frontDesk = roles.some((role) => ["receptionist", "nurse", "midwife", "clinician", "specialist_clinician", "facility_admin"].includes(role));
   const clinical = roles.some((role) => ["nurse", "clinician"].includes(role));
   const admin = roles.includes("facility_admin");
   const specialistScope = roles.some((role) => ["specialist_clinician", "department_lead"].includes(role));

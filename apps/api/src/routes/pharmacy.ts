@@ -17,6 +17,8 @@ import { idempotencyKey, uniqueViolation } from "../lib/idempotency.js";
 import { ConflictError, ForbiddenError, ValidationError } from "../lib/errors.js";
 import { facilityDispensingPolicy } from "../lib/facility-policy.js";
 import type { AppEnv } from "../types.js";
+import { CLINICAL_REGISTER_DISPENSE_ROLES } from "@medveris/authz";
+import { isClinicalRegisterDispenseActor, notifyActivity } from "../lib/activity-notifications.js";
 
 export const pharmacyRoutes = new Hono<AppEnv>();
 
@@ -25,8 +27,11 @@ function hasRole(c: Parameters<typeof requireStaff>[0], ...roles: string[]): boo
 }
 
 function requirePharmacyRead(c: Parameters<typeof requireStaff>[0]): void {
-  if (!hasRole(c, "clinician", "nurse", "pharmacist", "facility_admin")) throw new ForbiddenError("Pharmacy access is required");
+  if (!hasRole(c, "clinician", "specialist_clinician", "nurse", "midwife", "pharmacist", "facility_admin")) throw new ForbiddenError("Pharmacy access is required");
 }
+
+/** Pharmacists and front-line clinical staff (doctors, nurses, midwives, clinicians) may dispense. */
+const DISPENSING_ROLES: string[] = ["pharmacist", ...CLINICAL_REGISTER_DISPENSE_ROLES];
 
 pharmacyRoutes.get("/medicines", async (c) => {
   requireStaff(c);
@@ -195,7 +200,7 @@ pharmacyRoutes.post("/stock/movements", async (c) => {
 
 pharmacyRoutes.post("/dispenses", async (c) => {
   requireStaff(c);
-  if (!hasRole(c, "pharmacist")) throw new ForbiddenError("Dispensing requires the pharmacist role");
+  if (!hasRole(c, ...DISPENSING_ROLES)) throw new ForbiddenError("Dispensing requires a pharmacist or clinical staff role");
   // A Drugshop sells retail stock through its point of sale. The clinical pharmacy dispensing
   // workflow is not its licence scope, so a direct call must not become a bypass.
   const policy = await facilityDispensingPolicy(c);
@@ -256,6 +261,17 @@ pharmacyRoutes.post("/dispenses", async (c) => {
         metadata: { orderId: body.orderId, lotId: body.lotId, quantity: body.quantity },
       }));
       await writeOutbox(tx, { tenantId: auth.activeTenant!.id, eventType: "medication.dispensed", aggregateId: dispenseId, payload: { orderId: body.orderId } });
+      if (isClinicalRegisterDispenseActor(auth.activeTenant!.roles)) {
+        const [medicine] = await tx`select name, strength from medicines where id = ${order.medicineId} and tenant_id = ${auth.activeTenant!.id}`;
+        const label = medicine ? [medicine.name, medicine.strength].filter(Boolean).join(" ") : "a medicine";
+        await notifyActivity(tx, {
+          kind: "medication-dispensed",
+          resourceType: "Dispense",
+          resourceId: dispenseId,
+          title: "Medicine dispensed by clinical staff",
+          body: `${auth.user.displayName} dispensed ${body.quantity} × ${label}.`,
+        });
+      }
     });
   } catch (error) {
     // The losing concurrent retry rolls back entirely, including its stock decrement.

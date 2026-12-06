@@ -21,12 +21,14 @@ export function PharmacyPage() {
   const roles = me?.activeTenant?.roles ?? [];
   const pharmacist = roles.includes("pharmacist");
   const clinician = roles.some((role) => ["clinician", "nurse"].includes(role));
+  // Pharmacists and front-line clinical staff may dispense an approved order (audited, and notified to oversight).
+  const canDispense = roles.some((role) => ["pharmacist", "clinician", "specialist_clinician", "nurse", "midwife"].includes(role));
   const [tab, setTab] = useState<"orders" | "stock" | "catalogue" | "patient">("orders");
   return (
     <div className="mv-stack">
       <PageHeader eyebrow="Pharmacy" title="Medication, stock and administration" description="Prescribing, pharmacist review, dispensing and administration are separate audited steps." />
       <Tabs label="Pharmacy sections" value={tab} onChange={setTab} options={[{ value: "orders", label: "Prescriptions" }, { value: "stock", label: "Stock" }, { value: "catalogue", label: "Catalogue" }, { value: "patient", label: "Patient history" }]} />
-      {tab === "orders" ? <Orders pharmacist={pharmacist} clinician={clinician} /> : null}
+      {tab === "orders" ? <Orders pharmacist={pharmacist} clinician={clinician} canDispense={canDispense} /> : null}
       {tab === "stock" ? <Stock pharmacist={pharmacist} /> : null}
       {tab === "catalogue" ? <Catalogue pharmacist={pharmacist} /> : null}
       {tab === "patient" ? <PatientHistory clinician={clinician} /> : null}
@@ -34,7 +36,7 @@ export function PharmacyPage() {
   );
 }
 
-function Orders({ pharmacist, clinician }: { pharmacist: boolean; clinician: boolean }) {
+function Orders({ pharmacist, clinician, canDispense }: { pharmacist: boolean; clinician: boolean; canDispense: boolean }) {
   const orders = useQuery<{ orders: Order[] }>("/medication-orders");
   const medicines = useQuery<{ medicines: Medicine[] }>("/medicines");
   const [showForm, setShowForm] = useState(false);
@@ -90,7 +92,7 @@ function Orders({ pharmacist, clinician }: { pharmacist: boolean; clinician: boo
                 </div>
                 <div className="mv-small mv-muted">Ordered by {order.orderedByName} · {formatDateTime(order.createdAt)}{order.latestReview ? ` · last review: ${order.latestReview.decision}` : ""}</div>
                 {pharmacist && order.status === "pending-review" ? <ReviewForm orderId={order.id} onDone={orders.reload} /> : null}
-                {pharmacist && order.status === "approved" ? <DispenseForm order={order} onDone={orders.reload} /> : null}
+                {canDispense && order.status === "approved" ? <DispenseForm order={order} onDone={orders.reload} /> : null}
                 {order.status === "active" && clinician ? <AdministrationForm order={order} onDone={orders.reload} /> : null}
               </div>
             ))}

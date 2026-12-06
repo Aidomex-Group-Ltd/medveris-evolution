@@ -58,7 +58,7 @@ export const NON_PERMISSION_ENDPOINTS: readonly NonPermissionEndpoint[] = [
   },
   {
     routeFile: "notifications.ts",
-    routePatterns: ["GET /notifications", "POST /notifications/:id/read"],
+    routePatterns: ["GET /notifications", "GET /notifications/summary", "POST /notifications/:id/read", "POST /notifications/read-all"],
     kind: "authenticated-self",
     controls: ["requireAuth", "RLS-recipient-self-scope"],
   },

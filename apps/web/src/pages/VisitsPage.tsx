@@ -20,7 +20,7 @@ export function VisitsPage() {
   const board = useQuery<{ visits: VisitBoardEntry[]; canBill: boolean }>("/visits/board");
   const roles = me?.activeTenant?.roles ?? [];
   const clinical = roles.some((role) => ["clinician", "nurse"].includes(role));
-  const frontDesk = roles.some((role) => ["receptionist", "facility_admin", "nurse", "clinician"].includes(role));
+  const frontDesk = roles.some((role) => ["receptionist", "facility_admin", "nurse", "midwife", "clinician", "specialist_clinician"].includes(role));
   const current = board.data?.visits.find((visit) => visit.id === selected) ?? null;
 
   return (
