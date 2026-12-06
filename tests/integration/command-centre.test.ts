@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { totpCode } from "@medveris/auth";
+import { createSql } from "@medveris/db";
 import { CommandTelemetryClient, type TailSocket } from "../../apps/api/src/command/telemetry.js";
 import { createHarness, type Session } from "./support.js";
 
@@ -119,7 +120,30 @@ async function status(session: Session) {
   return get(session, "/api/v1/command/auth/status");
 }
 
+/**
+ * The suite creates operators, invitations and custom roles. Clear what earlier runs left in a reused
+ * database (bootstrapped owners stay) through the tables' system policies, so a rerun starts clean.
+ */
+async function resetCommandState(): Promise<void> {
+  const migrationUrl = process.env.MIGRATION_DATABASE_URL;
+  if (!migrationUrl) throw new Error("MIGRATION_DATABASE_URL is required");
+  const admin = createSql(migrationUrl, { max: 1 });
+  try {
+    await admin.begin(async (tx) => {
+      await tx`select set_config('app.actor_kind', 'system', true)`;
+      await tx`delete from command_operator_roles where user_id in (select user_id from command_operators where source <> 'bootstrap')`;
+      await tx`delete from command_operators where source <> 'bootstrap'`;
+      await tx`delete from command_invitations`;
+      await tx`delete from command_role_permissions where role_key in (select key from command_roles where not builtin)`;
+      await tx`delete from command_roles where not builtin`;
+    });
+  } finally {
+    await admin.end();
+  }
+}
+
 beforeAll(async () => {
+  await resetCommandState();
   [owner, admin, clinician, nurse] = await Promise.all([
     h.login("reviewer@medveris.local"),
     h.login("admin@medveris.local"),
