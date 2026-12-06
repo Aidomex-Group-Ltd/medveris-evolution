@@ -68,6 +68,31 @@ describe("staging database configuration", () => {
     expect(() => assertStagingDatabaseBoundary(undefined, "medveris_staging")).toThrow("Refusing to cross the staging database boundary");
   });
 
+  it("accepts a Kamatera staging target only through the loopback staging tunnel port", () => {
+    const tunnel = (role: string, database = "medveris_staging", port = "55434") => `postgresql://${role}:unused@127.0.0.1:${port}/${database}`;
+    const kamatera = {
+      APP_ENV: "staging",
+      STAGING_DATABASE_TARGET: "kamatera",
+      PGADMIN_URL: tunnel("medveris_staging_admin", "postgres"),
+      MIGRATION_DATABASE_URL: tunnel("medveris_migrator"),
+      DATABASE_URL: tunnel("medveris_runtime"),
+      JOBS_DATABASE_URL: tunnel("medveris_jobs"),
+    };
+    expect(stagingDatabaseConfigProblems(kamatera)).toEqual([]);
+    // The production tunnel port, another host, the production database or an unknown target are refused.
+    expect(stagingDatabaseConfigProblems({ ...kamatera, DATABASE_URL: tunnel("medveris_runtime", "medveris_staging", "55433") }))
+      .toContain("DATABASE_URL must not use the production tunnel port 55433");
+    expect(stagingDatabaseConfigProblems({ ...kamatera, JOBS_DATABASE_URL: "postgresql://medveris_jobs:unused@113.30.188.181:5433/medveris_staging" }))
+      .toContain("JOBS_DATABASE_URL must use the local SSH tunnel to the Kamatera staging cluster (127.0.0.1)");
+    expect(stagingDatabaseConfigProblems({ ...kamatera, MIGRATION_DATABASE_URL: tunnel("medveris_migrator", "medveris-prod") }))
+      .toContain("MIGRATION_DATABASE_URL must target medveris_staging");
+    expect(stagingDatabaseConfigProblems({ ...kamatera, STAGING_DATABASE_TARGET: "elsewhere" }))
+      .toContain("STAGING_DATABASE_TARGET must be aiven or kamatera");
+    // Without the explicit target, the Aiven rules still apply to the same URLs.
+    const { STAGING_DATABASE_TARGET: _target, ...unset } = kamatera;
+    expect(stagingDatabaseConfigProblems(unset)).toContain("MIGRATION_DATABASE_URL must use the staging Aiven service");
+  });
+
   it("accepts staging URLs only when database roles share the expected staging server", () => {
     expect(stagingDatabaseConfigProblems(staging)).toEqual([]);
     expect(stagingDatabaseConfigProblems({

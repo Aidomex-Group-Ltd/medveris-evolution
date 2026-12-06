@@ -1,6 +1,7 @@
 import { Client } from "pg";
 import {
   assertStagingDatabaseBoundary,
+  assertStagingServerIdentity,
   configureStagingPostgresSocketSelection,
   databaseName,
   loadLocalEnv,
@@ -35,6 +36,7 @@ const client = new Client({
   connectionString: appEnv === "staging" ? stagingPostgresConnectionString(url) : url,
 });
 await client.connect();
+await assertStagingServerIdentity(client);
 try {
   const [session] = (await client.query<{ db: string; rolsuper: boolean; rolbypassrls: boolean }>(
     "select current_database() as db, r.rolsuper, r.rolbypassrls from pg_roles r where r.rolname = current_user",

@@ -2,6 +2,7 @@ import { Client } from "pg";
 import {
   assertStagingDatabaseBoundary,
   assertRoleProvisioningInputs,
+  assertStagingServerIdentity,
   configureStagingPostgresSocketSelection,
   databaseName,
   loadLocalEnv,
@@ -74,6 +75,7 @@ const admin = new Client({
   connectionString: process.env.APP_ENV === "staging" ? stagingPostgresConnectionString(adminUrl) : adminUrl,
 });
 await admin.connect();
+await assertStagingServerIdentity(admin);
 
 for (const role of roleSpecs) {
   const existing = await admin.query("select 1 from pg_roles where rolname = $1", [role.name]);
@@ -129,6 +131,7 @@ const targetAdmin = new Client({
     : targetAdminUrl.toString(),
 });
 await targetAdmin.connect();
+await assertStagingServerIdentity(targetAdmin);
 try {
   await targetAdmin.query("BEGIN");
   await targetAdmin.query("ALTER SCHEMA public OWNER TO medveris_migrator");

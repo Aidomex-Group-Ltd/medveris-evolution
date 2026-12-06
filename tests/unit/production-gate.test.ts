@@ -18,7 +18,7 @@ import {
 
 const RUNTIME_ID = "0123456789abcdef0123456789abcdef";
 const JOBS_ID = "fedcba9876543210fedcba9876543210";
-const STAGING_RUNTIME_ID = "83900f032d264402bf1aaf495f4b0d23";
+const STAGING_RUNTIME_ID = "b1a50559cc544d74b530798c903d20d8";
 
 function repoConfig(): any {
   return parseWranglerConfig(readFileSync("wrangler.jsonc", "utf8"));

@@ -1,6 +1,7 @@
 import { Client } from "pg";
 import { loadMigrations, schemaIntegrityProblems } from "./migrations.js";
 import {
+  assertStagingServerIdentity,
   configureStagingPostgresSocketSelection,
   databaseName,
   loadStagingDatabaseEnv,
@@ -35,6 +36,7 @@ const migrationProblems: string[] = [];
 try {
   await client.connect();
   connected = true;
+  await assertStagingServerIdentity(client);
   await client.query("set default_transaction_read_only = on");
   await client.query("begin read only");
   const identity = (await client.query<{

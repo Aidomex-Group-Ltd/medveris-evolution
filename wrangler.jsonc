@@ -118,11 +118,11 @@
 			"hyperdrive": [
 				{
 					"binding": "HYPERDRIVE",
-					"id": "83900f032d264402bf1aaf495f4b0d23"
+					"id": "b1a50559cc544d74b530798c903d20d8"
 				},
 				{
 					"binding": "HYPERDRIVE_JOBS",
-					"id": "13b44b13563a4d3690caf6484acaff4e"
+					"id": "5b4d2b485aaa4e40a0e6c1471cc909d5"
 				}
 			],
 			"r2_buckets": [
