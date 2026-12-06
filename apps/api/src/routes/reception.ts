@@ -17,6 +17,7 @@ import {
 import type { ActorContext } from "@medveris/authz";
 import { sha256Hex } from "@medveris/auth";
 import type { Tx } from "@medveris/db";
+import { isClinicalRegisterDispenseActor, notifyActivity } from "../lib/activity-notifications.js";
 import { canTransitionAppointment, canTransitionEncounter, localMedicalRecordNumber, randomPatientPublicId, type AppointmentStatus, type EncounterState } from "@medveris/domain";
 import { requireStaff, withStaffActor } from "../auth/middleware.js";
 import { auditMeta, ensureMatch, parseJson, parseQuery, requestMeta } from "../lib/http.js";
@@ -37,7 +38,8 @@ import {
 
 export const receptionRoutes = new Hono<AppEnv>();
 
-const FRONT_DESK_ROLES = ["receptionist", "nurse", "clinician", "facility_admin"];
+// Front-line clinical staff (doctors, nurses, midwives, clinicians) may also register patients; see 178.
+const FRONT_DESK_ROLES = ["receptionist", "nurse", "midwife", "clinician", "specialist_clinician", "facility_admin"];
 
 function actor(c: Parameters<typeof requireStaff>[0]): ActorContext {
   const auth = c.get("auth")!;
@@ -134,6 +136,15 @@ receptionRoutes.post("/reception/patients", async (c) => {
         ...(body.duplicateReason ? { duplicateReason: body.duplicateReason } : {}),
       },
     });
+    if (isClinicalRegisterDispenseActor(auth.activeTenant!.roles)) {
+      await notifyActivity(tx, {
+        kind: "patient-registered",
+        resourceType: "Patient",
+        resourceId: patientId,
+        title: "Patient registered by clinical staff",
+        body: `${auth.user.displayName} registered patient ${publicId} (${allocation.patientNumber}).`,
+      });
+    }
     const registrationBilling = await ensureInitialRegistrationBilling(tx, {
       tenantId: auth.activeTenant!.id,
       patientId,

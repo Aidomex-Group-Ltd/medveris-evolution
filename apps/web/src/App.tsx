@@ -46,6 +46,7 @@ const PlatformIntegrationsPage = lazyPage(() => import("./pages/PlatformIntegrat
 const SupportCenterPage = lazyPage(() => import("./pages/SupportCenterPage"), "SupportCenterPage");
 const ReviewerPage = lazyPage(() => import("./pages/ReviewerPage"), "ReviewerPage");
 const SecurityPage = lazyPage(() => import("./pages/SecurityPage"), "SecurityPage");
+const NotificationsPage = lazyPage(() => import("./pages/NotificationsPage"), "NotificationsPage");
 const WardsPage = lazyPage(() => import("./pages/WardsPage"), "WardsPage");
 const TheatrePage = lazyPage(() => import("./pages/TheatrePage"), "TheatrePage");
 const TheatreCasePage = lazyPage(() => import("./pages/TheatreCasePage"), "TheatreCasePage");
@@ -171,7 +172,7 @@ export function App() {
         <Route path="dashboard" element={<DashboardEntry />} />
         <Route path="drugshop" element={<ProtectedRoute onlyExperience="drugshop"><DrugshopDashboardPage /></ProtectedRoute>} />
         <Route path="drugshop/price-lists" element={<ProtectedRoute onlyExperience="drugshop" roles={["finance", "facility_admin"]}><PriceListManagerPage /></ProtectedRoute>} />
-        <Route path="patients" element={<ProtectedRoute roles={["receptionist", "nurse", "clinician", "facility_admin"]}><PatientsPage /></ProtectedRoute>} />
+        <Route path="patients" element={<ProtectedRoute roles={["receptionist", "nurse", "midwife", "clinician", "specialist_clinician", "facility_admin"]}><PatientsPage /></ProtectedRoute>} />
         <Route path="home" element={<Navigate to="/dashboard" replace />} />
         <Route path="areas/:area" element={<ProtectedRoute staff><NavAreaPage /></ProtectedRoute>} />
         <Route path="patients/discover" element={<ProtectedRoute staff><PatientDiscoverPage /></ProtectedRoute>} />
@@ -200,7 +201,7 @@ export function App() {
         <Route path="radiology" element={<ProtectedRoute roles={["nurse", "clinician", "radiology", "radiographer", "radiologist"]}><RadiologyPage /></ProtectedRoute>} />
         <Route path="radiology/reports/:id" element={<ProtectedRoute roles={["nurse", "clinician", "radiology", "radiographer", "radiologist"]}><RadiologyReportPage /></ProtectedRoute>} />
         <Route path="diagnostics/orders/:id" element={<ProtectedRoute roles={["nurse", "clinician", "laboratory", "lab_validator", "radiology", "radiographer", "radiologist"]}><OrderDetailPage /></ProtectedRoute>} />
-        <Route path="pharmacy" element={<ProtectedRoute roles={["nurse", "clinician", "pharmacist", "facility_admin"]} excludeExperience={["drugshop"]}><PharmacyPage /></ProtectedRoute>} />
+        <Route path="pharmacy" element={<ProtectedRoute roles={["nurse", "midwife", "clinician", "specialist_clinician", "pharmacist", "facility_admin"]} excludeExperience={["drugshop"]}><PharmacyPage /></ProtectedRoute>} />
         <Route path="pharmacy-pos" element={<ProtectedRoute roles={["pharmacist", "finance", "facility_admin", "owner", "clinician", "specialist_clinician"]}><PharmacyPosPage /></ProtectedRoute>} />
         <Route path="finance" element={<ProtectedRoute roles={["finance", "facility_admin"]}><FinancePage /></ProtectedRoute>} />
         <Route path="finance/invoices/:id" element={<ProtectedRoute roles={["finance", "facility_admin"]}><InvoiceDetailPage /></ProtectedRoute>} />
@@ -245,6 +246,7 @@ export function App() {
         <Route path="platform-integrations" element={<ProtectedRoute platform><PlatformIntegrationsPage /></ProtectedRoute>} />
         <Route path="reviewer" element={<ProtectedRoute platform><ReviewerPage /></ProtectedRoute>} />
         <Route path="security" element={<ProtectedRoute><SecurityPage /></ProtectedRoute>} />
+        <Route path="notifications" element={<ProtectedRoute><NotificationsPage /></ProtectedRoute>} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

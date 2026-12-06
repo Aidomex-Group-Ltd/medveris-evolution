@@ -768,6 +768,41 @@ button, input, select, textarea { font: inherit; }
 .mv-notification:last-child { border-bottom: 0; }
 .mv-notification.is-read { opacity: 0.65; }
 .mv-notification p { margin: 2px 0 6px; }
+.mv-menu__foot { display: flex; justify-content: center; padding: 8px 10px 10px; border-top: 1px solid var(--mv-border); }
+
+/* Full-screen pop-up (notifications centre). */
+.mv-fullscreen { position: fixed; inset: 0; z-index: 110; background: rgba(4, 20, 16, 0.48); }
+.mv-fullscreen__panel {
+  position: absolute; inset: 0; display: flex; flex-direction: column;
+  background: var(--mv-surface); box-shadow: 0 12px 40px rgba(4, 20, 16, 0.25);
+}
+@media (min-width: 900px) {
+  .mv-fullscreen__panel { inset: 24px; border-radius: 16px; }
+}
+.mv-fullscreen__head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 14px 18px; border-bottom: 1px solid var(--mv-border);
+}
+.mv-fullscreen__head h2 { font-size: 1.15rem; margin: 0; }
+.mv-fullscreen__body { flex: 1; overflow-y: auto; padding: 16px 18px 24px; }
+
+/* Notifications centre (page and pop-up). */
+.mv-notifications-center { display: flex; flex-direction: column; gap: 12px; }
+.mv-notifications-center__toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.mv-notifications-center__counts { font-size: 0.95rem; }
+.mv-notifications-center__kinds { display: flex; flex-wrap: wrap; gap: 6px; }
+.mv-notifications-center__list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--mv-border); border-radius: 12px; }
+.mv-notifications-center__list:empty { display: none; }
+.mv-notification--row { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 12px 14px; }
+.mv-notification__main { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1 1 280px; }
+.mv-notification__actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.mv-chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px;
+  border: 1px solid var(--mv-border); background: var(--mv-surface); color: var(--mv-text);
+  font: inherit; font-size: 0.85rem; cursor: pointer;
+}
+.mv-chip.is-active { background: var(--mv-brand-soft); border-color: currentColor; font-weight: 600; }
+.mv-chip__count { min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--mv-brand, #082d70); color: #fff; font-size: 0.75rem; text-align: center; }
 .mv-link-button {
   border: 0; background: transparent; color: var(--mv-brand);
   font-weight: 650; cursor: pointer; padding: 2px 4px; font-size: 0.82rem;
