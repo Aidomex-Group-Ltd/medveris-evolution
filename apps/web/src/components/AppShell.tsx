@@ -10,20 +10,25 @@ import {
   NAV_GROUPS,
   NAV_SECTIONS,
   DESTINATION_AREAS,
+  activeAreaMobileTabForPath,
   activeDestination,
   activeMobileTabForPath,
+  areaMobileTabsFor,
   facilityExperienceFor,
   intelligenceDestinationFor,
   mobileSectionsFor,
   mobileTabsFor,
   navDestinationsFor,
   navFor,
+  usesAreaMobileTabs,
+  type AreaMobileTabId,
   type MobileTabId,
   type PlatformNavItem,
   MOBILE_TABS,
   type NavDestination,
   type NavAreaId,
   type NavSectionId,
+  type VisibleNavSection,
 } from "../lib/nav";
 import { workspaceProfile } from "../lib/workspace";
 import { useFocusTrap } from "../lib/focusTrap";
@@ -291,15 +296,20 @@ function MobileSheet({ tabId, onClose }: { tabId: MobileTabId; onClose: () => vo
   const { me } = useAuth();
   const sections = useMemo(() => (me ? mobileSectionsFor(me, tabId) : []), [me, tabId]);
   const tab = MOBILE_TABS.find((candidate) => candidate.id === tabId);
-  const panelRef = useRef<HTMLDivElement>(null);
-  useFocusTrap(panelRef, { active: Boolean(tab), onEscape: onClose });
   if (!tab) return null;
+  return <NavigationSheet label={tab.label} sections={sections} onClose={onClose} />;
+}
+
+/** A bottom sheet of grouped destinations, shared by the legacy tabs and the six-area tabs. */
+function NavigationSheet({ label, sections, onClose }: { label: string; sections: VisibleNavSection[]; onClose: () => void }) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(panelRef, { active: true, onEscape: onClose });
   return (
     <div className="mv-sheet" role="presentation">
       <button type="button" className="mv-sheet__scrim" aria-label="Close menu" onClick={onClose} />
-      <div className="mv-sheet__panel" ref={panelRef} role="dialog" aria-modal="true" aria-label={`${tab.label} navigation`}>
+      <div className="mv-sheet__panel" ref={panelRef} role="dialog" aria-modal="true" aria-label={`${label} navigation`}>
         <div className="mv-sheet__head">
-          <h2>{tab.label}</h2>
+          <h2>{label}</h2>
           <button type="button" className="mv-icon-button" aria-label="Close menu" onClick={onClose}>
             <NavIcon name="close" size={20} />
           </button>
@@ -379,6 +389,7 @@ export function AppShell() {
   const [navOpen, setNavOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [mobileSheet, setMobileSheet] = useState<MobileTabId | null>(null);
+  const [areaSheet, setAreaSheet] = useState<AreaMobileTabId | null>(null);
   const [openSections, setOpenSections] = useState<Array<NavSectionId | NavAreaId>>([]);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -387,13 +398,18 @@ export function AppShell() {
   const { sections, platform } = me ? navFor(me, { sixAreas }) : { sections: [], platform: [] as const };
   const active = activeDestination(location.pathname);
   const activeSection = active ? (sixAreas ? DESTINATION_AREAS[active.id] ?? active.section : active.section) : undefined;
-  const mobileTabs = me ? mobileTabsFor(me) : [];
+  // Six-area step 2: with the switch on, staff get one bottom button per area (Home, areas, More).
+  const areaTabs = me && sixAreas && usesAreaMobileTabs(me) ? areaMobileTabsFor(me) : null;
+  const activeAreaTab = areaTabs ? activeAreaMobileTabForPath(areaTabs, location.pathname) : undefined;
+  const openAreaTab = areaTabs?.find((tab) => tab.id === areaSheet) ?? null;
+  const mobileTabs = me && !areaTabs ? mobileTabsFor(me) : [];
   const activeMobileTab = activeMobileTabForPath(location.pathname);
   const mobileHomeTarget = me?.patientId ? "/portal" : facilityExperienceFor(me) === "drugshop" ? "/drugshop" : "/dashboard";
 
   useEffect(() => {
     setNavOpen(false);
     setMobileSheet(null);
+    setAreaSheet(null);
   }, [location.pathname]);
 
   useEffect(() => {
@@ -447,7 +463,7 @@ export function AppShell() {
   }, [navOpen]);
 
   useEffect(() => {
-    const locked = navOpen || searchOpen || Boolean(mobileSheet);
+    const locked = navOpen || searchOpen || Boolean(mobileSheet) || Boolean(areaSheet);
     const app = document.querySelector(".mv-app") as HTMLElement | null;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = locked ? "hidden" : previousOverflow;
@@ -456,7 +472,7 @@ export function AppShell() {
       document.body.style.overflow = previousOverflow;
       if (app) app.classList.remove("is-locked");
     };
-  }, [navOpen, searchOpen, mobileSheet]);
+  }, [navOpen, searchOpen, mobileSheet, areaSheet]);
 
   if (!me) return null;
 
@@ -642,7 +658,35 @@ export function AppShell() {
         </nav>
       ) : null}
 
+      {areaTabs?.length ? (
+        <nav className="mv-bottom-nav" aria-label="Mobile navigation">
+          {areaTabs.map((tab) => {
+            const isActive = activeAreaTab === tab.id;
+            const opensSheet = tab.id !== "home";
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                className={`mv-bottom-nav__item${isActive ? " is-active" : ""}`}
+                aria-current={isActive ? "page" : undefined}
+                aria-haspopup={opensSheet ? "dialog" : undefined}
+                aria-expanded={opensSheet ? areaSheet === tab.id : undefined}
+                aria-label={tab.label}
+                onClick={() => {
+                  if (opensSheet) setAreaSheet(tab.id);
+                  else navigate(mobileHomeTarget);
+                }}
+              >
+                <NavIcon name={tab.icon} size={19} />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+      ) : null}
+
       {mobileSheet ? <MobileSheet tabId={mobileSheet} onClose={() => setMobileSheet(null)} /> : null}
+      {openAreaTab ? <NavigationSheet label={openAreaTab.label} sections={openAreaTab.sections} onClose={() => setAreaSheet(null)} /> : null}
 
       <GlobalSearchDialog open={searchOpen} onClose={() => setSearchOpen(false)} />
 

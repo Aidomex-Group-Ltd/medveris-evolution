@@ -708,3 +708,57 @@ export function navAreasFor(me: MeResponse): VisibleNavSection[] {
 export function areaDestinationsFor(me: MeResponse, area: NavAreaId): NavDestination[] {
   return navDestinationsFor(me).filter((item) => DESTINATION_AREAS[item.id] === area);
 }
+
+// Six-area mobile navigation (Phase 5, DEC-06 A step 2) ------------------------------------------
+
+/** The bottom bar holds at most five buttons: Home, up to four areas, and More when areas overflow. */
+export const MOBILE_AREA_TAB_LIMIT = 5;
+
+export type AreaMobileTabId = NavAreaId | "more";
+
+export interface AreaMobileTab {
+  id: AreaMobileTabId;
+  label: string;
+  icon: NavIconName;
+  /** Home navigates straight to the landing page; every other tab opens a sheet of these sections. */
+  sections: VisibleNavSection[];
+}
+
+/** Staff in a facility workspace use area tabs; patients and drug shops keep their own mobile tabs. */
+export function usesAreaMobileTabs(me: MeResponse): boolean {
+  return !me.patientId && Boolean(me.activeTenant) && facilityExperienceFor(me) !== "drugshop";
+}
+
+/**
+ * The six areas on a phone. Home is always first. Areas follow the desktop order; when they do not
+ * fit, the last ones move under More together with the Home destinations other than the dashboard,
+ * so every destination the desktop shows stays reachable on mobile.
+ */
+export function areaMobileTabsFor(me: MeResponse): AreaMobileTab[] {
+  const areas = navAreasFor(me);
+  const home = areas.find((area) => area.id === "home");
+  const homeExtras = home ? home.items.filter((item) => item.id !== "dashboard") : [];
+  const others = areas.filter((area) => area.id !== "home");
+  const homeTab: AreaMobileTab = { id: "home", label: "Home", icon: "home", sections: [] };
+  const toTab = (area: VisibleNavSection): AreaMobileTab => ({
+    id: area.id as NavAreaId, label: area.label, icon: area.icon, sections: [area],
+  });
+  const fitsWithoutMore = others.length <= MOBILE_AREA_TAB_LIMIT - 1 && homeExtras.length === 0;
+  if (fitsWithoutMore) return [homeTab, ...others.map(toTab)];
+  const shown = others.slice(0, MOBILE_AREA_TAB_LIMIT - 2);
+  const overflow = others.slice(MOBILE_AREA_TAB_LIMIT - 2);
+  const moreSections: VisibleNavSection[] = [
+    ...(homeExtras.length && home ? [{ ...home, items: homeExtras }] : []),
+    ...overflow,
+  ];
+  return [homeTab, ...shown.map(toTab), { id: "more", label: "More", icon: "more", sections: moreSections }];
+}
+
+/** The tab that holds the current page: its area's tab, Home for the dashboard, otherwise More. */
+export function activeAreaMobileTabForPath(tabs: readonly AreaMobileTab[], pathname: string): AreaMobileTabId | undefined {
+  const destination = activeDestination(pathname);
+  if (!destination) return undefined;
+  if (destination.id === "dashboard") return "home";
+  const holder = tabs.find((tab) => tab.id !== "home" && tab.sections.some((section) => section.items.some((item) => item.id === destination.id)));
+  return holder?.id;
+}

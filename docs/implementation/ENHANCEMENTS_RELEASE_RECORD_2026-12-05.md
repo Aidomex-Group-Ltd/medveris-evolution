@@ -174,7 +174,7 @@ Phase 3 endpoints (`/patients/discover`, `/patients/:key/workspace`) are additiv
 
 - Billing documents are immutable JSON snapshots with printable views. A server-rendered **PDF** is not implemented.
 - The snapshot immutability test proves the runtime role lacks `UPDATE`, and a trigger also blocks changes. A superuser could still alter rows, as with every table.
-- Mobile bottom tabs are unchanged in six-area step 1. Step 2 (retiring the 14-section model) has not started.
+- Mobile bottom tabs were unchanged in six-area step 1. Step 2 (2026-12-06, `feat/six-area-nav-step2`) gives staff a six-area bottom bar (Home, up to three areas, More) behind the same flag; patients and drug shops keep their own tabs, and with the flag off the 14-section/5-tab model is unchanged.
 - Shadow authorization uses route-level context only. Expect `canonical-looser` divergences on care-team, ownership and separation-of-duties checks that need the row, until per-domain resource resolvers exist.
 - Deferred until the first RLS policy needs them: `app.has_permission` and `app.in_scope`.
 
