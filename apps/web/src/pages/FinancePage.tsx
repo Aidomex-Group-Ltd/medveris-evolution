@@ -129,8 +129,8 @@ function Invoices() {
         <Card title="Create invoice" description="Catalogue lines use the configured price and currency. Custom lines require an explicit unit price in UGX.">
           <form className="mv-stack" onSubmit={create}>
             <div className="mv-form-grid">
-              <PatientPicker value={patientId} onChange={(value) => { setPatientId(value); setEncounterId(""); }} />
-              <EncounterPicker value={encounterId} onChange={setEncounterId} patientId={patientId || undefined} label="Encounter (optional)" />
+              <PatientPicker value={patientId} onChange={(value) => { setPatientId(value); setEncounterId(""); }} purpose="billing" />
+              <EncounterPicker value={encounterId} onChange={setEncounterId} patientId={patientId || undefined} label="Encounter (optional)" required={false} includeClosed />
             </div>
             {lines.map((line, index) => (
               <div key={index} className="mv-note">

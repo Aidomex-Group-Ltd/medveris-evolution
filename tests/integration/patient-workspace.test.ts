@@ -122,3 +122,72 @@ describe("patient workspace", () => {
     expect(survivorWorkspace.mergedIdentities.map((m: any) => m.id)).toContain(duplicate.patientId);
   });
 });
+
+describe("departmental patient pickers", () => {
+  let patient: { patientId: string; publicId: string };
+  let completedEncounterId: string;
+  let activeEncounterId: string;
+  let lab: Session;
+  let pharmacist: Session;
+  let radiographer: Session;
+
+  beforeAll(async () => {
+    [lab, pharmacist, radiographer] = await Promise.all([
+      h.login("lab@medveris.local"),
+      h.login("pharmacist@medveris.local"),
+      h.login("radiographer@medveris.local"),
+    ]);
+    patient = await register(`Picker${run}`);
+    const first = await h.post(reception, "/api/v1/encounters", { patientId: patient.patientId, type: "walk-in", reason: "Synthetic finished visit" }, 201);
+    completedEncounterId = first.encounterId;
+    // Finish the first visit through the clinical workflow so the patient has a completed and an active encounter.
+    const opened = await h.expectOk(await h.call(clinician, `/api/v1/encounters/${completedEncounterId}`));
+    let version = Number(opened.encounter.version);
+    for (const state of ["in-progress", "completed"]) {
+      const moved = await h.post(clinician, `/api/v1/encounters/${completedEncounterId}/transitions`, { state, expectedVersion: version }, 200);
+      version = Number(moved.encounter.version);
+    }
+    const second = await h.post(reception, "/api/v1/encounters", { patientId: patient.patientId, type: "walk-in", reason: "Synthetic current visit" }, 201);
+    activeEncounterId = second.encounterId;
+  });
+
+  it("lets departmental roles find a reception-registered patient that /patients/recent refuses them", async () => {
+    for (const session of [lab, pharmacist, radiographer]) {
+      expect((await h.call(session, "/api/v1/patients/recent")).status).toBe(403);
+      const purposes = await h.expectOk(await h.call(session, "/api/v1/patients/discover/purposes"));
+      expect(purposes.purposes).toContain("care");
+      const found = await h.expectOk(await h.call(session, `/api/v1/patients/discover?q=Picker${run}&purpose=care`));
+      expect(found.patients.map((p: any) => p.id)).toContain(patient.patientId);
+    }
+    const billing = await h.expectOk(await h.call(finance, `/api/v1/patients/discover?q=Picker${run}&purpose=billing`));
+    expect(billing.patients.map((p: any) => p.id)).toContain(patient.patientId);
+  });
+
+  it("lists completed and active encounters for finance so invoices can attach to finished visits", async () => {
+    const body = await h.expectOk(await h.call(finance, `/api/v1/patients/${patient.patientId}/encounters`));
+    const byId = new Map(body.encounters.map((e: any) => [e.id, e.state]));
+    expect(byId.get(completedEncounterId)).toBe("completed");
+    expect(byId.has(activeEncounterId)).toBe(true);
+    expect(body.encounters.every((e: any) => e.patientId === patient.patientId)).toBe(true);
+  });
+
+  it("lists encounters for clinical departmental roles and accepts the public ID", async () => {
+    for (const session of [clinician, lab, pharmacist, radiographer]) {
+      const body = await h.expectOk(await h.call(session, `/api/v1/patients/${patient.publicId}/encounters`));
+      expect(body.encounters.map((e: any) => e.id)).toContain(activeEncounterId);
+    }
+  });
+
+  it("denies roles without encounter or billing access and hides other facilities' patients", async () => {
+    expect((await h.call(porter, `/api/v1/patients/${patient.patientId}/encounters`)).status).toBe(403);
+    expect((await h.call(entebbe, `/api/v1/patients/${patient.patientId}/encounters`)).status).toBe(404);
+  });
+
+  it("creates an invoice without an encounter and against a completed encounter", async () => {
+    const items = [{ description: "Synthetic picker consultation", quantity: 1, unitPrice: 10000 }];
+    const unlinked = await h.post(finance, "/api/v1/invoices", { patientId: patient.patientId, items }, 201);
+    expect(unlinked.invoice.id).toBeTruthy();
+    const linked = await h.post(finance, "/api/v1/invoices", { patientId: patient.patientId, encounterId: completedEncounterId, items }, 201);
+    expect(linked.invoice.id).toBeTruthy();
+  });
+});

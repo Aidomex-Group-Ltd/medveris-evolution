@@ -40,7 +40,7 @@ export const ENHANCEMENT_ACTIONS: readonly MatrixEntry[] = [
     ...base, key: "patient.workspace.read", domain: "patient", resource: "patient-workspace", verb: "read",
     description: "Resolve a patient key and read the role-composed patient workspace.", scope: "tenant",
     permission: "patient.resource.read", routeFile: "patient-workspace.ts",
-    routePatterns: ["GET /patients/:key/resolve", "GET /patients/:key/workspace"],
+    routePatterns: ["GET /patients/:key/resolve", "GET /patients/:key/workspace", "GET /patients/:key/encounters"],
     requirements: [...staff],
     notes: "Sections follow the server-side visibility matrix; merged keys redirect to the survivor.",
   },
