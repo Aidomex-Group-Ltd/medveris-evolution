@@ -11,6 +11,24 @@ name: Deploy staging
 # is no supported cross-Worker version promotion. Each workflow builds from the same
 # checked-out commit and uploads its own Worker version; production therefore rebuilds
 # the same commit rather than promoting a staging version object.
+#
+# Test database: `npm test` runs the unit and PostgreSQL integration suites, both in the Tests
+# step and again inside `scripts/staging-deploy.mjs`. The job therefore starts a runner-local
+# `postgres` service and sets ci.yml's test env at job level. Without it every integration file
+# fails with "DATABASE_URL is required for tests" (runs 47558354421 and 47671645102).
+#
+# Can this job reach what the staging gate needs? Yes, as far as the gate is concerned. The
+# staging database (Kamatera cluster `18/medveris_staging`) is loopback-only, but the gate never
+# connects to it: it checks Cloudflare only (wrangler identity, Worker inventory, the Hyperdrive
+# configs and their Workers VPC service, R2 bucket, queues, Worker secrets, packaging dry run),
+# then uploads and health-checks the Worker over https. Hyperdrive reaches the database through
+# the Cloudflare tunnel, not through this runner. The runner needs only the GitHub secrets listed
+# at "Prepare staging secret files" (all three exist in the `staging` environment as of
+# 2026-12-06). What the job cannot do is apply staging migrations or run `verify:staging:db`;
+# those still need the operator SSH tunnel (127.0.0.1:55434) and must be done locally, before
+# this workflow ships code that depends on them. Staging has so far been released locally with
+# `npm run deploy:staging` for the same reason (see
+# docs/implementation/ENHANCEMENTS_RELEASE_RECORD_2026-12-05.md).
 
 on:
   push:
@@ -35,12 +53,42 @@ jobs:
       url: https://medveris-staging.aidomexgroupltd.workers.dev
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    services:
+      # Throwaway PostgreSQL for the unit + integration suites, mirrored from ci.yml. It is only
+      # reachable on this runner (localhost:5432) and holds synthetic test data only.
+      postgres:
+        image: postgres:14
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     env:
       # Pin the Cloudflare account so CI deploys do not depend on which account Wrangler is logged into.
       CLOUDFLARE_ACCOUNT_ID: 6337ed24a5f8ff4ec3f74517a55a7e6b
       # Wrangler has no keyless OIDC mode for deploys; use a scoped CI API token.
       # This is the CI deploy credential, separate from the Worker observability token (CLOUDFLARE_API_TOKEN).
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_DEPLOY_TOKEN }}
+      # Test-only settings, mirrored from ci.yml. Job-level on purpose: `scripts/staging-deploy.mjs` re-runs
+      # `npm test` inside its gate, so the gate step needs the same test database. These values point
+      # at the runner-local service above and never at a hosted database.
+      APP_ENV: test
+      APP_ORIGIN: http://localhost:5173
+      DEV_SHOW_TOTP_SECRETS: "true"
+      PGADMIN_URL: postgres://postgres:postgres@localhost:5432/postgres
+      MIGRATION_DATABASE_URL: postgres://medveris_migrator:medveris_migrator_dev@localhost:5432/medveris_test
+      DATABASE_URL: postgres://medveris_runtime:medveris_runtime_dev@localhost:5432/medveris_test
+      JOBS_DATABASE_URL: postgres://medveris_jobs:medveris_jobs_dev@localhost:5432/medveris_test
+      SESSION_SECRET: ci-session-secret-ci-session-secret
+      MFA_ENCRYPTION_KEY: ci-mfa-encryption-key-ci-mfa-encryption-key
+      AUDIT_SIGNING_KEY: ci-audit-signing-key-ci-audit-signing-key
+      AUDIT_SIGNING_KEY_ID: ci-key-1
+      TERMINOLOGY_MODE: synthetic
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -50,6 +98,10 @@ jobs:
       - run: npm ci
       - name: Runtime dependency audit
         run: npm run audit:runtime
+      # Same order as ci.yml: create roles/database, migrate, seed synthetic data, then test.
+      - run: npm run db:setup
+      - run: npm run db:migrate
+      - run: npm run db:seed
       - name: Lint
         run: npm run lint
       - name: Typecheck
