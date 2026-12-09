@@ -18,7 +18,7 @@ is stated plainly — nothing here claims capabilities that do not exist.
 | Cross-facility/system-of-record merge | **not implemented (by design)** | tenant silos are absolute; no cross-tenant merge path exists or is planned |
 | Probabilistic/demographic scoring (e.g. Fellegi–Sunter) | **not implemented** | only exact/substring heuristics; no scoring engine |
 | Automated MPI reconciliation job | **not implemented** | no background matcher exists |
-| MEDITECH (or any external system-of-record) integration | **not present anywhere in the codebase** | zero references; `REFACTOR.md` requirements name it — it must be specified and contracted before implementation |
+| MEDITECH (or any external system-of-record) integration | **not present anywhere in the codebase** | zero references; `docs/archive/REFACTOR.md` requirements name it — it must be specified and contracted before implementation |
 | Production identity proofing of patients | **not implemented** | email verification only; see `docs/IMPLEMENTATION_GAPS.md` (item 12) |
 
 ## Consent management and exchange

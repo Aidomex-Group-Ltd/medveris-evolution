@@ -182,7 +182,7 @@ function stripWebpMetadata(bytes: Uint8Array): Uint8Array {
  * Removes privacy metadata (EXIF/XMP/textual timestamps) from a signature-verified image.
  * Dependency-free: structural walk of the three permitted container formats. Everything that
  * is not a known image chunk/segment is preserved verbatim; anything unparseable is rejected.
- * This is not an antivirus scan; malware scanning remains a deployment concern (see REFACTOR.md Phase 4).
+ * This is not an antivirus scan; malware scanning remains a deployment concern (see docs/archive/REFACTOR.md Phase 4).
  */
 export function sanitizeImage(bytes: Uint8Array, detectedType: string): Uint8Array {
   switch (detectedType) {

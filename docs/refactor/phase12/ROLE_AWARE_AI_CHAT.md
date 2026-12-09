@@ -252,7 +252,7 @@ Provider / No provider configured / You appear to be offline / Message not sent.
 
 ## Implementation record (this slice)
 
-See `REFACTOR.md → Phase 12` for files, migrations (none), tests run and results. In short:
+See `docs/archive/REFACTOR.md → Phase 12` for files, migrations (none), tests run and results. In short:
 
 - `packages/domain/src/red-flag.ts` (+ export) — shared deterministic red-flag detection (10 unit tests).
 - `packages/ui` — `ConversationPanel` v2 (audience badge, quick-reply chips, emergency card, failed+retry,

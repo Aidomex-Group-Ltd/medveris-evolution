@@ -22,7 +22,7 @@
 - **`scripts/seed.ts`:** idempotency guards for billing account/subscription/event inserts to avoid duplicate-key failures on re-run in synthetic flows.
 
 ### 4) Documentation artifacts updated/preserved
-- Preserved/updated remediation docs in working tree: `docs/refactor/phase1a/REMEDIATION_1_REPORT.md`, `REFACTOR.md`, `docs/refactor/gates/GATE_READINESS_REPORT.md` (untracked prior artifact).
+- Preserved/updated remediation docs in working tree: `docs/refactor/phase1a/REMEDIATION_1_REPORT.md`, `docs/archive/REFACTOR.md`, `docs/refactor/gates/GATE_READINESS_REPORT.md` (untracked prior artifact).
 
 ## Not changed (by design/safety)
 - No staging/production DB operations, migrations applied to hosted DBs, or config/secret changes.

@@ -7,7 +7,7 @@ This kit turns the supplied Medveris vision into a staged engineering specificat
 ## Start here
 
 1. Copy this directory into the actual application repository as `planning/medveris/`.
-2. Read `MASTER_BUILD_PROMPT.md` and give its entire contents to OpenCode or your coding agent.
+2. Read `docs/archive/MASTER_BUILD_PROMPT.md` and give its entire contents to OpenCode or your coding agent.
 3. Start with milestone M0, then deliver M1 as an end-to-end outpatient foundation using synthetic data.
 4. Use `docs/15_ACCEPTANCE_TESTS.md` to assess each milestone. Later modules remain explicitly unavailable until implemented and accepted.
 5. Keep architecture decisions, implementation status, and test evidence in the repository. Replace assumptions with documented decisions as partners and infrastructure are selected.
@@ -16,7 +16,7 @@ This kit turns the supplied Medveris vision into a staged engineering specificat
 
 | File | Purpose |
 |---|---|
-| MASTER_BUILD_PROMPT.md | Copy-ready coding-agent instruction |
+| docs/archive/MASTER_BUILD_PROMPT.md | Copy-ready coding-agent instruction |
 | docs/01_PRODUCT_REQUIREMENTS.md | Vision, scope, requirements, priorities |
 | docs/02_ROLES_AND_ACCESS.md | Roles, authorization, consent and exchange |
 | docs/03_ARCHITECTURE.md | Workers deployment, services, isolation and flows |

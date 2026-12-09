@@ -47,7 +47,7 @@ WAL archiving is currently recent, but this is not proof of recoverability.
 | `DR-HIGH-01` | No post-incident isolated restore/PITR drill accepted | Critical, operator blocked |
 | `DR-HIGH-02` | `sudo -n` diagnostics fail with `sudo: interactive authentication is required`; `/etc/pgbackrest/pgbackrest.conf` unreadable by `deploy`; config `stat` blocked by permissions | Operator blocked |
 | `INF-MED-01` | No scoped audited sudo diagnostic path | Should-fix |
-| `DR-MED-01` | `medveris-verify-pitr-fixed.sh` is untracked and unsafe as-is | Must not execute as evidence |
+| `DR-MED-01` | `scripts/ops/medveris-verify-pitr-fixed.sh` is untracked and unsafe as-is | Must not execute as evidence |
 
 ## 4. Alerting gaps
 
@@ -71,7 +71,7 @@ No command below was executed in this session.
 
 ## 6. PITR safety boundary
 
-`medveris-verify-pitr-fixed.sh` must not be used as evidence. It mutates production pgBackRest config, installs a wrapper/cron, runs `pg_switch_wal()`, writes an attestation, and requires non-empty patient/organization tables.
+`scripts/ops/medveris-verify-pitr-fixed.sh` must not be used as evidence. It mutates production pgBackRest config, installs a wrapper/cron, runs `pg_switch_wal()`, writes an attestation, and requires non-empty patient/organization tables.
 
 The reviewed staging plan is `/tmp/ready/STEP2_STAGING_PITR_PLAN.md`; the verifier `/tmp/ready/verify-pitr-staging.sh` compares aggregate counts and catalog state only, and does not read or write PHI.
 

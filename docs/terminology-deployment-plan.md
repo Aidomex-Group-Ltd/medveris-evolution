@@ -186,7 +186,7 @@ Until the terminology terms are approved/licensed and formally cleared:
 
 ## 9. What this report does not change
 
-- This report **modifies no code, configuration, secrets, infrastructure or deployment**. The working tree and the untracked preservation scripts (`medveris-restore-test.sh`, `medveris-rotate-pgbackrest.sh`, `scripts/rebuild-production-db.sh`) are untouched.
+- This report **modifies no code, configuration, secrets, infrastructure or deployment**. The working tree and the untracked preservation scripts (`scripts/ops/medveris-restore-test.sh`, `scripts/ops/medveris-rotate-pgbackrest.sh`, `scripts/rebuild-production-db.sh`) are untouched.
 - It does not restate per-file prose; it consolidates the existing records in `docs/implementation/PRODUCTION_READINESS.md`, `SECURITY_AND_PRIVACY_REVIEW.md`, `GAP_MATRIX.md`, `RESILIENCE_RUNBOOK.md`, `SCALABILITY_AND_RESILIENCE.md`, `INTEROPERABILITY_STANDARDS_POSTURE.md`, `TEST_EVIDENCE.md`, `01_PRODUCT_REQUIREMENTS.md`, `14_DELIVERY_BACKLOG.md`, `17_GOVERNANCE_AND_DECISIONS.md`, `16_OPERATIONS_AND_DEPLOYMENT.md`, `deployment-architecture.md`, `docs/production-core-functionality-assessment.md`, `docs/production-recovery-deployment-checklist.md` and the gate/test scripts.
 
 ---

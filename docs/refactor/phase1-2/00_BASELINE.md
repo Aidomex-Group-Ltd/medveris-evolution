@@ -13,7 +13,7 @@
 - **Current HEAD:** `phase1a/shared-supply-security-closure` pointing at local commit
 - **Staged changes:** none
 - **Unstaged changes:** 
-  - `REFACTOR.md` — updated with status rescan & REFACTOR tracker update
+  - `docs/archive/REFACTOR.md` — updated with status rescan & REFACTOR tracker update
   - `packages/authz/src/index.ts` — matrix API exports added
   - `packages/authz/src/permissions.ts` — 5 new permissions added (`patient.merge.approve`, `patient.merge.request`, `finance.catalog.manage`, `document.template.publish`, `reports.run`)
   - `packages/authz/src/policy.ts` — extended `PolicyActor` (`organizationIds`, `unitId`), `ResourceContext` (`organizationId`, `unitId`), `PolicyReason` (5 new reasons)
@@ -106,7 +106,7 @@
 
 - **All 17 tests pass** against the foundation matrix
 
-### 2.6 `REFACTOR.md`
+### 2.6 `docs/archive/REFACTOR.md`
 
 - **Phase 1A tracker** updated with status, completed work, and remaining blockers
 - **Execution records** for prompts 0.1–0.3, 1.1, 2.1/2.2, 2.3, 4.1–4.3, 5.1–5.2, 6.x, 7.x, 8.x, 9.x, 10.x
@@ -146,7 +146,7 @@ The following changes are present in the working tree but **must not be overwrit
 - `packages/authz/src/policy.ts` — `organizationIds`, `unitId` on `PolicyActor`/`ResourceContext`; 5 new `PolicyReason` entries
 - `packages/authz/src/index.ts` — matrix API re-exports added
 - `tests/unit/authz-matrix.test.ts` — 17 matrix decision contract tests
-- `REFACTOR.md` — execution record for foundation phase
+- `docs/archive/REFACTOR.md` — execution record for foundation phase
 
 **These must be preserved** through the modularization process. The goal is to restructure the code without changing the behavioral contract.
 

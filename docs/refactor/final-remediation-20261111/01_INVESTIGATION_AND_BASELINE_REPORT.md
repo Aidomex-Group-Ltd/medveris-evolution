@@ -6,7 +6,7 @@
 - Preserved all pre-existing modified/untracked files and prior remediation artifacts; no reset/clean/commit/push/merge/deploy performed.
 
 ## Pre-existing state (preserved)
-- Modified: `REFACTOR.md`, `apps/api/src/routes/organizations.ts`, `apps/api/src/routes/workspace.ts`, `docs/refactor/phase1a/REMEDIATION_1_REPORT.md`, `scripts/db-setup.ts`, `scripts/seed.ts`, `tests/integration/workspaces.test.ts`.
+- Modified: `docs/archive/REFACTOR.md`, `apps/api/src/routes/organizations.ts`, `apps/api/src/routes/workspace.ts`, `docs/refactor/phase1a/REMEDIATION_1_REPORT.md`, `scripts/db-setup.ts`, `scripts/seed.ts`, `tests/integration/workspaces.test.ts`.
 - Untracked/preserved artifacts: `docs/refactor/gates/GATE_READINESS_REPORT.md`, `packages/db/migrations/125_organization_link_dispatched_transfers.sql`, `packages/db/migrations/126_transfer_guard_privileges.sql` (also recorded in `untracked-before.tar.gz`).
 - Remediation package reviewed: `FINAL_REMEDIATION_PROMPT.md`, `branches.txt`, `git-history.txt`, `git-status-before.txt`, `untracked-before.tar.gz`, `worktree-before.patch`.
 
@@ -18,5 +18,5 @@
 - **Prior gate report (`docs/refactor/gates/GATE_READINESS_REPORT.md`):** documents successful local rebuild/migrate/seed, migration parity (77), helper/RLS/runtime-role checks, lint pass, restore rehearsal RC=0, but records blockers: typecheck hung/no-exit in that run, full test/build/audit/staging-check not run, seed non-idempotent in that earlier state, staging/prod state/DBA provisioning not verified/certified.
 
 ## Baseline before this increment
-- Latest HEAD records targeted authz/workspaces/lint/typecheck verification (`af526cf` / `REFACTOR.md`), but remediation docs still reported partial/unverified security cases and blocked gates.
+- Latest HEAD records targeted authz/workspaces/lint/typecheck verification (`af526cf` / `docs/archive/REFACTOR.md`), but remediation docs still reported partial/unverified security cases and blocked gates.
 - Existing integration suite already contained extensive workspace/shared-supply/organization coverage; deterministic RLS fixture and additional closure cases were partially present in working tree diff.
