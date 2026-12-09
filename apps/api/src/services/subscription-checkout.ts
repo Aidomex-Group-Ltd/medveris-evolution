@@ -1,6 +1,8 @@
 import { withContext, type Tx } from "@medveris/db";
 import {
-  billingIntervalPeriod,
+  assertIntervalCount,
+  billingDurationLabel,
+  billingDurationPeriod,
   checkoutDisclosure,
   exchangeRateIsStaleHours,
   maskMsisdn,
@@ -10,6 +12,7 @@ import {
   ugxRoundingLabel,
   usdMinorToUgx,
   type BillingInterval,
+  type DurationPricingBasis,
 } from "@medveris/domain";
 import { notifyAccount, recordSubscriptionEvent } from "../../../jobs/src/billing.js";
 import type { AppConfig } from "../config.js";
@@ -30,6 +33,10 @@ export interface SubscriptionFx {
 
 export interface CheckoutQuote {
   interval: BillingInterval;
+  /** How many intervals this quote pays for (1 unless the customer chose a longer duration). */
+  count: number;
+  /** "10 days", "1 month": the duration in words, for confirmation screens. */
+  durationLabel: string;
   seats: number;
   unitPriceUsdMinor: number;
   amountUsdMinor: number;
@@ -48,6 +55,8 @@ export interface CheckoutQuote {
   pricingSource: string;
   /** Human wording for the rounding applied to `amountUgx` (e.g. "up to the nearest UGX 100"). */
   roundingLabel: string;
+  /** The recorded pricing basis: one-interval amounts times the count. */
+  pricingBasis: DurationPricingBasis;
 }
 
 export interface PricingSettings {
@@ -279,9 +288,11 @@ export async function billingSeats(tx: Tx, billingAccountId: string): Promise<nu
 }
 
 /**
- * The price, period and terms for one interval. A paid period starts when the current paid period
- * ends (or now, when nothing is paid), so an early renewal extends access instead of discarding it.
- * The UGX amount is computed once here from the resolved rate (single rounding point).
+ * The price, period and terms for `count` intervals (default one). A paid period starts when the
+ * current paid period ends (or now, when nothing is paid), so an early renewal extends access instead
+ * of discarding it. The price is the one-interval amount times the count; the UGX amount is computed
+ * once here from the resolved rate on the total (single rounding point), and an administrator local
+ * price is multiplied as configured.
  */
 export async function quoteCheckout(
   tx: Tx,
@@ -292,7 +303,9 @@ export async function quoteCheckout(
   now = new Date(),
   ctx: FxResolutionContext = {},
   planCode: string | null = null,
+  count = 1,
 ): Promise<CheckoutQuote> {
+  assertIntervalCount(interval, count);
   const [subscription] = await tx`
     select id, status, current_period_end from subscriptions
      where billing_account_id = ${billingAccountId} order by (status <> 'cancelled') desc, created_at desc limit 1
@@ -303,9 +316,10 @@ export async function quoteCheckout(
   }
   const seats = await billingSeats(tx, billingAccountId);
   const plan = planCode ? await resolveCheckoutPlan(tx, planCode) : null;
-  const amountUsdMinor = plan
+  const unitAmountUsdMinor = plan
     ? planAmountUsdMinor(Number(plan.monthlyPriceMinor), interval)
     : seatAmountUsdMinor(seats);
+  const amountUsdMinor = unitAmountUsdMinor * count;
   if (amountUsdMinor <= 0) throw new AppError(422, "plan_not_approved", "This plan does not have a payable price.");
   const planId = plan ? String(plan.id) : null;
 
@@ -317,7 +331,7 @@ export async function quoteCheckout(
   let pricingSource: string;
   let roundingLabel: string;
   if (local) {
-    amountUgx = local.localPriceMinor;
+    amountUgx = local.localPriceMinor * count;
     fx = {
       base: "USD", quote: "UGX",
       rate: Number((amountUgx / (amountUsdMinor / 100)).toPrecision(12)),
@@ -337,13 +351,13 @@ export async function quoteCheckout(
   }
 
   if (amountUgx < config.subscription.minUgx) {
-    throw new AppError(422, "amount_below_minimum", `The UGX amount for ${plan ? String(plan.name) : `${seats} user${seats === 1 ? "" : "s"}`} is below the UGX ${config.subscription.minUgx.toLocaleString("en-UG")} minimum for a mobile-money collection. Choose a longer interval.`, {
-      seats, amountUsdMinor, amountUgx, minUgx: config.subscription.minUgx, rate: fx.rate,
+    throw new AppError(422, "amount_below_minimum", `The UGX amount for ${plan ? String(plan.name) : `${seats} user${seats === 1 ? "" : "s"}`} is below the UGX ${config.subscription.minUgx.toLocaleString("en-UG")} minimum for a mobile-money collection. Choose a longer duration.`, {
+      seats, count, amountUsdMinor, amountUgx, minUgx: config.subscription.minUgx, rate: fx.rate,
     });
   }
   const paidUntil = subscription.currentPeriodEnd ? new Date(subscription.currentPeriodEnd as Date) : null;
   const start = paidUntil && paidUntil > now && ["active", "past_due", "restricted"].includes(String(subscription.status)) ? paidUntil : now;
-  const period = billingIntervalPeriod(start, interval);
+  const period = billingDurationPeriod(start, interval, count);
   const disclosure = checkoutDisclosure({
     product: config.subscription.productDescription,
     seats,
@@ -358,13 +372,20 @@ export async function quoteCheckout(
     minUgx: config.subscription.minUgx,
     planName: plan ? String(plan.name) : null,
     roundingLabel,
+    count,
+    unitAmountUsdMinor,
+    unitAmountUgx: local ? local.localPriceMinor : null,
   });
+  const pricingBasis: DurationPricingBasis = {
+    rule: "unit-rate-times-count", interval, count, unitAmountUsdMinor,
+    unitAmountUgx: local ? local.localPriceMinor : null, localPriceId: local ? local.id : null, seats,
+  };
   return {
-    interval, seats, unitPriceUsdMinor: plan ? amountUsdMinor : SEAT_PRICE_USD_MINOR, amountUsdMinor, amountUgx, fx,
+    interval, count, durationLabel: billingDurationLabel(interval, count), seats, unitPriceUsdMinor: plan ? unitAmountUsdMinor : SEAT_PRICE_USD_MINOR, amountUsdMinor, amountUgx, fx,
     periodStart: period.start, periodEnd: period.end, nextRenewalAt: period.end,
     renewalMode: "manual", product: config.subscription.productDescription, disclosure, minUgx: config.subscription.minUgx,
     plan: plan ? { id: String(plan.id), code: String(plan.code), name: String(plan.name), monthlyPriceMinor: Number(plan.monthlyPriceMinor) } : null,
-    pricingSource, roundingLabel,
+    pricingSource, roundingLabel, pricingBasis,
   };
 }
 
@@ -388,10 +409,12 @@ export async function createCheckout(tx: Tx, config: AppConfig, deps: Pick<AppDe
   now?: Date;
   correlationId?: string | null;
   planCode?: string | null;
+  /** Number of intervals to pay for; defaults to one. */
+  count?: number;
 }): Promise<CreatedCheckout> {
   const quote = await quoteCheckout(tx, config, deps, input.billingAccountId, input.interval, input.now ?? new Date(), {
     billingAccountId: input.billingAccountId, correlationId: input.correlationId ?? null, tenantId: input.actor.tenantId,
-  }, input.planCode ?? null);
+  }, input.planCode ?? null, input.count ?? 1);
   const [subscription] = await tx`select id from subscriptions where billing_account_id = ${input.billingAccountId} order by (status <> 'cancelled') desc, created_at desc limit 1`;
   const checkoutId = crypto.randomUUID();
   const provider = config.payments.provider;
@@ -409,13 +432,13 @@ export async function createCheckout(tx: Tx, config: AppConfig, deps: Pick<AppDe
     : `${config.subscription.rounding.mode}-${config.subscription.rounding.step}`;
   await tx`
     insert into subscription_checkouts (
-      id, billing_account_id, subscription_id, plan_id, pricing_source, interval, seats, unit_price_usd_minor, amount_usd_minor, amount_ugx,
+      id, billing_account_id, subscription_id, plan_id, pricing_source, interval, interval_count, pricing_basis, seats, unit_price_usd_minor, amount_usd_minor, amount_ugx,
       fx_base, fx_quote, fx_rate, fx_source, fx_provider_timestamp, fx_recorded_at, fx_rounding,
       period_start, period_end, product, disclosure, msisdn, provider, provider_mode, external_reference,
       idempotency_key, initiated_by, status_detail
     ) values (
       ${checkoutId}, ${input.billingAccountId}, ${subscription ? String(subscription.id) : null}, ${quote.plan?.id ?? null}, ${quote.pricingSource},
-      ${quote.interval}, ${quote.seats},
+      ${quote.interval}, ${quote.count}, ${tx.json(quote.pricingBasis as never)}, ${quote.seats},
       ${quote.unitPriceUsdMinor}, ${quote.amountUsdMinor}, ${quote.amountUgx},
       ${quote.fx.base}, ${quote.fx.quote}, ${quote.fx.rate}, ${quote.fx.source}, ${quote.fx.providerTimestamp}, ${quote.fx.recordedAt}, ${roundingToken},
       ${quote.periodStart}, ${quote.periodEnd}, ${quote.product}, ${quote.disclosure}, ${input.msisdn}, ${provider}, ${providerMode},
@@ -426,7 +449,7 @@ export async function createCheckout(tx: Tx, config: AppConfig, deps: Pick<AppDe
     tenantId: input.actor.tenantId, actorKind: input.actor.kind, actorUserId: input.actor.userId, actorRoles: [],
     action: "subscription.checkout.request", resourceType: "SubscriptionCheckout", resourceId: checkoutId,
     correlationId: input.correlationId ?? null,
-    metadata: { interval: quote.interval, seats: quote.seats, planId: quote.plan?.id ?? null, pricingSource: quote.pricingSource, amountUsdMinor: quote.amountUsdMinor, amountUgx: quote.amountUgx, rate: quote.fx.rate, rateSource: quote.fx.source, msisdn: maskMsisdn(input.msisdn), provider, mode: providerMode },
+    metadata: { interval: quote.interval, count: quote.count, seats: quote.seats, planId: quote.plan?.id ?? null, pricingSource: quote.pricingSource, amountUsdMinor: quote.amountUsdMinor, amountUgx: quote.amountUgx, rate: quote.fx.rate, rateSource: quote.fx.source, msisdn: maskMsisdn(input.msisdn), provider, mode: providerMode },
   });
   return { checkoutId, externalReference, quote };
 }
@@ -503,6 +526,8 @@ export async function applyCheckoutEvidence(tx: Tx, config: AppConfig, checkoutI
           status_detail = ${detail}
          where id = ${checkoutId}
       `;
+      const paidCount = Number(checkout.intervalCount ?? 1);
+      const paidDuration = billingDurationLabel(String(checkout.interval) as BillingInterval, paidCount);
       const subscription = checkout.subscriptionId ? await tx`select * from subscriptions where id = ${checkout.subscriptionId} for update` : [];
       if (!subscription[0]) throw new ConflictError("The subscription for this checkout no longer exists; the payment needs operator reconciliation.");
       if (String(subscription[0].status) === "cancelled") throw new ConflictError("The subscription was cancelled before this payment was confirmed; the payment needs operator reconciliation.");
@@ -510,27 +535,27 @@ export async function applyCheckoutEvidence(tx: Tx, config: AppConfig, checkoutI
         update subscriptions set status = 'active',
           plan_id = coalesce(${checkout.planId ? String(checkout.planId) : null}, plan_id),
           current_period_start = ${checkout.periodStart}, current_period_end = ${checkout.periodEnd},
-          billing_interval = ${checkout.interval}, seats = ${Number(checkout.seats)}, renewal_mode = 'manual',
-          next_renewal_at = ${checkout.periodEnd}, status_reason = ${`Paid for one ${String(checkout.interval)} with ${provider === "LivePay" ? "LivePay" : "Yo!"} mobile money`},
+          billing_interval = ${checkout.interval}, billing_interval_count = ${paidCount}, seats = ${Number(checkout.seats)}, renewal_mode = 'manual',
+          next_renewal_at = ${checkout.periodEnd}, status_reason = ${`Paid for ${paidDuration} with ${provider === "LivePay" ? "LivePay" : "Yo!"} mobile money`},
           status_changed_at = now(), version = version + 1, updated_at = now()
          where id = ${checkout.subscriptionId}
       `;
       await recordSubscriptionEvent(tx, {
         subscriptionId: String(checkout.subscriptionId), billingAccountId: String(checkout.billingAccountId), event: "checkout-paid",
         fromStatus: String(subscription[0].status) as never, toStatus: "active",
-        detail: { checkoutId, interval: String(checkout.interval), seats: Number(checkout.seats), planId: checkout.planId ? String(checkout.planId) : null, pricingSource: String(checkout.pricingSource), amountUgx: amount, amountUsdMinor: Number(checkout.amountUsdMinor), rate: Number(checkout.fxRate), periodEnd: new Date(checkout.periodEnd as Date).toISOString(), renewalMode: "manual", provider: String(checkout.provider) },
+        detail: { checkoutId, interval: String(checkout.interval), count: paidCount, seats: Number(checkout.seats), planId: checkout.planId ? String(checkout.planId) : null, pricingSource: String(checkout.pricingSource), amountUgx: amount, amountUsdMinor: Number(checkout.amountUsdMinor), rate: Number(checkout.fxRate), periodEnd: new Date(checkout.periodEnd as Date).toISOString(), renewalMode: "manual", provider: String(checkout.provider) },
         actorKind: actor.kind === "system" ? "system" : "staff", actorUserId: actor.userId,
       });
       await notifyAccount(tx, {
         billingAccountId: String(checkout.billingAccountId), kind: "payment-received",
         title: "Subscription paid with mobile money",
-        body: `UGX ${amount.toLocaleString("en-UG")} was confirmed by ${provider} for one ${String(checkout.interval)}. Access runs to ${new Date(checkout.periodEnd as Date).toISOString().slice(0, 10)}. Renewal is manual: you will be reminded before that date.`,
+        body: `UGX ${amount.toLocaleString("en-UG")} was confirmed by ${provider} for ${paidDuration}. Access runs to ${new Date(checkout.periodEnd as Date).toISOString().slice(0, 10)}. Renewal is manual: you will be reminded before that date.`,
         dedupeKey: `subscription-checkout-paid:${checkoutId}`,
       });
       await writeAudit(tx, config, {
         tenantId: actor.tenantId, actorKind: actor.kind, actorUserId: actor.userId, actorRoles: [],
         action: "subscription.checkout.paid", resourceType: "SubscriptionCheckout", resourceId: checkoutId,
-        metadata: { amountUgx: amount, amountUsdMinor: Number(checkout.amountUsdMinor), interval: String(checkout.interval), seats: Number(checkout.seats), periodEnd: new Date(checkout.periodEnd as Date).toISOString(), renewalMode: "manual", evidence: evidence.kind },
+        metadata: { amountUgx: amount, amountUsdMinor: Number(checkout.amountUsdMinor), interval: String(checkout.interval), count: paidCount, seats: Number(checkout.seats), periodEnd: new Date(checkout.periodEnd as Date).toISOString(), renewalMode: "manual", evidence: evidence.kind },
       });
     }
   } else if (evidence.outcome === "failed" && ["pending", "indeterminate"].includes(current)) {

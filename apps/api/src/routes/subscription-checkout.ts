@@ -23,6 +23,8 @@ function checkoutView(row: Record<string, unknown>) {
     id: String(row.id),
     status,
     interval: String(row.interval),
+    count: Number(row.intervalCount ?? 1),
+    pricingBasis: row.pricingBasis ?? null,
     planId: row.planId ? String(row.planId) : null,
     pricingSource: String(row.pricingSource ?? "automatic"),
     seats: Number(row.seats),
@@ -54,14 +56,14 @@ function checkoutView(row: Record<string, unknown>) {
 /** The price, period, exchange rate and manual-renewal terms before any prompt is sent. */
 subscriptionCheckoutRoutes.get("/billing/subscription-checkout/quote", async (c) => {
   requireStaff(c);
-  const query = subscriptionCheckoutQuoteSchema.parse({ interval: c.req.query("interval"), planCode: c.req.query("planCode") || undefined });
+  const query = subscriptionCheckoutQuoteSchema.parse({ interval: c.req.query("interval"), count: c.req.query("count") || undefined, planCode: c.req.query("planCode") || undefined });
   const deps = c.get("deps");
   const cid = correlationId(c);
   try {
     const quote = await withStaffActor(c, async (tx) => {
       const scope = await billingScope(c, tx);
       assertBillingManage(scope);
-      return quoteCheckout(tx, deps.config, deps, scope.billingAccountId, query.interval, new Date(), { correlationId: cid, tenantId: c.get("auth")?.activeTenant?.id ?? null }, query.planCode ?? null);
+      return quoteCheckout(tx, deps.config, deps, scope.billingAccountId, query.interval, new Date(), { correlationId: cid, tenantId: c.get("auth")?.activeTenant?.id ?? null }, query.planCode ?? null, query.count);
     });
     return c.json({ quote });
   } catch (error) {
@@ -109,7 +111,7 @@ subscriptionCheckoutRoutes.post("/billing/subscription-checkout", async (c) => {
     created = await withBillingSystem(c, (tx) => createCheckout(tx, deps.config, deps, {
       billingAccountId: scope.billingAccountId, interval: body.interval, msisdn, idempotencyKey: key,
       initiatedBy: auth.user.id, actor: { kind: "staff", userId: auth.user.id, tenantId: auth.activeTenant!.id },
-      correlationId: cid, planCode: body.planCode ?? null,
+      correlationId: cid, planCode: body.planCode ?? null, count: body.count,
     }));
   } catch (error) {
     if (uniqueViolation(error) === "subscription_checkouts_one_pending") {
@@ -133,7 +135,7 @@ subscriptionCheckoutRoutes.post("/billing/subscription-checkout", async (c) => {
         phoneNumber: msisdn,
         amount: created.quote.amountUgx,
         currency: "UGX",
-        description: `${deps.config.subscription.productDescription} - ${created.quote.interval} (${created.quote.seats} users)`.slice(0, 200),
+        description: `${deps.config.subscription.productDescription} - ${created.quote.durationLabel} (${created.quote.seats} users)`.slice(0, 200),
       });
       // A collect response only proves the prompt was accepted, never that money moved. Settlement
       // waits for a verified status check or webhook carrying the exact UGX amount.
@@ -158,7 +160,7 @@ subscriptionCheckoutRoutes.post("/billing/subscription-checkout", async (c) => {
     try {
       const response = await createYoClient(deps.config.yo, deps.yoTransport).depositFunds({
         msisdn, amount: created.quote.amountUgx, externalReference: created.externalReference,
-        narrative: `${deps.config.subscription.productDescription} - ${created.quote.interval} (${created.quote.seats} users)`,
+        narrative: `${deps.config.subscription.productDescription} - ${created.quote.durationLabel} (${created.quote.seats} users)`,
         providerReferenceText: `Medveris subscription ${created.checkoutId.slice(0, 8)}`,
       });
       const outcome = yoOutcome(response);
@@ -386,7 +388,7 @@ subscriptionCheckoutRoutes.get("/billing/subscription-renewal", async (c) => {
     const scope = await billingScope(c, tx);
     assertBillingView(scope);
     const [subscription] = await tx`
-      select s.billing_interval, s.seats, s.next_renewal_at, s.current_period_end, s.status, s.renewal_mode
+      select s.billing_interval, s.billing_interval_count, s.seats, s.next_renewal_at, s.current_period_end, s.status, s.renewal_mode
         from subscriptions s where s.billing_account_id = ${scope.billingAccountId}
        order by (s.status <> 'cancelled') desc, s.created_at desc limit 1
     `;
@@ -395,8 +397,10 @@ subscriptionCheckoutRoutes.get("/billing/subscription-renewal", async (c) => {
   if (!data.subscription) return c.json({ renewal: null });
   const subscription = data.subscription as Record<string, unknown>;
   const interval = subscription.billingInterval ? String(subscription.billingInterval) : null;
+  // Quote the duration last paid for, so a customer who bought 10 days is not silently quoted one.
+  const count = Number(subscription.billingIntervalCount ?? 1);
   const amount = interval
-    ? await withStaffActor(c, (tx) => quoteCheckout(tx, deps.config, deps, data.scope.billingAccountId, interval as never))
+    ? await withStaffActor(c, (tx) => quoteCheckout(tx, deps.config, deps, data.scope.billingAccountId, interval as never, new Date(), {}, null, count))
     : null;
   return c.json({
     renewal: {
@@ -404,6 +408,8 @@ subscriptionCheckoutRoutes.get("/billing/subscription-renewal", async (c) => {
       automaticCharge: false,
       status: String(subscription.status),
       interval,
+      count,
+      durationLabel: amount?.durationLabel ?? null,
       seats: subscription.seats == null ? null : Number(subscription.seats),
       nextRenewalAt: subscription.nextRenewalAt ?? subscription.currentPeriodEnd ?? null,
       amountUgx: amount?.amountUgx ?? null,
