@@ -45,7 +45,7 @@ Purpose: enable safe, incremental modularization of Medveris while preserving be
 2. Add/confirm characterization tests (or existing coverage) before moving logic.
 3. Extract behind same public interface/contract; keep schema/API backward-compatible.
 4. Run targeted typecheck/lint/tests; fix regressions; document defect fixes if any.
-5. Record execution in `REFACTOR.md` and commit with working tree clean.
+5. Record execution in `docs/archive/REFACTOR.md` and commit with working tree clean.
 
 ## Definition of done (architecture)
 

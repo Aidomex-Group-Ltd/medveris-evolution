@@ -2,7 +2,7 @@
 
 Final phase of the program *Authentication simplification, interoperability, security hardening & observability*.
 This document is the consolidated delivery record for Phases 1–6; per-phase evidence lives in
-`REFACTOR.md` and `docs/refactor/phase{3,4,5}/`.
+`docs/archive/REFACTOR.md` and `docs/refactor/phase{3,4,5}/`.
 
 ## 6.1 Access model & routing
 
@@ -45,7 +45,7 @@ operator inventory endpoint. Responsive table primitives follow `packages/ui` co
 - `tests/unit/route-authz-coverage.test.ts` — 50/50 route files carry guards or documented public surfaces.
 - Authz matrix — support-center routes bound (`support.center.read`, `support.ticket.manage`, permission `platform.operations.manage`, enforcement `platform-operator`, MFA required for manage).
 - ESLint on all changed/new files — clean. Migration 131 dry-run in BEGIN…ROLLBACK on `medveris_dev` — pass (nothing persisted); applied via migrator to `medveris_test`.
-- Web bundle: page + route are type-consistent against `lib/api`, `lib/useQuery`, `lib/useAction`, `lib/format` and `@medveris/ui` exports as used elsewhere; full `tsc` not re-run clean in this window because the concurrent opencode session's `apps/web/src/pages/AuthPage.tsx` currently fails typecheck (see Phase 6 record in REFACTOR.md).
+- Web bundle: page + route are type-consistent against `lib/api`, `lib/useQuery`, `lib/useAction`, `lib/format` and `@medveris/ui` exports as used elsewhere; full `tsc` not re-run clean in this window because the concurrent opencode session's `apps/web/src/pages/AuthPage.tsx` currently fails typecheck (see Phase 6 record in docs/archive/REFACTOR.md).
 
 ## 6.6 Final program deliverables — deployment, rollback, recovery
 

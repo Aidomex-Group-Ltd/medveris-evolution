@@ -2,7 +2,7 @@
 
 - **Repository:** `/home/aidomex/medveris`
 - **Branch:** `pr-readiness-20261116`
-- **Date run:** 2026-11-19 (audit date per `PRODUCTION_READINESS_REPORT.md`)
+- **Date run:** 2026-11-19 (audit date per `docs/archive/PRODUCTION_READINESS_REPORT.md`)
 - **Mode:** local run, no deploy/production touches
 
 ## Commands run
@@ -78,7 +78,7 @@ On `pr-readiness-20261116`:
 - `scripts/production-deploy.mjs`
 
 **Untracked files:**
-- `PRODUCTION_READINESS_REPORT.md`
+- `docs/archive/PRODUCTION_READINESS_REPORT.md`
 - `docs/operations/DEPENDENCY_AUDIT_EXCEPTIONS.md`
 - `scripts/audit-check.mjs`
 
@@ -129,7 +129,7 @@ Why:
 ### Commit C — production readiness report
 
 Proposed scope:
-- `PRODUCTION_READINESS_REPORT.md` (new)
+- `docs/archive/PRODUCTION_READINESS_REPORT.md` (new)
 
 Proposed message:
 > Add 2026-11-19 production readiness audit report

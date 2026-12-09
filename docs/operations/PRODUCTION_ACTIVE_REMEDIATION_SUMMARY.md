@@ -75,6 +75,6 @@ Local resolution does not close a production blocker.
 ## 6. Release boundary
 
 - Preserve the current `21` modified tracked and `17` untracked entries; do not discard, stage, or commit them in this task.
-- Exclude `sshpass_1.09-1_amd64.deb`, `seed-drill-prod.sql`, `tmp-*`, and `medveris-verify-pitr-fixed.sh` from any release.
+- Exclude `sshpass_1.09-1_amd64.deb`, `seed-drill-prod.sql`, `tmp-*`, and `scripts/ops/medveris-verify-pitr-fixed.sh` from any release.
 - Do not weaken gates, RLS, tests, or evidence requirements.
 - Keep real patient data out of production until the master plan’s exact verification commands pass.

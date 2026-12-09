@@ -9,7 +9,7 @@
 - `DR-CRIT-03`: attestation `result=pass` with empty label → not acceptable.
 - `DR-HIGH-01`: no accepted post-incident PITR drill → blocked.
 - `DR-HIGH-02`: `sudo -n` diagnostics fail → blocked.
-- `DR-MED-01`: `medveris-verify-pitr-fixed.sh` untracked/unsafe → prohibited.
+- `DR-MED-01`: `scripts/ops/medveris-verify-pitr-fixed.sh` untracked/unsafe → prohibited.
 
 ## Operator sequence (defined, not executed)
 1. Repair pgBackRest service invocation (operator approval).

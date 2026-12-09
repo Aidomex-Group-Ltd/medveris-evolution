@@ -70,7 +70,7 @@ slice; items marked *documented* are design/config findings with owners and reme
 ## Verification
 
 - `npm run typecheck` — pass (after fixing two incorrect relative import paths in parallel-authored `apps/web/src/components/observability/TelemetryDashboard.tsx`; see note below).
-- Full unit suite — see REFACTOR.md Phase 4 record for the exact count (re-run after this doc landed).
+- Full unit suite — see docs/archive/REFACTOR.md Phase 4 record for the exact count (re-run after this doc landed).
 - Migration 129 dry-run — pass; dev DB untouched.
 - CI: dependency-audit advisory added; `route-authz-coverage` and `no-secrets` run in `npm test`.
 

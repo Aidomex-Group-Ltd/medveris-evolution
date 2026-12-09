@@ -77,13 +77,13 @@ Untracked files:
 
 ```text
 docs/incident-2026-11-22-wal-archiving.md
-medveris-verify-pitr-fixed.sh
+scripts/ops/medveris-verify-pitr-fixed.sh
 seed-drill-prod.sql
 sshpass_1.09-1_amd64.deb
 tmp-patch-seeded-db.py
 ```
 
-These files were preserved and not executed or overwritten by the audit. `medveris-verify-pitr-fixed.sh` has side effects and must not be run as audit evidence.
+These files were preserved and not executed or overwritten by the audit. `scripts/ops/medveris-verify-pitr-fixed.sh` has side effects and must not be run as audit evidence.
 
 ## Required remediation and retest sequence
 

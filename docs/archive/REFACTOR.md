@@ -409,7 +409,7 @@ Master implementation tracker for incremental refactoring of the existing Medver
 
 ### Execution record: Prompt 0.1 — Architecture & requirement traceability audit
 - Date: 2026-11-10
-- Scope/files reviewed: repo structure, `README.md`, `package.json`, `tsconfig*.json`, `wrangler.jsonc`, `docs/{REQUIREMENT_IMPLEMENTATION_MATRIX,IMPLEMENTATION_*,MVP_STATUS,ARCHITECTURE_REVIEW}.md`, `STAGE_0_DISCOVERY.md`, `apps/api/src/**`, `apps/web/src/**`, `apps/jobs/src/**`, `packages/*/src/**`, `packages/db/migrations/*.sql`, `scripts/*`, `tests/**` (codebase audit via parallel exploration).
+- Scope/files reviewed: repo structure, `README.md`, `package.json`, `tsconfig*.json`, `wrangler.jsonc`, `docs/{REQUIREMENT_IMPLEMENTATION_MATRIX,IMPLEMENTATION_*,MVP_STATUS,ARCHITECTURE_REVIEW}.md`, `docs/archive/STAGE_0_DISCOVERY.md`, `apps/api/src/**`, `apps/web/src/**`, `apps/jobs/src/**`, `packages/*/src/**`, `packages/db/migrations/*.sql`, `scripts/*`, `tests/**` (codebase audit via parallel exploration).
 - Changes made: added `docs/refactor/TRACEABILITY.md` with master-requirement mapping, gaps, disposition, hotspots, and dependency ordering; populated baseline in `REFACTOR.md`.
 - DB migrations (if any): none.
 - Tests/checks run: discovery/read-only analysis; no behavior changes.

@@ -9,7 +9,7 @@
 |---|---|
 | Branch | `phase1a/shared-supply-security-closure` |
 | HEAD | `af526cf79e1905620ea5bdd300f9453f5fb1e800` |
-| Pre-existing modified (preserved) | `REFACTOR.md`, `apps/api/src/routes/organizations.ts`, `apps/api/src/routes/workspace.ts`, `docs/refactor/phase1a/REMEDIATION_1_REPORT.md`, `scripts/db-setup.ts`, `scripts/seed.ts`, `tests/integration/workspaces.test.ts` |
+| Pre-existing modified (preserved) | `docs/archive/REFACTOR.md`, `apps/api/src/routes/organizations.ts`, `apps/api/src/routes/workspace.ts`, `docs/refactor/phase1a/REMEDIATION_1_REPORT.md`, `scripts/db-setup.ts`, `scripts/seed.ts`, `tests/integration/workspaces.test.ts` |
 | Pre-existing untracked (preserved) | `docs/refactor/final-remediation-20261111/` (01–06), `docs/refactor/gates/GATE_READINESS_REPORT.md`, `packages/db/migrations/125_organization_link_dispatched_transfers.sql`, `packages/db/migrations/126_transfer_guard_privileges.sql` |
 | Existing recovery snapshot (inspected, not modified) | `/home/aidomex/medveris-final-remediation-20261111-184840` (`FINAL_REMEDIATION_PROMPT.md`, git-history/status, worktree/untracked archives) |
 | New pre-modification snapshot (created this run) | `/home/aidomex/medveris-final-remediation-20261111-191359` (prior snapshot copy, `git-status.txt`, `worktree.patch`, `untracked.tar.gz`) |

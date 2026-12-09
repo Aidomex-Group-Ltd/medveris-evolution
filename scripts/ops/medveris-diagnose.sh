@@ -3,7 +3,7 @@
 # Never touches production, never surfaces secrets in output, never assumes migration parity.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 export APP_ENV=test
 
 # Prefer explicit URL-based connections; fall back to explicit params only when no

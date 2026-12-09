@@ -143,7 +143,7 @@ The table below is the original `2026-11-23T09:49:39Z` audit snapshot. It is ret
 | `DR-CRIT-03` | closed | `result="pass"` but `backupLabel=""`; gate errors require inventory and label. | New post-fix restore/PITR drill with named label. | human | `npm run deploy:production:check` → `0` **CLOSED 2026-12-05**: attestation names `20261205-140212F`, drill at 2026-12-05T14:33:49Z; gate `checkBackupAttestation` passes. Evidence: DR evidence §8. |
 | `DR-HIGH-01` | blocker | No independently verified post-incident PITR drill; attestation predates incident. | Perform full restore and PITR into isolated staging. | human | `test -s /tmp/ready/pitr-drill-report.json` with non-empty label, RTO, RPO, signatures |
 | `DR-HIGH-02` | blocker | `sudo -n pgbackrest info` denied; config unreadable by `deploy`. | Add narrowly scoped audited sudoers command. | human | `ssh medveris-hapi 'sudo -n pgbackrest info --stanza=medveris --output=json'` → `0` |
-| `DR-MED-01` | note | `medveris-verify-pitr-fixed.sh` has side effects and is untracked. | Review, version, or remove; do not execute blindly. | human | `test -f docs/runbooks/restore.md` and script reviewed |
+| `DR-MED-01` | note | `scripts/ops/medveris-verify-pitr-fixed.sh` has side effects and is untracked. | Review, version, or remove; do not execute blindly. | human | `test -f docs/runbooks/restore.md` and script reviewed |
 | `INF-HIGH-01` | blocker | Cloudflared unit owned by `deploy`, `User=root`. | Root ownership and mode 0644. | human | `ssh medveris-hapi 'stat -c "%U %a" /etc/systemd/system/cloudflared-medveris.service'` → `root 644` |
 | `INF-HIGH-02` | blocker | pgBackRest restart storm. | Fix and monitor. | human | `ssh medveris-hapi 'systemctl show pgbackrest -p NRestarts'` → no growth over watch window |
 | `INF-HIGH-03` | blocker | Worker version `13001954...` tag `18f842a` stale. | Deploy reviewed artifact. | human | `npx --no-install wrangler deployments list --env production` → reviewed tag |
@@ -169,4 +169,4 @@ The table below is the original `2026-11-23T09:49:39Z` audit snapshot. It is ret
 
 - Historical rows are intentionally preserved even where a status was later corrected.
 - No pass criterion accepts weakened gate logic, fabricated inventory, or synthetic data in production.
-- `sshpass_1.09-1_amd64.deb`, `seed-drill-prod.sql`, `tmp-*`, and `medveris-verify-pitr-fixed.sh` must not be committed or used as production evidence.
+- `sshpass_1.09-1_amd64.deb`, `seed-drill-prod.sql`, `tmp-*`, and `scripts/ops/medveris-verify-pitr-fixed.sh` must not be committed or used as production evidence.

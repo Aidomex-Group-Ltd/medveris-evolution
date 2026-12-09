@@ -142,7 +142,7 @@ The repository contains a TypeScript monorepo with Cloudflare Workers, Hono fram
 ### Legal and Consent Pages
 
 **Already implemented**:
-- `privacy-policy-draft.md` exists in repository root
+- `docs/archive/privacy-policy-draft.md` exists in repository root
 
 **Not implemented**:
 - Terms of Service page

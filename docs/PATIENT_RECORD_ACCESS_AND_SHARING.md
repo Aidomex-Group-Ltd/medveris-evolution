@@ -1,6 +1,6 @@
 # Patient record self-access and consent-gated sharing — privacy architecture
 
-Date: 2026-11-12 · Phase 11.1 (normative model). Companion to `REFACTOR.md` Phase 11.
+Date: 2026-11-12 · Phase 11.1 (normative model). Companion to `docs/archive/REFACTOR.md` Phase 11.
 This is an engineering design document, not legal advice. It must be reviewed by clinical governance and privacy officers before production use.
 
 ## 1. Regulatory anchors

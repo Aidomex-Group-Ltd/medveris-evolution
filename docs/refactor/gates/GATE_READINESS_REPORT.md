@@ -3,7 +3,7 @@
 - **Generated (UTC):** 2026-11-11T15:23:38Z (approx; report assembly time)
 - **Branch:** `phase1a/shared-supply-security-closure`
 - **HEAD:** `af526cf` — `docs(refactor): record targeted verification pass (lint/typecheck/authz/workspaces)`
-- **Working tree (start):** modified tracked files `REFACTOR.md`, `apps/api/src/routes/organizations.ts`, `apps/api/src/routes/workspace.ts`, `docs/refactor/phase1a/REMEDIATION_1_REPORT.md`, `tests/integration/workspaces.test.ts`; untracked `packages/db/migrations/125_organization_link_dispatched_transfers.sql`, `packages/db/migrations/126_transfer_guard_privileges.sql`.
+- **Working tree (start):** modified tracked files `docs/archive/REFACTOR.md`, `apps/api/src/routes/organizations.ts`, `apps/api/src/routes/workspace.ts`, `docs/refactor/phase1a/REMEDIATION_1_REPORT.md`, `tests/integration/workspaces.test.ts`; untracked `packages/db/migrations/125_organization_link_dispatched_transfers.sql`, `packages/db/migrations/126_transfer_guard_privileges.sql`.
 - **Working tree (end, changes made by this run):** additionally modified `scripts/db-setup.ts`, `packages/db/migrations/125_organization_link_dispatched_transfers.sql` (local provisioning fixes; see Step 0). No commits created.
 
 ## HARD SAFETY COMPLIANCE

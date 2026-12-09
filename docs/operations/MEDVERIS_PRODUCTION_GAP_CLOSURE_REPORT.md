@@ -69,7 +69,7 @@ The current tree contains the reviewed source, migration, test, runbook, workflo
 - `sshpass_1.09-1_amd64.deb`
 - `seed-drill-prod.sql`
 - `tmp-*`
-- `medveris-verify-pitr-fixed.sh`
+- `scripts/ops/medveris-verify-pitr-fixed.sh`
 
 The unsafe PITR helper mutates pgBackRest configuration, installs a wrapper/cron, switches WAL, writes attestation, and requires populated patient tables. It must not be executed.
 

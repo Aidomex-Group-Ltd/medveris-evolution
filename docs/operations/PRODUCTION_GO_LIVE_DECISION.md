@@ -57,7 +57,7 @@ This reconciliation used existing evidence only. No production connection, migra
 - Manual ledger edits.
 - Weakening RLS, gate logic, or tests to obtain a pass.
 - Fabricating inventory, attestation, restore evidence, or alert proof.
-- Executing `medveris-verify-pitr-fixed.sh` against production.
+- Executing `scripts/ops/medveris-verify-pitr-fixed.sh` against production.
 - Committing `sshpass_1.09-1_amd64.deb`, `seed-drill-prod.sql`, `tmp-*`, or other untracked evidence artifacts.
 - Running seed/drill data against production.
 - Connecting to or modifying production as part of this documentation reconciliation.

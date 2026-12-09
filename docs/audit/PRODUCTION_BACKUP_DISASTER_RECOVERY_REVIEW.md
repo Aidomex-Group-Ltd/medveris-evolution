@@ -134,7 +134,7 @@ Retest: authorized operator can collect inventory without interactive shell and 
 
 Severity: Medium.
 
-`medveris-verify-pitr-fixed.sh` can modify retention, install wrappers, create cron, initiate backups, create scratch restores, and overwrite the attestation. It must not be executed as audit evidence.
+`scripts/ops/medveris-verify-pitr-fixed.sh` can modify retention, install wrappers, create cron, initiate backups, create scratch restores, and overwrite the attestation. It must not be executed as audit evidence.
 
 Remediation: review, rewrite as idempotent documented runbook steps, and keep under version control with change approval.
 
