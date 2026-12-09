@@ -1,4 +1,4 @@
--- 180: flexible subscription durations (N days, weeks, months or years).
+-- 182: flexible subscription durations (N days, weeks, months or years).
 --
 -- A checkout now pays for `interval_count` intervals of `interval`, priced as the one-interval rate
 -- times the count (owner decision 2026-12-06). `pricing_basis` records how the amount was produced
