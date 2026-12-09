@@ -4,6 +4,9 @@ import { integrationStatus, aiConfigProblems } from "../../apps/api/src/integrat
 import { loadAiStatus } from "../../apps/api/src/integrations/ollama.js";
 import type { VerificationRecord } from "../../apps/api/src/integrations/registry.js";
 
+// A day old, so it stays inside the 30-day verification window whenever the suite runs.
+const RECENT_VERIFICATION = new Date(Date.now() - 86_400_000).toISOString();
+
 const base = { APP_ENV: "test", APP_ORIGIN: "http://localhost:5173" };
 
 function verifiedRecord(finishedAt: string): VerificationRecord {
@@ -28,7 +31,7 @@ describe("AI integration status reporting", () => {
   });
 
   it("reports a configured live verification as available, sandbox verification does not count", () => {
-    const passed = verifiedRecord("2026-11-08T10:00:00.000Z");
+    const passed = verifiedRecord(RECENT_VERIFICATION);
     const config = loadConfig({
       ...base,
       FEATURE_AI: "true",
@@ -42,11 +45,11 @@ describe("AI integration status reporting", () => {
     const status = integrationStatus(config, "ai", passed);
     expect(status.state).toBe("available");
     expect(status.lastVerificationOutcome).toBe("passed");
-    expect(status.lastSuccessfulVerificationAt).toBe("2026-11-08T10:00:00.000Z");
+    expect(status.lastSuccessfulVerificationAt).toBe(RECENT_VERIFICATION);
     expect(status.reason).toContain("Verified against the configured endpoint");
     expect(status.capabilities[0]!.status).toBe("available");
 
-    const sandboxPassed: Parameters<typeof integrationStatus>[2] = { outcome: "passed", finishedAt: "2026-11-08T10:00:00.000Z", failure: null, mode: "sandbox" as const };
+    const sandboxPassed: Parameters<typeof integrationStatus>[2] = { outcome: "passed", finishedAt: RECENT_VERIFICATION, failure: null, mode: "sandbox" as const };
     const sandboxStatus = integrationStatus(config, "ai", sandboxPassed);
     expect(sandboxStatus.state).toBe("sandbox");
     expect(sandboxStatus.lastVerificationOutcome).toBe("passed");
@@ -61,7 +64,7 @@ describe("AI integration status reporting", () => {
       AI_MODEL: "llama3.2:1b",
       AI_MODE: "live",
     });
-    const status = integrationStatus(config, "ai", verifiedRecord("2026-11-08T10:00:00.000Z"));
+    const status = integrationStatus(config, "ai", verifiedRecord(RECENT_VERIFICATION));
     expect(status.modeLabel).toContain("LIVE");
     expect(status.modeLabel).toContain("ollama.medveris.online");
     expect(status.modeLabel).toContain("Ollama model provider");
@@ -76,7 +79,7 @@ describe("AI integration status reporting", () => {
       AI_MODEL: "llama3.2:1b",
       AI_MODE: "live",
     });
-    const status = integrationStatus(config, "ai", verifiedRecord("2026-11-08T10:00:00.000Z"));
+    const status = integrationStatus(config, "ai", verifiedRecord(RECENT_VERIFICATION));
     expect(status.requiredConfiguration.join(" ")).toContain("AI_MODEL");
   });
 
