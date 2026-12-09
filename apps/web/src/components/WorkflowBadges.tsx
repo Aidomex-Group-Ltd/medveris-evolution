@@ -1,7 +1,7 @@
 import { Badge } from "@medveris/ui";
 import type { BillingStatus, RecommendationStatus } from "../lib/types";
 
-const STATUS_LABELS: Record<RecommendationStatus, string> = {
+export const STATUS_LABELS: Record<RecommendationStatus, string> = {
   requested: "Requested",
   accepted: "Accepted",
   "in-progress": "In progress",

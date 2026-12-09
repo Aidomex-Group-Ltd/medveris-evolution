@@ -2,13 +2,13 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { WORKFLOW_DEPARTMENTS } from "@medveris/domain";
 import { Button, EmptyState, ErrorState, LoadingState, Notice, PageHeader, Tabs } from "@medveris/ui";
-import { BillingBadge, PriorityBadge, RequestStatusBadge, VisitStateBadge } from "../components/WorkflowBadges";
+import { BillingBadge, PriorityBadge, RequestStatusBadge, STATUS_LABELS, VisitStateBadge } from "../components/WorkflowBadges";
 import { api, errorMessage } from "../lib/api";
 import { formatDateTime } from "../lib/format";
 import { useAction } from "../lib/useAction";
 import { useQuery } from "../lib/useQuery";
 import { departmentLabel } from "../lib/workspace";
-import type { DepartmentQueueRequest, QueueItem, RecommendationStatus, WorkflowDepartment } from "../lib/types";
+import type { DepartmentQueueRequest, PaymentClearanceCode, QueueItem, RecommendationStatus, WorkflowDepartment } from "../lib/types";
 import { PatientIdentifier } from "../components/PatientIdentifier";
 
 type Filter = "open" | "completed" | "closed";
@@ -17,6 +17,28 @@ const NEXT: Partial<Record<RecommendationStatus, Array<{ status: RecommendationS
   requested: [{ status: "accepted", label: "Accept" }, { status: "in-progress", label: "Start" }, { status: "declined", label: "Decline", note: "required" }],
   accepted: [{ status: "in-progress", label: "Start" }, { status: "completed", label: "Complete", note: "optional" }, { status: "declined", label: "Decline", note: "required" }],
   "in-progress": [{ status: "completed", label: "Complete", note: "optional" }, { status: "declined", label: "Decline", note: "required" }],
+};
+
+/** Statuses that start or deliver the service, so they wait for payment clearance. */
+const SERVICE_START: readonly RecommendationStatus[] = ["in-progress", "completed"];
+
+/** A stage may keep or advance the status, never move it back. */
+const STATUS_RANK: Partial<Record<RecommendationStatus, number>> = { requested: 0, accepted: 1, "in-progress": 2 };
+
+function stageOffered(item: DepartmentQueueRequest, stage: { code: string; status: RecommendationStatus }): boolean {
+  if (stage.code === item.stage) return false;
+  const from = STATUS_RANK[item.status];
+  const to = STATUS_RANK[stage.status];
+  if (from === undefined || to === undefined || to < from) return false;
+  return !(item.payment?.blocksStart && SERVICE_START.includes(stage.status) && item.status !== "in-progress");
+}
+
+const PAYMENT_TEXT: Partial<Record<PaymentClearanceCode, string>> = {
+  "no-invoice": "Awaiting payment: no invoice linked yet. Send the patient to the cashier.",
+  "awaiting-payment": "Awaiting payment: the required deposit has not been paid yet.",
+  cleared: "Payment cleared",
+  overridden: "Payment waived by finance",
+  "urgent-bypass": "Started before payment (urgent)",
 };
 
 function age(dateOfBirth: string): string {
@@ -79,6 +101,14 @@ export function WorkQueuePage() {
     });
   }
 
+  async function stageRequest(item: DepartmentQueueRequest, stage: { code: string; label: string; status: RecommendationStatus }) {
+    await action.run(item.id, async () => {
+      await api(`/department-requests/${item.id}/stage`, { method: "POST", body: { stage: stage.code, expectedVersion: item.version } });
+      queue.reload();
+      return `${item.description} for ${item.patient.givenName} ${item.patient.familyName}: ${stage.label.toLowerCase()}.`;
+    });
+  }
+
   return (
     <div className="mv-stack">
       <PageHeader
@@ -111,12 +141,29 @@ export function WorkQueuePage() {
                   {item.overdue ? " · Overdue" : ""}
                   {item.assignedTo ? " · Assigned" : " · Unassigned"}
                 </div>
+                {/* Only when it says more than the status badge beside it (e.g. "Sample collected", "Report verified"). */}
+                {item.stageLabel && item.stageLabel !== STATUS_LABELS[item.status] ? <div className="mv-small"><strong>Stage:</strong> {item.stageLabel}</div> : null}
+                {item.payment && PAYMENT_TEXT[item.payment.clearance] ? (
+                  <div className={`mv-small${item.payment.blocksStart ? "" : " mv-muted"}`} role={item.payment.blocksStart ? "status" : undefined}>
+                    {PAYMENT_TEXT[item.payment.clearance]}{item.payment.note ? ` (${item.payment.note})` : ""}
+                  </div>
+                ) : null}
               </div>
               <div className="mv-row">
-                {queue.data!.canWork ? (NEXT[item.status] ?? []).map((next) => (
+                {queue.data!.canWork ? (NEXT[item.status] ?? [])
+                  .filter((next) => !(item.payment?.blocksStart && item.status !== "in-progress" && SERVICE_START.includes(next.status)))
+                  .map((next) => (
                   <Button key={next.status} size="sm" variant={next.status === "declined" ? "ghost" : next.status === "completed" ? "primary" : "secondary"} disabled={action.busy !== null}
                     onClick={() => void moveRequest(item, next.status, next.label, next.note).catch((cause: unknown) => action.setError(errorMessage(cause)))}>
                     {action.busy === item.id ? "Saving…" : next.label}
+                  </Button>
+                )) : null}
+                {queue.data!.canWork ? (item.stages ?? [])
+                  .filter((stage) => stageOffered(item, stage))
+                  .map((stage) => (
+                  <Button key={stage.code} size="sm" variant="secondary" disabled={action.busy !== null}
+                    onClick={() => void stageRequest(item, stage).catch((cause: unknown) => action.setError(errorMessage(cause)))}>
+                    {action.busy === item.id ? "Saving…" : stage.label}
                   </Button>
                 )) : null}
               </div>

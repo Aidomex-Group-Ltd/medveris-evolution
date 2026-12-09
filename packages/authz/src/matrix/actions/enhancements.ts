@@ -24,8 +24,24 @@ export const ENHANCEMENT_ACTIONS: readonly MatrixEntry[] = [
     ...base, key: "department.request.manage", domain: "clinical", resource: "department-request", verb: "manage",
     description: "Create, update, assign and transition departmental requests.", scope: "department",
     permission: "clinical.transition.manage", routeFile: "department-requests.ts",
-    routePatterns: ["POST /department-requests", "PATCH /department-requests/:id", "POST /department-requests/:id/transitions", "POST /department-requests/:id/assign"],
+    routePatterns: ["POST /department-requests", "PATCH /department-requests/:id", "POST /department-requests/:id/transitions", "POST /department-requests/:id/assign", "POST /department-requests/:id/stage"],
     requirements: [...staff, "department-scope", "separation-of-duties"],
+  },
+  {
+    ...base, key: "department.request.invoice.link", domain: "finance", resource: "department-request", verb: "manage",
+    description: "Link the patient's invoice that pays for a departmental request.", scope: "tenant",
+    permission: "finance.payment.record", routeFile: "department-requests.ts",
+    routePatterns: ["POST /department-requests/:id/invoice"],
+    requirements: [...staff],
+    notes: "Finance, front desk and facility administrators; the invoice must belong to the same patient and facility.",
+  },
+  {
+    ...base, key: "department.request.payment.override", domain: "finance", resource: "department-request", verb: "manage",
+    description: "Override pay-before-service for one routine departmental request, with an audited reason.", scope: "tenant",
+    permission: "finance.resource.manage", routeFile: "department-requests.ts",
+    routePatterns: ["POST /department-requests/:id/payment-override"],
+    requirements: [...staff],
+    notes: "Owner decision 2026-12-06: finance and facility administrators (owners imply administrator).",
   },
   // Phase 3 patient workspace and discovery -------------------------------------------------------
   {

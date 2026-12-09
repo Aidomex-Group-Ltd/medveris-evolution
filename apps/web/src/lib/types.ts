@@ -426,7 +426,15 @@ export interface DepartmentQueueRequest {
   version: number;
   createdAt: string;
   patient: { id: string; publicId: string; patientNumber?: string | null; givenName: string; familyName: string };
+  /** The department's operational step, its wording for the current state, and the steps it records. */
+  stage?: string | null;
+  stageLabel?: string;
+  stages?: Array<{ code: string; label: string; status: "accepted" | "in-progress" }>;
+  /** Pay-before-service clearance; null when the facility does not use it. Never carries amounts. */
+  payment?: { clearance: PaymentClearanceCode; blocksStart: boolean; note: string | null; clearedAt: string | null } | null;
 }
+
+export type PaymentClearanceCode = "not-required" | "cleared" | "awaiting-payment" | "no-invoice" | "urgent-bypass" | "overridden";
 
 export interface VisitBoardEntry {
   id: string;
