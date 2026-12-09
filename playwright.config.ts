@@ -32,10 +32,15 @@ export default defineConfig({
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
-    command: "npm run dev",
-    url: baseURL,
+    // The production build is served by default: the dev server compiles each lazy page on first visit,
+    // which under load left pages on "Loading workspace…" past the expect timeout. E2E_DEV_SERVER=1
+    // runs against the dev server instead, for iterating on a spec.
+    command: process.env.E2E_DEV_SERVER === "1" ? "npm run dev" : "npm run e2e:serve",
+    // Wait on the API through the web proxy: the preview server is up long before the API finishes
+    // booting, and the first sign-in then failed with a server error.
+    url: `${baseURL}/api/v1/health/live`,
     reuseExistingServer: !isCI,
-    timeout: 120_000,
+    timeout: 300_000,
     env: {
       ...process.env,
       APP_ENV: "test",

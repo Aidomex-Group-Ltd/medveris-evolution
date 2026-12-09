@@ -69,6 +69,15 @@ describe("specialised department roles", () => {
     expect(withImpliedRoles(["privacy_officer"])).toEqual(["privacy_officer"]);
   });
 
+  it("gives the medical director clinical and governance access but nothing financial", () => {
+    expect(withImpliedRoles(["medical_director"]).sort()).toEqual(["clinician", "medical_director"]);
+    const permissions = permissionsForRoles(withImpliedRoles(["medical_director"]));
+    expect(permissions.has("audit.read")).toBe(true);
+    expect(permissions.has("privilege.review")).toBe(true);
+    const own = permissionsForRoles(["medical_director"]);
+    expect([...own].filter((permission) => /^(billing|finance|payment|price|pricing)\./.test(permission))).toEqual([]);
+  });
+
   it("lets only radiologists sign radiology reports", () => {
     const signers = ROLES.filter((role) => permissionsForRoles(withImpliedRoles([role])).has("radiology.report.sign"));
     expect(signers).toEqual(["radiologist"]);

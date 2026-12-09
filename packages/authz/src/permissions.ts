@@ -224,6 +224,7 @@ export const PERMISSIONS = [
   "clinical.task.assign.update",
   "clinical.resource.manage",
   "clinical.administration.manage",
+  "clinical.administration.read",
   "clinical.administration.omit.manage",
   "clinical.handoff.manage",
   "clinical.task.escalate.manage",
@@ -576,6 +577,7 @@ const maternityInpatientCore: Permission[] = [
   "clinical.task.assign.update",
   "clinical.resource.manage",
   "clinical.administration.manage",
+  "clinical.administration.read",
   "clinical.administration.omit.manage",
   "clinical.handoff.manage",
   "clinical.task.escalate.manage",
@@ -890,6 +892,15 @@ const inventoryOperate: Permission[] = [
 export const CLINICAL_REGISTER_DISPENSE_ROLES = ["clinician", "specialist_clinician", "nurse", "midwife"] as const satisfies readonly Role[];
 const clinicalRegisterDispense: Permission[] = ["patient.register", "medication.dispense"];
 
+/**
+ * Clinical governance on top of the implied clinician role: audit, credential and privilege review.
+ * Nothing financial: payment overrides and pricing stay with finance roles.
+ */
+const medicalDirectorCore: readonly Permission[] = [
+  "audit.read", "care_team.read", "privilege.review", "credential.review", "credential.history.read",
+  "credential.facility.read", "credential.facility.queue.read", "dashboard.administration.read",
+];
+
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   patient: patientSelf,
   proxy: [
@@ -1081,6 +1092,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "radiology.worklist.read",
   ],
   ward_manager: [...nursingCore, ...inventoryGapRead, ...inventoryGapOperate, ...procurementGapRead, ...procurementGapOperate, ...operationsRead, ...operationsOperate, "ward.bed.manage", "dashboard.operations.read"],
+  medical_director: [...medicalDirectorCore],
   privacy_officer: ["audit.read", "privacy.access.review", "care_team.read", "content.read", "dashboard.administration.read"],
   department_lead: [
     ...clinicalCore,

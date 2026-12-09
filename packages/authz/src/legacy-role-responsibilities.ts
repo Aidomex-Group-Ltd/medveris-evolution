@@ -45,6 +45,11 @@ export const LEGACY_ROLE_RESPONSIBILITY_MAP: Readonly<Record<Role, LegacyRoleRes
     responsibilityCodes: ["clinical_care"],
     reviewNote: "Clinical duties are represented descriptively; signing and specialty privileges need separate review.",
   },
+  medical_director: {
+    kind: "candidate",
+    responsibilityCodes: ["clinical_care"],
+    reviewNote: "Includes the legacy implied clinician role; governance review permissions are added explicitly.",
+  },
   specialist_clinician: {
     kind: "candidate",
     responsibilityCodes: ["clinical_care", "specialist_care"],

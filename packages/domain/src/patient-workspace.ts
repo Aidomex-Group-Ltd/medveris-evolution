@@ -26,7 +26,7 @@ export type WorkspaceSection = (typeof WORKSPACE_SECTIONS)[number];
 
 const FRONT_DESK = ["receptionist", "records", "facility_admin", "owner"] as const;
 const CLINICAL = [
-  "nurse", "midwife", "clinician", "specialist_clinician", "diagnostic_practitioner", "ward_manager",
+  "nurse", "midwife", "clinician", "specialist_clinician", "diagnostic_practitioner", "ward_manager", "medical_director",
   "department_lead", "pharmacist", "laboratory", "lab_validator", "radiology", "radiographer", "radiologist", "theatre",
 ] as const;
 const FINANCE = ["finance", "billing_officer", "facility_finance_manager", "facility_admin", "owner"] as const;

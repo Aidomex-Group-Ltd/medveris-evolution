@@ -88,6 +88,7 @@ export const roleSchema = z.enum([
   "finance",
   "auditor",
   "credential_reviewer",
+  "medical_director",
   "pharmacist",
   "laboratory",
   "radiology",
@@ -3198,25 +3199,22 @@ export const fluidBalanceSchema = z.object({
 export const fluidBalanceSummarySchema = z.object({
   totalIntakeMl: z.number().min(0),
   totalOutputMl: z.number().min(0),
-  netBalanceMl: z.number().min(0),
+  netBalanceMl: z.number(),
   periodStart: z.string().datetime(),
   periodEnd: z.string().datetime(),
 });
 
 export const nursingTaskAssignSchema = z.object({
-  taskId: uuidSchema,
   assignedToUserId: uuidSchema,
   taskType: z.enum(["general", "vital-signs", "medication", "assessment", "wound-care", "feeding", "mobilisation", "catheter", "iv-care", "specimen", "turning", "isolation", "other"]).optional(),
 });
 
 export const nursingTaskEscalateSchema = z.object({
-  taskId: uuidSchema,
   escalatedToUserId: uuidSchema,
   reason: z.string().trim().min(5).max(2000),
 });
 
 export const nursingTaskOmitSchema = z.object({
-  taskId: uuidSchema,
   note: z.string().trim().min(5).max(2000),
 });
 
@@ -3227,9 +3225,7 @@ export const admissionTransferHistorySchema = z.object({
 });
 
 export const administrationOmissionSchema = z.object({
-  administrationId: uuidSchema,
   reason: z.string().trim().min(5).max(2000),
-  expectedVersion: z.number().int().min(1),
 });
 
 export const medicationScheduleSchema = z.object({
@@ -3244,15 +3240,12 @@ export const medicationScheduleSchema = z.object({
 });
 
 export const medicationAdministrationSchema = administrationSchema.extend({
-  /** Ad-hoc administration without an existing order creates one from the medicine, dose, route and frequency. */
-  orderId: uuidSchema.optional().nullable(),
-  medicineId: uuidSchema.optional().nullable(),
-  route: z.string().trim().min(1).max(100).optional(),
-  frequency: z.string().trim().min(1).max(200).optional(),
   status: z.enum(["administered", "refused", "held", "omitted"]).default("administered"),
-  scheduledAt: z.string().datetime().optional().nullable(),
-  scheduleId: uuidSchema.optional().nullable(),
-  witnessBy: uuidSchema.optional().nullable(),
+  /** Why a dose was not given; required unless it was administered. */
+  reason: z.string().trim().max(2000).optional().or(z.literal("")),
+}).refine((dose) => dose.status === "administered" || (dose.reason ?? "").trim().length >= 3, {
+  message: "Give a reason when a dose is refused, held or omitted",
+  path: ["reason"],
 });
 
 // Ward operations: cleaning and porter tasks.
