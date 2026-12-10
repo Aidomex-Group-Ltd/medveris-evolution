@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isTelehealthRoomName, jitsiJoinUrl, telehealthMayJoin, telehealthRoomName } from "@medveris/domain";
+import { isTelehealthRoomName, jitsiJoinUrl, telehealthMayJoin, telehealthMediaRole, telehealthRoomName } from "@medveris/domain";
 
 describe("telehealth rooms and links", () => {
   it("names rooms from at least 128 random bits", () => {
@@ -35,5 +35,15 @@ describe("join window", () => {
     expect(telehealthMayJoin(slot, "scheduled", "staff", at)).toMatchObject({ ok: false, code: "consent_required" });
     expect(telehealthMayJoin(slot, "completed", "staff", at)).toMatchObject({ ok: false, code: "ended" });
     expect(telehealthMayJoin(slot, "cancelled", "patient", at)).toMatchObject({ ok: false, code: "ended" });
+  });
+});
+
+describe("media role", () => {
+  it("makes the assigned clinician and clinical staff moderators, everyone else a participant", () => {
+    expect(telehealthMediaRole({ kind: "staff", isAssignedClinician: true, roles: [] })).toBe("moderator");
+    expect(telehealthMediaRole({ kind: "staff", isAssignedClinician: false, roles: ["clinician"] })).toBe("moderator");
+    expect(telehealthMediaRole({ kind: "staff", isAssignedClinician: false, roles: ["ward_manager", "nurse"] })).toBe("moderator");
+    expect(telehealthMediaRole({ kind: "staff", isAssignedClinician: false, roles: ["ward_manager"] })).toBe("participant");
+    expect(telehealthMediaRole({ kind: "patient" })).toBe("participant");
   });
 });

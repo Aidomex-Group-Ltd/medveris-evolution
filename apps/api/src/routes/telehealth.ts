@@ -6,7 +6,7 @@ import {
   uuidSchema,
 } from "@medveris/contracts";
 import { assertWardAccess } from "@medveris/authz";
-import { jitsiJoinUrl, SANDBOX_JITSI_BASE_URL, telehealthMayJoin, telehealthRoomName } from "@medveris/domain";
+import { jitsiJoinUrl, SANDBOX_JITSI_BASE_URL, telehealthMayJoin, telehealthMediaRole, telehealthRoomName } from "@medveris/domain";
 import type { Tx } from "@medveris/db";
 import { requirePatient, requireStaff, withActor, withStaffActor } from "../auth/middleware.js";
 import { requestActor, requestAudit, requireRows } from "../lib/actor.js";
@@ -14,6 +14,7 @@ import { parseJson } from "../lib/http.js";
 import { writeAudit } from "../lib/audit.js";
 import { AppError, ConflictError, NotFoundError, ValidationError } from "../lib/errors.js";
 import { assertIntegrationAvailable, integrationStatus, isIntegrationOperational } from "../integrations/registry.js";
+import { signJitsiToken, type JitsiRole } from "../integrations/jitsi-token.js";
 import type { AppConfig } from "../config.js";
 import type { AppEnv } from "../types.js";
 
@@ -24,6 +25,28 @@ function mediaBaseUrl(config: AppConfig): string {
   // In live mode without JITSI_BASE_URL the registry reports the integration misconfigured and every
   // join is refused with 503 before this runs, so the public server is only ever used in sandbox mode.
   return config.telemedicine.baseUrl ?? SANDBOX_JITSI_BASE_URL;
+}
+
+/**
+ * The join link for one participant. With token authentication configured (always, in live mode) the
+ * link carries a short-lived token bound to this room and role; the public sandbox server gets none.
+ */
+async function joinLink(config: AppConfig, room: string, participant: { userId: string; displayName: string | null; role: JitsiRole }) {
+  const baseUrl = mediaBaseUrl(config);
+  const jwtConfig = config.telemedicine.jwt;
+  const useToken = jwtConfig !== null && new URL(baseUrl).origin !== SANDBOX_JITSI_BASE_URL;
+  const issued = useToken
+    ? await signJitsiToken(jwtConfig, { room, role: participant.role, user: { id: participant.userId, name: participant.displayName } })
+    : null;
+  const joinUrl = jitsiJoinUrl(baseUrl, room, { displayName: participant.displayName, subject: "Medveris consultation", jwt: issued?.token ?? null });
+  return {
+    joinUrl,
+    auth: issued ? "jwt" as const : "none" as const,
+    role: participant.role,
+    tokenExpiresAt: issued ? issued.expiresAt.toISOString() : null,
+    // Audit evidence only: the token id and lifetime, never the token itself.
+    audit: issued ? { mediaAuth: "jwt", jitsiRole: participant.role, tokenId: issued.jti, tokenExpiresAt: issued.expiresAt.toISOString() } : { mediaAuth: "none", jitsiRole: participant.role },
+  };
 }
 
 /** What the page shows about the media connection: whether joining works and the plain-language mode. */
@@ -151,17 +174,19 @@ telehealthRoutes.post("/telehealth/sessions/:id/join", async (c) => {
   const id = uuidSchema.parse(c.req.param("id"));
   const media = await withStaffActor(c, async (tx) => {
     const session = await requireRows(await tx`
-      select id, patient_id, status, scheduled_at, media_room from telehealth_sessions where id = ${id} and tenant_id = ${auth.activeTenant!.id} for update
+      select id, patient_id, clinician_user_id, status, scheduled_at, media_room from telehealth_sessions where id = ${id} and tenant_id = ${auth.activeTenant!.id} for update
     `, "Telehealth session not found");
     const may = telehealthMayJoin(session.scheduledAt as Date, String(session.status), "staff");
     if (!may.ok) throw new JoinRefusedError(may.code, may.reason);
     const room = await ensureRoom(tx, id, (session.mediaRoom as string | null) ?? null);
     const rejoin = session.status === "in-progress";
     if (!rejoin) await tx`update telehealth_sessions set status = 'in-progress', version = version + 1, started_at = now() where id = ${id}`;
+    const role = telehealthMediaRole({ kind: "staff", isAssignedClinician: String(session.clinicianUserId) === auth.user.id, roles: auth.activeTenant!.roles });
+    const link = await joinLink(config, room, { userId: auth.user.id, displayName: auth.user.displayName ?? null, role });
     await writeAudit(tx, config, requestAudit(c, rejoin ? "telehealth.session.rejoin" : "telehealth.session.join", {
-      subjectPatientId: String(session.patientId), resourceType: "TelehealthSession", resourceId: id,
+      subjectPatientId: String(session.patientId), resourceType: "TelehealthSession", resourceId: id, metadata: link.audit,
     }));
-    return { configured: true, provider: "jitsi", mode: mediaAdapter(config).mode, joinUrl: jitsiJoinUrl(mediaBaseUrl(config), room, { displayName: auth.user.displayName ?? null, subject: "Medveris consultation" }) };
+    return { configured: true, provider: "jitsi", mode: mediaAdapter(config).mode, joinUrl: link.joinUrl, auth: link.auth, role: link.role, tokenExpiresAt: link.tokenExpiresAt };
   });
   return c.json({ ok: true, media });
 });
@@ -235,17 +260,19 @@ telehealthRoutes.post("/me/telehealth/:id/join", async (c) => {
   const config = c.get("deps").config;
   assertIntegrationAvailable(config, "telemedicine", "telehealth.session.join_self", "no media link was issued");
   const id = uuidSchema.parse(c.req.param("id"));
-  const joinUrl = await withActor(c, async (tx) => {
+  const media = await withActor(c, async (tx) => {
     const [session] = await tx`select id, tenant_id, status, scheduled_at, media_room from telehealth_sessions where id = ${id} and patient_id = ${auth.patientId}`;
     if (!session) throw new NotFoundError("Video consultation not found");
     const may = telehealthMayJoin(session.scheduledAt as Date, String(session.status), "patient");
     if (!may.ok) throw new JoinRefusedError(may.code, may.reason);
     if (!session.mediaRoom) throw new JoinRefusedError("no_room", "The clinic has not opened the video room yet.");
+    // Patients are never moderators: they cannot mute, remove or lock out the clinician.
+    const link = await joinLink(config, String(session.mediaRoom), { userId: auth.user.id, displayName: auth.user.displayName ?? null, role: telehealthMediaRole({ kind: "patient" }) });
     await writeAudit(tx, config, {
       actorKind: "patient", actorUserId: auth.user.id, subjectPatientId: auth.patientId,
-      action: "telehealth.session.join_self", resourceType: "TelehealthSession", resourceId: id, metadata: { facilityId: String(session.tenantId) },
+      action: "telehealth.session.join_self", resourceType: "TelehealthSession", resourceId: id, metadata: { facilityId: String(session.tenantId), ...link.audit },
     });
-    return jitsiJoinUrl(mediaBaseUrl(config), String(session.mediaRoom), { displayName: auth.user.displayName ?? null, subject: "Medveris consultation" });
+    return { provider: "jitsi", joinUrl: link.joinUrl, auth: link.auth, role: link.role, tokenExpiresAt: link.tokenExpiresAt };
   });
-  return c.json({ ok: true, media: { provider: "jitsi", joinUrl } });
+  return c.json({ ok: true, media });
 });
