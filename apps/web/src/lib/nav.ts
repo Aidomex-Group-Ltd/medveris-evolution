@@ -236,6 +236,11 @@ export const NAV_DESTINATIONS: readonly NavDestination[] = Object.freeze(
     description: "Inpatient occupancy, admissions and ward handover", quickAction: true,
   },
   {
+    id: "nursing", label: "Nursing census", to: "/nursing", icon: "inpatient", section: "inpatient", mobile: "care",
+    roles: ["nurse", "clinician", "ward_manager"], modules: ["inpatient"],
+    description: "Admitted patients by early-warning score, overdue observations and handovers",
+  },
+  {
     id: "maternity", label: "Maternity", to: "/maternity", icon: "maternity", section: "inpatient", mobile: "care",
     roles: ["nurse", "clinician", "facility_admin"], modules: ["maternity"],
   },
@@ -669,7 +674,7 @@ export const DESTINATION_AREAS: Readonly<Record<string, NavAreaId>> = Object.fre
   portal: "home", "portal-assistant": "home", "portal-consents": "home", "portal-access": "home", caregivers: "home", "content-patient": "home",
   patients: "patients", "patient-discover": "patients", appointments: "patients", exchange: "patients",
   "patient-merges": "patients", "caregiver-requests": "patients",
-  worklist: "care", emergency: "care", wards: "care", maternity: "care", theatre: "care", care: "care",
+  worklist: "care", emergency: "care", wards: "care", nursing: "care", maternity: "care", theatre: "care", care: "care",
   programmes: "care", telehealth: "care", devices: "care", "public-health": "care", ehmis: "care",
   "theatre-queue": "departments", "procedure-room": "departments", diagnostics: "departments", radiology: "departments",
   "laboratory-queue": "departments", "imaging-queue": "departments", pharmacy: "departments", "pharmacy-pos": "departments",

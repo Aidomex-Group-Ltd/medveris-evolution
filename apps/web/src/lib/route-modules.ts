@@ -15,7 +15,7 @@ const ROUTE_MODULES: readonly RouteModule[] = [
   { prefixes: ["/laboratory", "/work-queues/laboratory"], modules: ["laboratory"] },
   { prefixes: ["/radiology", "/work-queues/imaging"], modules: ["radiology"] },
   { prefixes: ["/diagnostics"], modules: ["laboratory", "radiology"] },
-  { prefixes: ["/wards", "/operations"], modules: ["inpatient"] },
+  { prefixes: ["/wards", "/nursing", "/operations"], modules: ["inpatient"] },
   { prefixes: ["/theatre", "/work-queues/theatre"], modules: ["theatre"] },
   { prefixes: ["/emergency"], modules: ["emergency"] },
   { prefixes: ["/maternity"], modules: ["maternity"] },

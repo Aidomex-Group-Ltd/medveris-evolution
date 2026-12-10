@@ -31,7 +31,7 @@ export const ROUTE_MATRIX: readonly RouteMatrixEntry[] = Object.freeze([
   kept("queues", "patients"), kept("appointments", "patients"), kept("visits", "patients"), kept("exchange", "patients"),
   kept("patient-merges", "patients"), kept("caregiver-requests", "patients"),
   kept("worklist", "care"), kept("care", "care"), kept("encounters/:id", "care"), kept("emergency", "care"), kept("emergency/:id", "care"),
-  kept("wards", "care"), kept("wards/admissions/:id", "care"), kept("maternity", "care"), kept("theatre", "care"), kept("theatre/:id", "care"),
+  kept("wards", "care"), kept("nursing", "care"), kept("wards/admissions/:id", "care"), kept("maternity", "care"), kept("theatre", "care"), kept("theatre/:id", "care"),
   kept("programmes", "care"), kept("public-health", "care"), kept("ehmis", "care"), kept("telehealth", "care"), kept("devices", "care"),
   kept("work-queues/:department", "departments"), kept("diagnostics", "departments"), kept("diagnostics/orders/:id", "departments"),
   kept("radiology", "departments"), kept("radiology/reports/:id", "departments"), kept("pharmacy", "departments"), kept("pharmacy-pos", "departments"),

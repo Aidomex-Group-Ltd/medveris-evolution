@@ -565,9 +565,15 @@ inpatientRoutes.post("/admissions/:id/handoffs", async (c) => {
       select m.user_id from memberships m where m.tenant_id = ${auth.activeTenant!.id} and m.user_id = ${body.toUserId} and m.status = 'active'
     `;
     if (!recipient[0]) throw new ValidationError("The handoff recipient is not an active facility member");
+    if (body.toUserId === auth.user.id) throw new ValidationError("Hand over to another member of staff");
+    // The SBAR situation doubles as the summary shown by older screens.
+    const summary = (body.summary || "").trim() || [body.situation, body.recommendation].filter(Boolean).join(" — ");
     await tx`
-      insert into nursing_handoffs (id, tenant_id, admission_id, from_user_id, to_user_id, summary)
-      values (${handoffId}, ${auth.activeTenant!.id}, ${id}, ${auth.user.id}, ${body.toUserId}, ${body.summary})
+      insert into nursing_handoffs (id, tenant_id, admission_id, from_user_id, to_user_id, summary,
+        shift, situation, background, assessment, recommendation, pending_tasks)
+      values (${handoffId}, ${auth.activeTenant!.id}, ${id}, ${auth.user.id}, ${body.toUserId}, ${summary},
+        ${body.shift ?? null}, ${body.situation || null}, ${body.background || null}, ${body.assessment || null},
+        ${body.recommendation || null}, ${body.pendingTasks || null})
     `;
     await writeAudit(tx, c.get("deps").config, requestAudit(c, "nursing.handoff.create", {
       subjectPatientId: String(admission.patientId), resourceType: "NursingHandoff", resourceId: handoffId,
@@ -602,9 +608,9 @@ inpatientRoutes.get("/admissions/:id/fluid-balance", async (c) => {
     const totals = await tx`
       select coalesce(sum(fe.intake_ml), 0) as total_intake_ml, coalesce(sum(fe.output_ml), 0) as total_output_ml
         from fluid_balance_entries fe
-       where fe.admission_id = ${id} and fe.occurred_at >= ${since}
+       where fe.admission_id = ${id} and fe.occurred_at >= ${since} and fe.status = 'recorded'
     `;
-    // Rows come back camelCased (postgres.camel).
+    // Rows come back camelCased (postgres.camel). Entries marked in error stay listed but are not counted.
     const intake = Number(totals[0]?.totalIntakeMl ?? 0);
     const output = Number(totals[0]?.totalOutputMl ?? 0);
     return {

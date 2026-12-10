@@ -281,3 +281,50 @@ test("Journey G — finance: invoice, manual payment, no provider-confirmed paym
   await expect(finance.page.getByText(/unavailable/).first()).toBeVisible();
   await finance.close();
 });
+
+test("Journey H — ward nursing: NEWS2 observations, census, care plan and acknowledged SBAR handover", async ({ browser }) => {
+  const reception = await session(browser, "reception@medveris.local");
+  const patient = await newPatient(reception, "Nursing");
+  await reception.close();
+  const clinician = await session(browser, "clinician@medveris.local");
+  const wards = await clinician.api<{ wards: Array<{ id: string }> }>("GET", "/wards");
+  const bed = await clinician.api<{ bed: { id: string } }>("POST", `/wards/${wards.wards[0]!.id}/beds`, { label: `H-${Date.now()}` });
+  const admission = await clinician.api<{ admission: { id: string } }>("POST", "/admissions", {
+    patientId: patient.patientId, encounterId: patient.encounterId, wardType: "general", reason: "Journey H synthetic pneumonia",
+  });
+  const admissionId = admission.admission.id;
+  await clinician.api("POST", `/admissions/${admissionId}/bed`, { bedId: bed.bed.id, expectedVersion: 1, reason: "Initial allocation" }, 200);
+  await clinician.close();
+
+  const wardManager = await session(browser, "wardmanager@medveris.local");
+  const wardManagerId = (await wardManager.api<{ user: { id: string } }>("GET", "/me")).user.id;
+  const nurse = await session(browser, "nurse@medveris.local");
+  const scored = await nurse.api<{ score: { total: number; risk: string } }>("POST", `/admissions/${admissionId}/observations`, {
+    respiratoryRate: 22, spo2: 95, onOxygen: true, bpSystolic: 105, bpDiastolic: 70, pulseBpm: 105, consciousness: "A", temperatureC: 38.5,
+  });
+  expect(scored.score).toMatchObject({ total: 8, risk: "high" });
+  await nurse.api("POST", `/admissions/${admissionId}/care-plans`, {
+    problem: "Hyperthermia / fever", goal: "Temperature returns to 36.1–38.0 °C.", interventions: "Temperature 4-hourly; antipyretics as prescribed", priority: "high",
+  });
+  await nurse.api("POST", `/admissions/${admissionId}/handoffs`, {
+    toUserId: wardManagerId, shift: "day", situation: "Journey H febrile, NEWS2 8", recommendation: "Clinician review now; observations every 15 minutes",
+  });
+
+  await nurse.page.goto("/nursing");
+  const row = nurse.page.getByRole("row").filter({ hasText: patient.familyName });
+  await expect(row.getByText("NEWS2 8 · High")).toBeVisible();
+  await row.getByRole("link").click();
+  await nurse.page.getByRole("tab", { name: "Observations" }).click();
+  await expect(nurse.page.getByText("NEWS2 8 · High").first()).toBeVisible();
+  await nurse.page.getByRole("tab", { name: "Care plans" }).click();
+  await expect(nurse.page.locator("strong", { hasText: "Hyperthermia / fever" })).toBeVisible();
+  await nurse.close();
+
+  await wardManager.page.goto(`/wards/admissions/${admissionId}`);
+  await wardManager.page.getByRole("tab", { name: "Handover" }).click();
+  await expect(wardManager.page.getByText("Journey H febrile, NEWS2 8")).toBeVisible();
+  await wardManager.page.getByRole("button", { name: "Acknowledge" }).click();
+  await expect(wardManager.page.getByText("Handover acknowledged.")).toBeVisible();
+  await expect(wardManager.page.getByText("acknowledged", { exact: true })).toBeVisible();
+  await wardManager.close();
+});

@@ -1,11 +1,27 @@
 import { useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Badge, Button, Card, DataList, EmptyState, ErrorState, Field, Input, LoadingState, Notice, PageHeader, Select, Textarea } from "@medveris/ui";
+import { Badge, Button, Card, DataList, EmptyState, ErrorState, Field, Input, LoadingState, Notice, PageHeader, Select, Tabs, Textarea } from "@medveris/ui";
 import { api } from "../lib/api";
 import { formatDateTime } from "../lib/format";
 import { useAction } from "../lib/useAction";
 import { useQuery } from "../lib/useQuery";
-import { MemberPicker } from "../components/Pickers";
+import { ObservationsPanel } from "../components/nursing/ObservationsPanel";
+import { FluidBalancePanel } from "../components/nursing/FluidBalancePanel";
+import { MedicationRecordPanel } from "../components/nursing/MedicationRecordPanel";
+import { NursingNotesPanel } from "../components/nursing/NursingNotesPanel";
+import { CarePlansPanel } from "../components/nursing/CarePlansPanel";
+import { HandoverPanel, type Handoff } from "../components/nursing/HandoverPanel";
+
+type Section = "overview" | "observations" | "fluid" | "medications" | "notes" | "care-plans" | "handover";
+const SECTIONS: Array<{ value: Section; label: string }> = [
+  { value: "overview", label: "Overview" },
+  { value: "observations", label: "Observations" },
+  { value: "fluid", label: "Fluid balance" },
+  { value: "medications", label: "Medications" },
+  { value: "notes", label: "Notes" },
+  { value: "care-plans", label: "Care plans" },
+  { value: "handover", label: "Handover" },
+];
 
 interface Admission {
   id: string; patientId: string; encounterId: string; wardType: string; status: string; version: number;
@@ -16,7 +32,6 @@ interface Bed { id: string; wardId: string; label: string; status: string; versi
 interface BedAssignment { id: string; bedId: string; assignedAt: string; releasedAt: string | null; label: string; wardName: string }
 interface Assessment { id: string; shift: string; notes: string; painScore: number | null; mobility: string | null; skin: string | null; nurseName: string; createdAt: string }
 interface Task { id: string; description: string; dueAt: string | null; status: string; note: string | null; createdByName: string; createdAt: string; completedAt: string | null }
-interface Handoff { id: string; summary: string; fromName: string; toName: string; createdAt: string }
 interface Detail { admission: Admission; beds: BedAssignment[]; assessments: Assessment[]; tasks: Task[]; handoffs: Handoff[] }
 interface DiagnosticSummary { results: Array<{ id: string; testName: string; status: string; valueText: string | null; unit: string | null; referenceRange: string | null; critical: boolean; createdAt: string }>; reports: Array<{ id: string; studyName: string; status: string; impression: string; createdAt: string }> }
 
@@ -37,10 +52,10 @@ export function AdmissionDetailPage() {
   const [taskDescription, setTaskDescription] = useState("");
   const [taskDue, setTaskDue] = useState("");
   const [taskNote, setTaskNote] = useState<Record<string, string>>({});
-  const [handoffTo, setHandoffTo] = useState("");
-  const [handoffSummary, setHandoffSummary] = useState("");
+  const [section, setSection] = useState<Section>("overview");
 
-  if (detail.loading) return <LoadingState label="Loading admission" variant="page" />;
+  // Only the first load replaces the page: a reload after an action keeps the open tab and its confirmation.
+  if (detail.loading && !detail.data) return <LoadingState label="Loading admission" variant="page" />;
   if (detail.error || !detail.data) return <ErrorState message={detail.error ?? "Admission not found"} onRetry={detail.reload} />;
 
   const { admission, beds: assignments, assessments, tasks, handoffs } = detail.data;
@@ -100,21 +115,19 @@ export function AdmissionDetailPage() {
     });
   }
 
-  async function sendHandoff(event: FormEvent) {
-    event.preventDefault();
-    await action.run("handoff", async () => {
-      await api(`/admissions/${admission.id}/handoffs`, { method: "POST", body: { toUserId: handoffTo, summary: handoffSummary } });
-      setHandoffSummary("");
-      detail.reload();
-      return "Handoff recorded.";
-    });
-  }
-
   return (
     <div className="mv-stack">
       <PageHeader eyebrow="Inpatient" title={`${admission.givenName} ${admission.familyName}`} description={`PT ID: ${admission.patientNumber ?? admission.publicId} · ${admission.reason}`} actions={<Link className="mv-button mv-button--ghost mv-button--sm" to="/wards">Back to wards</Link>} />
       {action.error ? <ErrorState message={action.error} /> : null}
       {action.message ? <Notice tone="success">{action.message}</Notice> : null}
+      <Tabs label="Admission sections" value={section} onChange={setSection} options={SECTIONS} />
+      {section === "observations" ? <ObservationsPanel admissionId={admission.id} active={active} /> : null}
+      {section === "fluid" ? <FluidBalancePanel admissionId={admission.id} active={active} /> : null}
+      {section === "medications" ? <MedicationRecordPanel admissionId={admission.id} active={active} /> : null}
+      {section === "notes" ? <NursingNotesPanel admissionId={admission.id} active={active} /> : null}
+      {section === "care-plans" ? <CarePlansPanel admissionId={admission.id} active={active} /> : null}
+      {section === "handover" ? <HandoverPanel admissionId={admission.id} active={active} handoffs={handoffs} onChanged={detail.reload} /> : null}
+      {section === "overview" ? <>
       <div className="mv-grid mv-grid--2">
         <Card title="Admission">
           <DataList items={[
@@ -220,25 +233,6 @@ export function AdmissionDetailPage() {
             </div>
           )}
         </Card>
-        <Card title="Handoff">
-          {active ? (
-            <form className="mv-stack" onSubmit={sendHandoff}>
-              <MemberPicker value={handoffTo} onChange={setHandoffTo} label="Handoff recipient" />
-              <Field label="Handoff summary" htmlFor="handoff-summary"><Textarea id="handoff-summary" value={handoffSummary} onChange={(event) => setHandoffSummary(event.target.value)} required minLength={5} /></Field>
-              <Button type="submit" disabled={action.busy !== null || !handoffTo || handoffSummary.trim().length < 5}>{action.busy === "handoff" ? "Recording…" : "Record handoff"}</Button>
-            </form>
-          ) : null}
-          {!handoffs.length ? <EmptyState title="No handoffs" description="Shift handoffs are recorded with sender and recipient." /> : (
-            <div className="mv-stack" style={{ marginTop: active ? 16 : 0 }}>
-              {handoffs.map((row) => (
-                <div key={row.id} className="mv-note">
-                  <div className="mv-spread"><strong>{row.fromName} → {row.toName}</strong><span className="mv-small mv-muted">{formatDateTime(row.createdAt)}</span></div>
-                  <p>{row.summary}</p>
-                </div>
-              ))}
-            </div>
-          )}
-        </Card>
       </div>
 
       {active ? (
@@ -253,6 +247,7 @@ export function AdmissionDetailPage() {
           </form>
         </Card>
       ) : null}
+      </> : null}
     </div>
   );
 }

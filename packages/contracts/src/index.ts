@@ -618,9 +618,66 @@ export const nursingTaskUpdateSchema = z.object({
   note: z.string().trim().max(1000).optional().or(z.literal("")),
 });
 
+/** Shift handover. SBAR fields are preferred; a plain summary is still accepted from older clients. */
 export const handoffSchema = z.object({
   toUserId: uuidSchema,
-  summary: z.string().trim().min(5).max(10000),
+  shift: z.enum(["day", "evening", "night"]).optional().nullable(),
+  summary: z.string().trim().max(10000).optional().or(z.literal("")),
+  situation: z.string().trim().max(1000).optional().or(z.literal("")),
+  background: z.string().trim().max(1000).optional().or(z.literal("")),
+  assessment: z.string().trim().max(1000).optional().or(z.literal("")),
+  recommendation: z.string().trim().max(1000).optional().or(z.literal("")),
+  pendingTasks: z.string().trim().max(1000).optional().or(z.literal("")),
+}).refine((handoff) => (handoff.situation ?? "").trim().length >= 3 || (handoff.summary ?? "").trim().length >= 5, {
+  message: "Write the situation (or a summary) for the handover",
+  path: ["situation"],
+});
+
+/** Ward observations; NEWS2 is computed on the server from these values. */
+export const nursingObservationSchema = z.object({
+  takenAt: z.string().datetime().optional().nullable(),
+  respiratoryRate: z.number().min(2).max(90).optional().nullable(),
+  spo2: z.number().min(40).max(100).optional().nullable(),
+  spo2Scale: z.union([z.literal(1), z.literal(2)]).optional().nullable(),
+  onOxygen: z.boolean().optional().nullable(),
+  oxygenFlow: z.number().min(0).max(60).optional().nullable(),
+  oxygenDevice: z.string().trim().max(60).optional().nullable(),
+  bpSystolic: z.number().min(40).max(300).optional().nullable(),
+  bpDiastolic: z.number().min(20).max(200).optional().nullable(),
+  pulseBpm: z.number().min(20).max(260).optional().nullable(),
+  consciousness: z.enum(["A", "C", "V", "P", "U"]).optional().nullable(),
+  temperatureC: z.number().min(25).max(45).optional().nullable(),
+  painScore: z.number().int().min(0).max(10).optional().nullable(),
+  bloodGlucose: z.number().min(0.5).max(40).optional().nullable(),
+  notes: z.string().trim().max(1000).optional().or(z.literal("")),
+});
+
+export const nursingNoteSchema = z.object({
+  noteType: z.enum(["progress", "assessment", "procedure", "communication", "incident", "admission", "discharge"]),
+  shift: z.enum(["day", "evening", "night"]),
+  body: z.string().trim().min(5).max(4000),
+});
+
+export const nursingCarePlanSchema = z.object({
+  problem: z.string().trim().min(3).max(200),
+  goal: z.string().trim().min(3).max(600),
+  interventions: z.string().trim().min(5).max(2000),
+  priority: z.enum(["high", "medium", "low"]).default("medium"),
+  reviewDue: z.string().date().optional().nullable(),
+});
+
+export const nursingCarePlanReviewSchema = z.object({
+  progress: z.enum(["improving", "unchanged", "deteriorating", "goal_met"]),
+  evaluation: z.string().trim().min(5).max(2000),
+  interventions: z.string().trim().max(2000).optional().or(z.literal("")),
+  status: z.enum(["active", "resolved", "discontinued"]).optional().nullable(),
+  nextReview: z.string().date().optional().nullable(),
+  expectedVersion: z.number().int().min(1),
+});
+
+/** Correcting a ward record (observation, note, fluid entry): never deleted, marked entered-in-error with a reason. */
+export const wardRecordErrorSchema = z.object({
+  reason: z.string().trim().min(5).max(500),
 });
 
 export const theatreSchema = z.object({
@@ -1508,7 +1565,11 @@ export const emergencyCaseSchema = z
 
 export const emergencyObservationSchema = observationSchema;
 
-export const emergencyHandoffSchema = handoffSchema;
+/** Emergency handoffs keep the plain recipient + summary shape (ward handover uses SBAR). */
+export const emergencyHandoffSchema = z.object({
+  toUserId: uuidSchema,
+  summary: z.string().trim().min(5).max(10000),
+});
 
 export const emergencyDispositionSchema = z.object({
   disposition: z.enum(["admitted", "discharged", "transferred", "deceased", "left-without-seen", "cancelled"]),

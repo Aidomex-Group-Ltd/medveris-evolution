@@ -49,6 +49,7 @@ const ReviewerPage = lazyPage(() => import("./pages/ReviewerPage"), "ReviewerPag
 const SecurityPage = lazyPage(() => import("./pages/SecurityPage"), "SecurityPage");
 const NotificationsPage = lazyPage(() => import("./pages/NotificationsPage"), "NotificationsPage");
 const WardsPage = lazyPage(() => import("./pages/WardsPage"), "WardsPage");
+const NursingCensusPage = lazyPage(() => import("./pages/NursingCensusPage"), "NursingCensusPage");
 const TheatrePage = lazyPage(() => import("./pages/TheatrePage"), "TheatrePage");
 const TheatreCasePage = lazyPage(() => import("./pages/TheatreCasePage"), "TheatreCasePage");
 const AdmissionDetailPage = lazyPage(() => import("./pages/AdmissionDetailPage"), "AdmissionDetailPage");
@@ -200,6 +201,7 @@ export function App() {
         <Route path="encounters/:id" element={<ProtectedRoute roles={["nurse", "clinician", "receptionist", "facility_admin"]}><EncounterPage /></ProtectedRoute>} />
         <Route path="exchange" element={<ProtectedRoute roles={["nurse", "clinician"]}><ExchangePage /></ProtectedRoute>} />
         <Route path="wards" element={<ProtectedRoute roles={["nurse", "clinician", "ward_manager", "facility_admin"]}><WardsPage /></ProtectedRoute>} />
+        <Route path="nursing" element={<ProtectedRoute roles={["nurse", "clinician", "ward_manager"]}><NursingCensusPage /></ProtectedRoute>} />
         <Route path="wards/admissions/:id" element={<ProtectedRoute roles={["nurse", "clinician", "ward_manager"]}><AdmissionDetailPage /></ProtectedRoute>} />
         <Route path="maternity" element={<ProtectedRoute roles={["nurse", "clinician", "facility_admin"]}><MaternityPage /></ProtectedRoute>} />
         <Route path="operations" element={<ProtectedRoute roles={["nurse", "clinician", "facility_admin", "housekeeping", "porter", "mortuary", "cssd", "biomedical", "auditor"]}><OperationsPage /></ProtectedRoute>} />
