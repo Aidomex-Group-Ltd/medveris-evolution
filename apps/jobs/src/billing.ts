@@ -14,6 +14,7 @@ import {
   type BillingPeriod,
   type PlanCode,
   type PlanForEstimate,
+  type SubscriptionChargeCurrency,
   type SubscriptionStatus,
 } from "@medveris/domain";
 
@@ -150,6 +151,8 @@ export interface InvoiceLineInput {
   quantity: number;
   unitAmountMinor: number;
   amountMinor: number;
+  /** What this line actually charges, in the invoice's charge currency. Defaults to `amountMinor`. */
+  chargeAmountMinor?: number;
   period: BillingPeriod;
 }
 
@@ -163,47 +166,67 @@ export async function issueSubscriptionInvoice(tx: Tx, input: {
   period: BillingPeriod;
   lines: InvoiceLineInput[];
   issuedAt: Date;
-}): Promise<{ id: string; number: string; totalMinor: number; created: boolean }> {
+  /**
+   * The currency the customer is actually charged in. A package with a published fixed UGX price is
+   * charged in UGX; anything without one keeps the legacy USD reference. The USD Reference columns
+   * (`total_minor`, `amount_minor`) are always written, so historical reporting is unchanged.
+   */
+  chargeCurrency?: SubscriptionChargeCurrency;
+  /** Total actually charged, in `chargeCurrency`. Defaults to the USD reference total. */
+  chargeAmountMinor?: number;
+}): Promise<{ id: string; number: string; totalMinor: number; chargeCurrency: SubscriptionChargeCurrency; chargeAmountMinor: number; created: boolean }> {
   const totalMinor = input.lines.reduce((sum, line) => sum + line.amountMinor, 0);
   if (!Number.isSafeInteger(totalMinor) || totalMinor < 0) throw new Error("Invoice total must be a non-negative whole number of cents");
+  const chargeCurrency = input.chargeCurrency ?? "USD";
+  const chargeAmountMinor = input.chargeAmountMinor ?? totalMinor;
+  if (!Number.isSafeInteger(chargeAmountMinor) || chargeAmountMinor < 0) throw new Error("Invoice charge must be a non-negative whole number of minor units");
   const id = crypto.randomUUID();
   const number = subscriptionInvoiceNumber(input.issuedAt);
   const dueAt = new Date(input.issuedAt.getTime() + INVOICE_DUE_DAYS * DAY_MS);
   const inserted = await tx`
-    insert into subscription_invoices (id, billing_account_id, subscription_id, number, kind, period_start, period_end, currency, total_minor, issued_at, due_at)
+    insert into subscription_invoices (id, billing_account_id, subscription_id, number, kind, period_start, period_end, currency, total_minor, charge_currency, charge_amount_minor, issued_at, due_at)
     values (${id}, ${input.subscription.billingAccountId}, ${input.subscription.id}, ${number}, ${input.kind}, ${input.period.start}, ${input.period.end},
-      'USD', ${totalMinor}, ${input.issuedAt}, ${dueAt})
+      'USD', ${totalMinor}, ${chargeCurrency}, ${chargeAmountMinor}, ${input.issuedAt}, ${dueAt})
     on conflict (subscription_id, kind, period_start) where status <> 'void' do nothing
     returning id
   `;
   if (!inserted.length) {
     const [existing] = await tx`
-      select id, number, total_minor from subscription_invoices
+      select id, number, total_minor, charge_currency, charge_amount_minor from subscription_invoices
        where subscription_id = ${input.subscription.id} and kind = ${input.kind} and period_start = ${input.period.start} and status <> 'void'`;
-    return { id: String(existing!.id), number: String(existing!.number), totalMinor: Number(existing!.totalMinor), created: false };
+    return {
+      id: String(existing!.id), number: String(existing!.number), totalMinor: Number(existing!.totalMinor), created: false,
+      chargeCurrency: String(existing!.chargeCurrency) as SubscriptionChargeCurrency,
+      chargeAmountMinor: Number(existing!.chargeAmountMinor ?? existing!.totalMinor),
+    };
   }
   for (const line of input.lines) {
     await tx`
-      insert into subscription_invoice_lines (invoice_id, kind, description, plan_id, quantity, unit_amount_minor, amount_minor, period_start, period_end)
-      values (${id}, ${line.kind}, ${line.description}, ${line.planId}, ${line.quantity}, ${line.unitAmountMinor}, ${line.amountMinor}, ${line.period.start}, ${line.period.end})
+      insert into subscription_invoice_lines (invoice_id, kind, description, plan_id, quantity, unit_amount_minor, amount_minor, charge_amount_minor, period_start, period_end)
+      values (${id}, ${line.kind}, ${line.description}, ${line.planId}, ${line.quantity}, ${line.unitAmountMinor}, ${line.amountMinor}, ${line.chargeAmountMinor ?? line.amountMinor}, ${line.period.start}, ${line.period.end})
     `;
   }
   await notifyAccount(tx, {
     billingAccountId: input.subscription.billingAccountId, kind: "invoice-issued",
     title: `Invoice ${number} issued`,
-    body: `${formatMinor(totalMinor)} for ${input.period.start.toISOString().slice(0, 10)} to ${input.period.end.toISOString().slice(0, 10)}, due ${dueAt.toISOString().slice(0, 10)}.`,
+    body: `${formatMinor(chargeAmountMinor, chargeCurrency)} for ${input.period.start.toISOString().slice(0, 10)} to ${input.period.end.toISOString().slice(0, 10)}, due ${dueAt.toISOString().slice(0, 10)}.`,
     dedupeKey: `invoice-issued:${id}`,
   });
-  return { id, number, totalMinor, created: true };
+  return { id, number, totalMinor, chargeCurrency, chargeAmountMinor, created: true };
 }
 
 /** The plan line for one monthly period: the plan's monthly price once, whatever the month's length. */
-export async function planPeriodLine(tx: Tx, planId: string, period: BillingPeriod): Promise<InvoiceLineInput> {
-  const [plan] = await tx`select name, monthly_price_minor from subscription_plans where id = ${planId}`;
+export async function planPeriodLine(tx: Tx, planId: string, period: BillingPeriod): Promise<InvoiceLineInput & { chargeCurrency: SubscriptionChargeCurrency }> {
+  const [plan] = await tx`select name, monthly_price_minor, monthly_price_ugx from subscription_plans where id = ${planId}`;
   const price = Number(plan!.monthlyPriceMinor);
+  // A published package price is the charge; the USD reference is kept for historical reporting.
+  const publishedUgx = plan!.monthlyPriceUgx == null ? null : Number(plan!.monthlyPriceUgx);
   return {
     kind: "plan", description: `${plan!.name} plan, ${period.start.toISOString().slice(0, 10)} to ${period.end.toISOString().slice(0, 10)}`,
-    planId, quantity: 1, unitAmountMinor: price, amountMinor: price, period,
+    planId, quantity: 1, unitAmountMinor: price, amountMinor: price,
+    chargeAmountMinor: publishedUgx ?? price,
+    chargeCurrency: publishedUgx == null ? "USD" : "UGX",
+    period,
   };
 }
 
@@ -215,7 +238,7 @@ export async function startPaidPeriod(tx: Tx, subscription: SubscriptionRow, inp
   actorKind: BillingActorKind;
   actorUserId?: string | null;
   reason: string;
-}): Promise<{ invoiceId: string; number: string; totalMinor: number }> {
+}): Promise<{ invoiceId: string; number: string; totalMinor: number; chargeCurrency: SubscriptionChargeCurrency }> {
   const period = monthlyPeriod(input.periodStart);
   const fromPlan = subscription.planId;
   const fromStatus = subscription.status;
@@ -232,21 +255,33 @@ export async function startPaidPeriod(tx: Tx, subscription: SubscriptionRow, inp
     actorKind: input.actorKind, actorUserId: input.actorUserId,
   });
   Object.assign(subscription, { planId: input.planId, consentId: input.consentId, pendingPlanId: null, pendingConsentId: null, status: "pending_payment", currentPeriodStart: period.start, currentPeriodEnd: period.end });
-  const invoice = await issueSubscriptionInvoice(tx, { subscription, kind: "period", period, lines: [await planPeriodLine(tx, input.planId, period)], issuedAt: new Date(Math.max(Date.now(), input.periodStart.getTime())) });
-  return { invoiceId: invoice.id, number: invoice.number, totalMinor: invoice.totalMinor };
+  const line = await planPeriodLine(tx, input.planId, period);
+  const invoice = await issueSubscriptionInvoice(tx, {
+    subscription, kind: "period", period, lines: [line], issuedAt: new Date(Math.max(Date.now(), input.periodStart.getTime())),
+    chargeCurrency: line.chargeCurrency, chargeAmountMinor: line.chargeAmountMinor,
+  });
+  return { invoiceId: invoice.id, number: invoice.number, totalMinor: invoice.chargeAmountMinor, chargeCurrency: invoice.chargeCurrency };
 }
 
 /** Marks an invoice paid when unrefunded successful payments cover it, and restores good standing. */
-export async function settleInvoice(tx: Tx, invoiceId: string, input: { actorKind: BillingActorKind; actorUserId?: string | null }): Promise<{ status: string; paidMinor: number; totalMinor: number }> {
-  const [invoice] = await tx`select id, subscription_id, total_minor, status from subscription_invoices where id = ${invoiceId} for update`;
+export async function settleInvoice(tx: Tx, invoiceId: string, input: { actorKind: BillingActorKind; actorUserId?: string | null }): Promise<{ status: string; paidMinor: number; totalMinor: number; chargeCurrency: SubscriptionChargeCurrency; chargePaidMinor: number; chargeTotalMinor: number }> {
+  const [invoice] = await tx`select id, subscription_id, total_minor, charge_currency, charge_amount_minor, status from subscription_invoices where id = ${invoiceId} for update`;
   if (!invoice) throw new Error("subscription invoice not found");
+  // Settlement is measured in the currency the customer was actually charged. Legacy invoices whose
+  // charge fields were backfilled to the USD reference behave exactly as before.
+  const chargeCurrency = String(invoice.chargeCurrency ?? "USD") as SubscriptionChargeCurrency;
+  const chargeTotalMinor = Number(invoice.chargeAmountMinor ?? invoice.totalMinor);
   const [paid] = await tx`
+    select coalesce(sum(coalesce(charge_amount_minor, amount_minor) - charge_refunded_minor), 0) as paid
+      from subscription_payments where invoice_id = ${invoiceId} and status = 'succeeded'`;
+  const chargePaidMinor = Number(paid!.paid);
+  const [usdPaid] = await tx`
     select coalesce(sum(amount_minor - refunded_minor), 0) as paid from subscription_payments where invoice_id = ${invoiceId} and status = 'succeeded'`;
-  const paidMinor = Number(paid!.paid);
+  const paidMinor = Number(usdPaid!.paid);
   const totalMinor = Number(invoice.totalMinor);
   let status = String(invoice.status);
   if (status !== "void") {
-    const next = paidMinor >= totalMinor ? "paid" : "open";
+    const next = chargePaidMinor >= chargeTotalMinor ? "paid" : "open";
     if (next !== status) {
       await tx`update subscription_invoices set status = ${next}, paid_at = ${next === "paid" ? new Date() : null} where id = ${invoiceId}`;
       status = next;
@@ -262,7 +297,7 @@ export async function settleInvoice(tx: Tx, invoiceId: string, input: { actorKin
       }
     }
   }
-  return { status, paidMinor, totalMinor };
+  return { status, paidMinor, totalMinor, chargeCurrency, chargePaidMinor, chargeTotalMinor };
 }
 
 // ---------------------------------------------------------------- scheduled cycle
@@ -406,13 +441,17 @@ async function lifecycleStep(tx: Tx, subscription: SubscriptionRow, now: Date, r
       detail: { periodStart: period.start.toISOString(), periodEnd: period.end.toISOString() }, actorKind: "jobs",
     });
     Object.assign(subscription, { planId, consentId, pendingPlanId: null, pendingConsentId: null, currentPeriodStart: period.start, currentPeriodEnd: period.end });
-    await issueSubscriptionInvoice(tx, { subscription, kind: "period", period, lines: [await planPeriodLine(tx, planId, period)], issuedAt: period.start });
+    const renewalLine = await planPeriodLine(tx, planId, period);
+    await issueSubscriptionInvoice(tx, {
+      subscription, kind: "period", period, lines: [renewalLine], issuedAt: period.start,
+      chargeCurrency: renewalLine.chargeCurrency, chargeAmountMinor: renewalLine.chargeAmountMinor,
+    });
     result.renewals += 1;
   }
 
   if (["active", "pending_payment", "past_due"].includes(subscription.status)) {
     const overdue = await tx`
-      select id, number, total_minor, due_at from subscription_invoices
+      select id, number, total_minor, charge_currency, charge_amount_minor, due_at from subscription_invoices
        where subscription_id = ${subscription.id} and status = 'open' and due_at <= ${now} order by due_at`;
     if (!overdue.length) return;
     const oldest = overdue[0]!;
@@ -425,7 +464,7 @@ async function lifecycleStep(tx: Tx, subscription: SubscriptionRow, now: Date, r
       if (daysOverdue >= step) {
         await notifyAccount(tx, {
           billingAccountId: subscription.billingAccountId, kind: "payment-overdue", title: `Invoice ${oldest.number} is overdue`,
-          body: `${formatMinor(Number(oldest.totalMinor))} was due on ${(oldest.dueAt as Date).toISOString().slice(0, 10)}. Features other than patient care pause ${PAST_DUE_GRACE_DAYS} days after the due date if it stays unpaid.`,
+          body: `${formatMinor(Number(oldest.chargeAmountMinor ?? oldest.totalMinor), String(oldest.chargeCurrency ?? "USD"))} was due on ${(oldest.dueAt as Date).toISOString().slice(0, 10)}. Features other than patient care pause ${PAST_DUE_GRACE_DAYS} days after the due date if it stays unpaid.`,
           dedupeKey: `overdue:${oldest.id}:${step}`,
         });
       }

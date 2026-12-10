@@ -17,6 +17,9 @@ export const BASIC_MONTHLY_PRICE_MINOR = 1500;
 export const BASIC_DAILY_REFERENCE_MINOR = 50;
 
 export const PLAN_CODES = ["trial", "basic", "standard", "advanced", "enterprise"] as const;
+/** Currencies a subscription commitment can be charged in. */
+export const SUBSCRIPTION_CHARGE_CURRENCIES = ["USD", "UGX"] as const;
+export type SubscriptionChargeCurrency = (typeof SUBSCRIPTION_CHARGE_CURRENCIES)[number];
 export type PlanCode = (typeof PLAN_CODES)[number];
 export const PLAN_ORDER: Record<PlanCode, number> = { trial: 0, basic: 1, standard: 2, advanced: 3, enterprise: 4 };
 
@@ -97,6 +100,24 @@ export function parseMajorToMinor(value: string): number {
   const match = /^(\d{1,9})(?:\.(\d{1,2}))?$/.exec(value.trim());
   if (!match) throw new DomainError("Enter an amount such as 15 or 15.50");
   return Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0"));
+}
+
+/**
+ * Parses a customer- or operator-entered amount in a currency's own precision. UGX takes whole
+ * shillings; currencies with two decimals take at most two. The result is minor units of that
+ * currency, so a UGX amount is never multiplied by 100 by mistake.
+ */
+export function parseMajorInCurrency(value: string, currency: string): number {
+  const digits = currencyMinorDigits(currency);
+  const trimmed = value.trim();
+  if (digits === 0) {
+    const match = /^\d{1,12}$/.exec(trimmed);
+    if (!match) throw new DomainError(`${currency} amounts are whole numbers with no decimals`);
+    return Number(trimmed);
+  }
+  const match = new RegExp(`^(\\d{1,9})(?:\\.(\\d{1,${digits}}))?$`).exec(trimmed);
+  if (!match) throw new DomainError(`Enter an amount such as 15 or 15.${"0".repeat(digits)}`);
+  return Number(match[1]) * 10 ** digits + Number((match[2] ?? "").padEnd(digits, "0"));
 }
 
 /** Half-up rounding of a non-negative fractional minor amount. */

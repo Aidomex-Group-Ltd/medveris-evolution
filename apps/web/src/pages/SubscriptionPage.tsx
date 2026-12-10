@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { PACKAGE_BY_CODE, formatUgx, seatLimitLabel, type PackageCode } from "@medveris/domain";
+import { PACKAGE_BY_CODE, formatMinor, formatUgx, seatLimitLabel, type PackageCode } from "@medveris/domain";
 import { Badge, Button, Card, EmptyState, ErrorState, Field, LoadingState, Notice, PageHeader, Select, Table } from "@medveris/ui";
 import { api } from "../lib/api";
 import { SubscriptionCheckoutPanel } from "../components/SubscriptionCheckoutPanel";
@@ -32,7 +32,7 @@ interface Plan {
 }
 interface Notification { id: string; kind: string; title: string; body: string; createdAt: string; readAt: string | null }
 interface SubscriptionEvent { event: string; fromStatus: string | null; toStatus: string | null; detail: unknown; occurredAt: string; actorKind: string; actorName: string | null }
-interface Invoice { id: string; number: string; kind: string; periodStart: string; periodEnd: string; totalMinor: number; status: string; issuedAt: string; dueAt: string; paidAt: string | null }
+interface Invoice { id: string; number: string; kind: string; periodStart: string; periodEnd: string; totalMinor: number; chargeCurrency?: string; chargeAmountMinor?: number; status: string; issuedAt: string; dueAt: string; paidAt: string | null }
 interface Receipt { id: string; provider: string; provider_reference: string; amount_ugx: number; currency: string; status: string; received_at: string; recorded_by: string | null }
 interface Overview {
   account: { id: string; kind: string; name: string; canManage: boolean; workspaces: Array<{ id: string; name: string }> };
@@ -60,6 +60,11 @@ interface Quote {
   plan: { id: string; code: string; version: number; name: string; monthlyPriceMinor: number; monthlyPriceUgx?: number | null; currency: string };
   effective: "trial-end" | "now" | "period-end";
   effectiveAt: string | null;
+  chargeCurrency: "USD" | "UGX";
+  monthlyChargeMinor: number;
+  chargeFirstChargeMinor: number;
+  chargeProrationMinor: number;
+  /** Internal USD reference amounts, kept for reconciliation only. */
   firstChargeMinor: number;
   prorationMinor: number;
   disclosure: string;
@@ -67,7 +72,7 @@ interface Quote {
 }
 
 const cents = (value: number | null | undefined, currency = "USD") =>
-  value == null ? "—" : `${currency} ${(value / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  value == null ? "—" : formatMinor(value, currency);
 
 /** The published package price in whole UGX, falling back to the internal reference for legacy plans. */
 const packagePrice = (monthlyPriceUgx: number | null | undefined, monthlyPriceMinor: number | null, currency = "USD") =>
@@ -254,7 +259,7 @@ function Manageable({ overviewRefresh }: { overviewRefresh: () => void }) {
           <div className="mv-note mv-stack">
             <h3 className="mv-h3">Terms to accept</h3>
             <p>{quote.disclosure}</p>
-            <p className="mv-small mv-muted">Effective {quote.effective === "now" ? "immediately" : quote.effective === "trial-end" ? `when the trial ends${quote.effectiveAt ? ` on ${formatDate(quote.effectiveAt)}` : ""}` : `at the end of the period${quote.effectiveAt ? ` on ${formatDate(quote.effectiveAt)}` : ""}`}. Published price {packagePrice(quote.plan.monthlyPriceUgx, quote.plan.monthlyPriceMinor, "USD")} per month. Platform billing reference: first charge {cents(quote.firstChargeMinor)}, proration {cents(quote.prorationMinor)}.</p>
+            <p className="mv-small mv-muted">Effective {quote.effective === "now" ? "immediately" : quote.effective === "trial-end" ? `when the trial ends${quote.effectiveAt ? ` on ${formatDate(quote.effectiveAt)}` : ""}` : `at the end of the period${quote.effectiveAt ? ` on ${formatDate(quote.effectiveAt)}` : ""}`}. You will be charged {cents(quote.monthlyChargeMinor, quote.chargeCurrency)} per month, starting with {cents(quote.chargeFirstChargeMinor, quote.chargeCurrency)}{quote.chargeProrationMinor > 0 ? ` (proration ${cents(quote.chargeProrationMinor, quote.chargeCurrency)})` : ""}.</p>
             <div className="mv-row">
               <Button onClick={() => void accept()} disabled={action.busy !== null}>{action.busy === "accept" ? "Accepting…" : `Accept ${quote.plan.name}`}</Button>
               <Button variant="ghost" onClick={() => setQuote(null)} disabled={action.busy !== null}>Dismiss</Button>
@@ -294,7 +299,7 @@ function Manageable({ overviewRefresh }: { overviewRefresh: () => void }) {
               <tr key={invoice.id}>
                 <td><strong>{invoice.number}</strong><div className="mv-small mv-muted">{invoice.kind}</div></td>
                 <td className="mv-small">{formatDate(invoice.periodStart)} – {formatDate(invoice.periodEnd)}</td>
-                <td className="mv-money">{cents(invoice.totalMinor)}</td>
+                <td className="mv-money">{cents(invoice.chargeAmountMinor ?? invoice.totalMinor, invoice.chargeCurrency ?? "USD")}</td>
                 <td><Badge tone={invoice.status === "paid" ? "success" : invoice.status === "void" ? "neutral" : invoice.status === "open" ? "warning" : "info"}>{invoice.status}</Badge></td>
                 <td className="mv-small">{formatDate(invoice.dueAt)}{invoice.paidAt ? <div className="mv-muted">paid {formatDate(invoice.paidAt)}</div> : null}</td>
               </tr>

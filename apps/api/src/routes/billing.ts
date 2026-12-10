@@ -18,6 +18,8 @@ import type { Tx } from "@medveris/db";
 import {
   accessModeFor,
   estimatePlan,
+  formatMinor,
+  parseMajorInCurrency,
   parseMajorToMinor,
   planAmountUsdMinor,
   PACKAGE_BY_CODE,
@@ -142,7 +144,7 @@ billingRoutes.get("/billing/overview", async (c) => {
       select r.*, p.name as recommended_name from tier_recommendations r left join subscription_plans p on p.id = r.recommended_plan_id
        where r.billing_account_id = ${scope.billingAccountId} order by r.evaluated_on desc limit 1`;
     const invoices = await tx`
-      select id, number, kind, period_start, period_end, total_minor, status, issued_at, due_at, paid_at
+      select id, number, kind, period_start, period_end, total_minor, charge_currency, charge_amount_minor, status, issued_at, due_at, paid_at
         from subscription_invoices where billing_account_id = ${scope.billingAccountId} order by issued_at desc limit 24`;
     const notifications = await tx`
       select id, kind, title, body, created_at, read_at from billing_notifications
@@ -192,7 +194,11 @@ billingRoutes.get("/billing/overview", async (c) => {
       projectedUsage: data.recommendation.projectedUsage, explanation: data.recommendation.explanation,
     } : null,
     plans: data.plans,
-    invoices: data.invoices.map((row) => ({ ...row, totalMinor: Number(row.totalMinor) })),
+    invoices: data.invoices.map((row) => ({
+      ...row, totalMinor: Number(row.totalMinor),
+      chargeCurrency: String(row.chargeCurrency ?? "USD"),
+      chargeAmountMinor: Number(row.chargeAmountMinor ?? row.totalMinor),
+    })),
     notifications: data.notifications,
     events: data.events,
   });
@@ -318,11 +324,14 @@ billingRoutes.get("/billing/invoices/:id", async (c) => {
     assertBillingView(scope);
     const invoice = await requireRows(await tx`
       select * from subscription_invoices where id = ${id} and billing_account_id = ${scope.billingAccountId}`, "Invoice not found");
-    const lines = await tx`select kind, description, quantity, unit_amount_minor, amount_minor, period_start, period_end from subscription_invoice_lines where invoice_id = ${id} order by period_start`;
+    const lines = await tx`select kind, description, quantity, unit_amount_minor, amount_minor, charge_amount_minor, period_start, period_end from subscription_invoice_lines where invoice_id = ${id} order by period_start`;
     const payments = await tx`
-      select id, amount_minor, method, status, provider_reference, failure_reason, receipt_number, recorded_at, refunded_minor, refunded_at, refund_reason
+      select id, amount_minor, charge_currency, charge_amount_minor, charge_refunded_minor, method, status, provider_reference, failure_reason, receipt_number, recorded_at, refunded_minor, refunded_at, refund_reason
         from subscription_payments where invoice_id = ${id} order by recorded_at`;
-    return { invoice, lines, payments, accountName: scope.accountName };
+    return {
+      invoice: { ...invoice, totalMinor: Number(invoice.totalMinor), chargeAmountMinor: Number(invoice.chargeAmountMinor ?? invoice.totalMinor) },
+      lines, payments, accountName: scope.accountName,
+    };
   });
   return c.json(data);
 });
@@ -352,10 +361,15 @@ billingRoutes.get("/platform/billing/accounts/:id/invoices", async (c) => {
   requireOperator(c);
   const id = uuidSchema.parse(c.req.param("id"));
   const invoices = await withPlatformActor(c, async (tx) => tx`
-    select i.id, i.number, i.kind, i.period_start, i.period_end, i.total_minor, i.status, i.due_at, i.payment_attempts,
-           coalesce((select sum(p.amount_minor - p.refunded_minor) from subscription_payments p where p.invoice_id = i.id and p.status = 'succeeded'), 0) as paid_minor
+    select i.id, i.number, i.kind, i.period_start, i.period_end, i.total_minor, i.charge_currency, i.charge_amount_minor, i.status, i.due_at, i.payment_attempts,
+           coalesce((select sum(coalesce(p.charge_amount_minor, p.amount_minor) - p.charge_refunded_minor) from subscription_payments p where p.invoice_id = i.id and p.status = 'succeeded'), 0) as charge_paid_minor
       from subscription_invoices i where i.billing_account_id = ${id} order by i.issued_at desc`);
-  return c.json({ invoices: invoices.map((row) => ({ ...row, totalMinor: Number(row.totalMinor), paidMinor: Number(row.paidMinor) })) });
+  return c.json({ invoices: invoices.map((row) => ({
+    ...row, totalMinor: Number(row.totalMinor),
+    chargeCurrency: String(row.chargeCurrency ?? "USD"),
+    chargeAmountMinor: Number(row.chargeAmountMinor ?? row.totalMinor),
+    chargePaidMinor: Number(row.chargePaidMinor),
+  })) });
 });
 
 billingRoutes.get("/platform/billing/invoices/:id", async (c) => {
@@ -363,12 +377,16 @@ billingRoutes.get("/platform/billing/invoices/:id", async (c) => {
   const id = uuidSchema.parse(c.req.param("id"));
   const data = await withPlatformActor(c, async (tx) => {
     const invoice = await requireRows(await tx`select * from subscription_invoices where id = ${id}`, "Invoice not found");
-    const lines = await tx`select kind, description, quantity, unit_amount_minor, amount_minor, period_start, period_end from subscription_invoice_lines where invoice_id = ${id} order by period_start`;
+    const lines = await tx`select kind, description, quantity, unit_amount_minor, amount_minor, charge_amount_minor, period_start, period_end from subscription_invoice_lines where invoice_id = ${id} order by period_start`;
     const payments = await tx`
-      select id, amount_minor, currency, method, status, provider_reference, failure_reason, receipt_number, recorded_at, refunded_minor, refunded_at, refund_reason
+      select id, amount_minor, currency, charge_currency, charge_amount_minor, charge_refunded_minor, method, status, provider_reference, failure_reason, receipt_number, recorded_at, refunded_minor, refunded_at, refund_reason
         from subscription_payments where invoice_id = ${id} order by recorded_at`;
     const [account] = await tx`select name from billing_accounts where id = ${invoice.billingAccountId}`;
-    return { invoice, lines, payments, accountName: account?.name ?? "" };
+    return {
+      invoice: { ...invoice, totalMinor: Number(invoice.totalMinor), chargeAmountMinor: Number(invoice.chargeAmountMinor ?? invoice.totalMinor) },
+      lines, payments: payments.map((row) => ({ ...row, chargeAmountMinor: Number(row.chargeAmountMinor ?? row.amountMinor), chargeRefundedMinor: Number(row.chargeRefundedMinor) })),
+      accountName: account?.name ?? "",
+    };
   });
   return c.json(data);
 });
@@ -384,8 +402,6 @@ billingRoutes.post("/platform/billing/invoices/:id/payments", async (c) => {
   const body = await parseJson(c, subscriptionPaymentSchema);
   const key = idempotencyKey(c);
   if (!key) throw new ValidationError("An Idempotency-Key header is required so a retried request does not record a payment twice");
-  const amountMinor = parseMajorToMinor(body.amount);
-  if (amountMinor <= 0) throw new ValidationError("The amount must be more than zero");
   try {
     const result = await withPlatformActor(c, async (tx) => {
       const [existing] = await tx`select id, invoice_id from subscription_payments where idempotency_key = ${key}`;
@@ -395,14 +411,26 @@ billingRoutes.post("/platform/billing/invoices/:id/payments", async (c) => {
       }
       const invoice = await requireRows(await tx`select * from subscription_invoices where id = ${id} for update`, "Invoice not found");
       if (invoice.status === "void") throw new ConflictError("This invoice is void");
-      const [paid] = await tx`select coalesce(sum(amount_minor - refunded_minor), 0) as paid from subscription_payments where invoice_id = ${id} and status = 'succeeded'`;
-      const balance = Number(invoice.totalMinor) - Number(paid!.paid);
-      if (body.status === "succeeded" && amountMinor > balance) throw new ValidationError(`The balance due is ${balance} cents`);
+      // Amounts are entered and recorded in the currency the customer is actually charged. A UGX
+      // invoice takes whole shillings; USD and other two-decimal currencies keep two places.
+      const chargeCurrency = String(invoice.chargeCurrency ?? "USD") as "USD" | "UGX";
+      const chargeTotal = Number(invoice.chargeAmountMinor ?? invoice.totalMinor);
+      const usdReferenceTotal = Number(invoice.totalMinor);
+      const chargeMinor = parseMajorInCurrency(body.amount, chargeCurrency);
+      if (chargeMinor <= 0) throw new ValidationError("The amount must be more than zero");
+      const [paid] = await tx`select coalesce(sum(coalesce(charge_amount_minor, amount_minor) - charge_refunded_minor), 0) as paid from subscription_payments where invoice_id = ${id} and status = 'succeeded'`;
+      const balance = chargeTotal - Number(paid!.paid);
+      if (body.status === "succeeded" && chargeMinor > balance) throw new ValidationError(`The balance due is ${formatMinor(balance, chargeCurrency)}`);
+      // The USD reference column stays meaningful for legacy reporting: it mirrors the charge
+      // proportion against the invoice's USD reference total.
+      const usdReference = chargeCurrency === "USD" || usdReferenceTotal === 0 || chargeTotal === 0
+        ? chargeMinor
+        : Math.min(usdReferenceTotal, Math.round((chargeMinor * usdReferenceTotal) / chargeTotal));
       const paymentId = crypto.randomUUID();
       await tx`
-        insert into subscription_payments (id, invoice_id, billing_account_id, amount_minor, currency, method, status, provider_reference, failure_reason,
+        insert into subscription_payments (id, invoice_id, billing_account_id, amount_minor, currency, charge_currency, charge_amount_minor, method, status, provider_reference, failure_reason,
           receipt_number, idempotency_key, recorded_by)
-        values (${paymentId}, ${id}, ${invoice.billingAccountId}, ${amountMinor}, 'USD', ${body.method}, ${body.status}, ${body.reference},
+        values (${paymentId}, ${id}, ${invoice.billingAccountId}, ${usdReference}, 'USD', ${chargeCurrency}, ${chargeMinor}, ${body.method}, ${body.status}, ${body.reference},
           ${body.failureReason ?? null}, ${body.status === "succeeded" ? receiptNumber() : null}, ${key}, ${auth.user.id})`;
       await tx`update subscription_invoices set payment_attempts = payment_attempts + 1, last_attempt_at = now() where id = ${id}`;
       if (body.status === "failed") {
@@ -419,7 +447,7 @@ billingRoutes.post("/platform/billing/invoices/:id/payments", async (c) => {
       const settlement = await settleInvoice(tx, id, { actorKind: "platform", actorUserId: auth.user.id });
       await writeAudit(tx, c.get("deps").config, requestAudit(c, "subscription.payment.record", {
         resourceType: "SubscriptionPayment", resourceId: paymentId,
-        metadata: { invoiceId: id, amountMinor, method: body.method, status: body.status, invoiceStatus: settlement.status },
+        metadata: { invoiceId: id, chargeAmountMinor: chargeMinor, chargeCurrency, usdReferenceMinor: usdReference, method: body.method, status: body.status, invoiceStatus: settlement.status },
       }));
       return { paymentId, replayed: false, settlement };
     });
@@ -435,22 +463,27 @@ billingRoutes.post("/platform/billing/payments/:id/refund", async (c) => {
   const auth = requireAuth(c);
   const id = uuidSchema.parse(c.req.param("id"));
   const body = await parseJson(c, subscriptionRefundSchema);
-  const amountMinor = parseMajorToMinor(body.amount);
-  const result = await withPlatformActor(c, async (tx) => {
-    const payment = await requireRows(await tx`select * from subscription_payments where id = ${id} for update`, "Payment not found");
-    if (payment.status !== "succeeded") throw new ConflictError("Only a succeeded payment can be refunded");
-    const refundable = Number(payment.amountMinor) - Number(payment.refundedMinor);
-    if (amountMinor <= 0 || amountMinor > refundable) throw new ValidationError(`Up to ${refundable} cents can be refunded`);
-    await tx`
-      update subscription_payments set refunded_minor = refunded_minor + ${amountMinor}, refunded_at = now(), refunded_by = ${auth.user.id}, refund_reason = ${body.reason}
-       where id = ${id}`;
-    const settlement = await settleInvoice(tx, String(payment.invoiceId), { actorKind: "platform", actorUserId: auth.user.id });
-    await writeAudit(tx, c.get("deps").config, requestAudit(c, "subscription.payment.refund", {
-      resourceType: "SubscriptionPayment", resourceId: id, metadata: { amountMinor, reason: body.reason, invoiceStatus: settlement.status },
-    }));
-    return settlement;
-  });
-  return c.json({ ok: true, invoice: result });
+      const result = await withPlatformActor(c, async (tx) => {
+      const payment = await requireRows(await tx`select * from subscription_payments where id = ${id} for update`, "Payment not found");
+      if (payment.status !== "succeeded") throw new ConflictError("Only a succeeded payment can be refunded");
+      const chargeCurrency = String(payment.chargeCurrency ?? "USD") as "USD" | "UGX";
+      const chargeAmount = parseMajorInCurrency(body.amount, chargeCurrency);
+      const chargeRefundable = Number(payment.chargeAmountMinor ?? payment.amountMinor) - Number(payment.chargeRefundedMinor ?? 0);
+      if (chargeAmount <= 0 || chargeAmount > chargeRefundable) throw new ValidationError(`Up to ${formatMinor(chargeRefundable, chargeCurrency)} can be refunded`);
+      const usdRefund = chargeCurrency === "USD"
+        ? chargeAmount
+        : Math.min(Number(payment.amountMinor) - Number(payment.refundedMinor), Math.round((chargeAmount * Number(payment.amountMinor)) / Number(payment.chargeAmountMinor ?? payment.amountMinor)));
+      await tx`
+        update subscription_payments set refunded_minor = refunded_minor + ${usdRefund}, charge_refunded_minor = charge_refunded_minor + ${chargeAmount},
+          refunded_at = now(), refunded_by = ${auth.user.id}, refund_reason = ${body.reason}
+         where id = ${id}`;
+      const settlement = await settleInvoice(tx, String(payment.invoiceId), { actorKind: "platform", actorUserId: auth.user.id });
+      await writeAudit(tx, c.get("deps").config, requestAudit(c, "subscription.payment.refund", {
+        resourceType: "SubscriptionPayment", resourceId: id, metadata: { amountMinor: chargeAmount, chargeCurrency, reason: body.reason, invoiceStatus: settlement.status },
+      }));
+      return settlement;
+    });
+    return c.json({ ok: true, invoice: result });
 });
 
 /** Suspension, reinstatement and an operator-granted trial for a fair eligibility review. Never touches patient data. */
