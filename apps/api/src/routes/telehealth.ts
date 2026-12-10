@@ -21,8 +21,8 @@ export const telehealthRoutes = new Hono<AppEnv>();
 
 /** The Jitsi server for this deployment: the configured server, or the public one in sandbox mode. */
 function mediaBaseUrl(config: AppConfig): string {
-  // Live mode refuses to start without JITSI_BASE_URL (registry configuration problems), so the
-  // public server is only ever reached in sandbox mode.
+  // In live mode without JITSI_BASE_URL the registry reports the integration misconfigured and every
+  // join is refused with 503 before this runs, so the public server is only ever used in sandbox mode.
   return config.telemedicine.baseUrl ?? SANDBOX_JITSI_BASE_URL;
 }
 
