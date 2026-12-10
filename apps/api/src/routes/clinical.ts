@@ -18,7 +18,7 @@ import {
   noteAttachmentSchema,
 } from "@medveris/contracts";import { assertClinicalRead, assertClinicalWrite, assertSign as _assertSign, assertAuthorized, type ActorContext } from "@medveris/authz";
 import { recordProfessionalDesignation } from "../services/clinical.js";
-import { canonicalJson, contentDigest, type ClinicalEntryStatus, computePartographState as _computePartographState, buildAiNoteSuggestion, assessBmiRisk } from "@medveris/domain";
+import { canonicalJson, contentDigest, type ClinicalEntryStatus, buildAiNoteSuggestion, assessBmiRisk } from "@medveris/domain";
 import { hmacHex } from "@medveris/auth";
 import type { Tx } from "@medveris/db";
 import { requireStaff, withStaffActor } from "../auth/middleware.js";
@@ -993,67 +993,3 @@ clinicalRoutes.post("/ai/encounters/:id/suggest", async (c) => {
 // Maternity labour-partograph alerting is decision support only. The thresholds used by the partograph
 // helper are illustrative and have not been clinically validated for this deployment, so the route keeps
 // the generated alerts visible rather than treating them as actionable findings.
-clinicalRoutes.get("/maternity/episodes/:id/alerts", async (c) => {
-  requireStaff(c);
-  assertClinicalRead(actor(c));
-  const auth = c.get("auth")!;
-  const episodeId = uuidSchema.parse(c.req.param("id"));
-  const alerts = await withStaffActor(c, async (tx) => {
-    const episodeRows = await tx`
-      select e.tenant_id, e.patient_id, e.status
-        from maternity_episodes e
-       where e.id = ${episodeId} and e.tenant_id = ${auth.activeTenant!.id}
-       limit 1
-    `;
-    if (!episodeRows[0]) throw new NotFoundError("Maternity episode not found");
-    const observations = await tx`
-      select maternal, fetal, template_type, clinical_occurred_at, recorded_at, notes
-        from labour_observations
-       where episode_id = ${episodeId}
-       order by clinical_occurred_at
-    `;
-    const episodeAlerts: { alert: string; severity: "info" | "warning" | "critical"; recordedAt: string; source: string }[] = [];
-    for (const obs of observations) {
-      const state = _computePartographState(
-        (obs.maternal as Record<string, number | string | null>) ?? {},
-        (obs.fetal as Record<string, number | string | null>) ?? {},
-        (obs.template_type as "labour-care-guide" | "partograph") ?? "partograph",
-      );
-      for (const alert of state.alerts) {
-        episodeAlerts.push({
-          alert,
-          severity: "warning",
-          recordedAt: obs.recorded_at,
-          source: "partograph",
-        });
-      }
-      if (state.progressStatus === "arrested") {
-        episodeAlerts.push({
-          alert: "Labour progress status: arrested",
-          severity: "critical",
-          recordedAt: obs.recorded_at,
-          source: "partograph",
-        });
-      } else if (state.progressStatus === "delayed") {
-        episodeAlerts.push({
-          alert: "Labour progress status: delayed",
-          severity: "warning",
-          recordedAt: obs.recorded_at,
-          source: "partograph",
-        });
-      }
-    }
-    const storedAlerts = await tx`
-      select id, alert, severity, recorded_at as recordedAt
-        from labour_alerts
-       where episode_id = ${episodeId}
-       order by recorded_at desc
-    `;
-    return {
-      episodeId,
-      episodeStatus: episodeRows[0].status,
-      alerts: [...episodeAlerts, ...storedAlerts.map((row) => ({ alert: row.alert, severity: row.severity, recordedAt: row.recordedAt, source: "manual" }))],
-    };
-  });
-  return c.json(alerts);
-});

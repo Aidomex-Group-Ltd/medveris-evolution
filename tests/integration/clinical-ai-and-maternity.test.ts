@@ -59,17 +59,9 @@ describe("clinical AI suggestion and maternity alerts", () => {
       `/api/v1/maternity/episodes/${episode.episode.id}/observations`,
       {
         templateType: "partograph",
-        clinicalOccurredAt: new Date().toISOString(),          maternal: {
-            dilation: 4,
-            station: -3,
-            contractionsPer10Min: 1,
-            // No cervical change since the previous reading: the implemented rule flags a
-            // progress rate below 1 as delayed labour progress.
-            previousDilation: 4,
-          },
-        fetal: {
-          fetalHeartRate: 100,
-        },
+        clinicalOccurredAt: new Date().toISOString(),
+        maternal: { cervicalDilationCm: 4, contractionsPer10Min: 1 },
+        fetal: { fetalHeartRate: 100 },
       },
       201,
     );
@@ -80,8 +72,10 @@ describe("clinical AI suggestion and maternity alerts", () => {
     );
 
     expect(alerts.episodeId).toBe(episode.episode.id);
-    expect(alerts.alerts.length).toBeGreaterThan(0);
-    expect(alerts.alerts.some((a: { source: string }) => a.source === "partograph")).toBe(true);
-    expect(alerts.alerts.some((a: { alert: string }) => a.alert === "Labour progress status: delayed")).toBe(true);
+    // The HMS partograph rules: an abnormal fetal heart rate is a red flag; a single reading at the
+    // start of the active phase is on track, never "delayed".
+    expect(alerts.alerts.some((a: { source: string; alert: string; severity: string }) => a.source === "partograph" && a.alert === "FHR 100" && a.severity === "critical")).toBe(true);
+    expect(alerts.partographStatus).toBe("on_track");
+    expect(alerts.alerts.some((a: { alert: string }) => /delayed|arrested/i.test(a.alert))).toBe(false);
   });
 });
