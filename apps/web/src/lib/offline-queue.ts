@@ -114,8 +114,69 @@ export async function enqueue(type: OfflineOpKind, payload: Record<string, unkno
   return op;
 }
 
+/** Removes the provisioned snapshot (today's patients) but keeps queued work. */
+export async function dropProvision(): Promise<void> {
+  if (typeof indexedDB === "undefined") return;
+  await tx("kv", "readwrite", (s) => { s.delete("provision"); });
+  notify();
+}
+
+/* ---- Offline unlock PIN --------------------------------------------------------------------
+ * The inactivity lock must work without a connection, so it is unlocked with a PIN chosen when the
+ * device is prepared. Only a salted PBKDF2-SHA-256 hash is stored. Five wrong attempts remove the
+ * provisioned snapshot (queued work is kept; only this user's signed-in session can upload it).
+ */
+export const OFFLINE_PIN = /^\d{4,8}$/;
+export const OFFLINE_PIN_MAX_FAILURES = 5;
+const PIN_ITERATIONS = 150_000;
+
+interface StoredPin { salt: string; hash: string; iterations: number; failures: number }
+
+const toHex = (bytes: ArrayBuffer | Uint8Array) => Array.from(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
+const fromHex = (hex: string) => new Uint8Array((hex.match(/../g) ?? []).map((pair) => parseInt(pair, 16)));
+
+async function derivePin(pin: string, salt: Uint8Array, iterations: number): Promise<string> {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: salt as BufferSource, iterations }, key, 256);
+  return toHex(bits);
+}
+
+export async function setOfflinePin(pin: string): Promise<void> {
+  if (!OFFLINE_PIN.test(pin)) throw new Error("The offline PIN must be 4 to 8 digits.");
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const stored: StoredPin = { salt: toHex(salt), hash: await derivePin(pin, salt, PIN_ITERATIONS), iterations: PIN_ITERATIONS, failures: 0 };
+  await kvSet("pin", stored);
+}
+
+export async function hasOfflinePin(): Promise<boolean> {
+  return Boolean(await kvGet<StoredPin>("pin"));
+}
+
+/** Checks the PIN; after too many failures the snapshot is removed and "wiped" is returned. */
+export async function verifyOfflinePin(pin: string): Promise<"ok" | "wrong" | "wiped"> {
+  const stored = await kvGet<StoredPin>("pin");
+  if (!stored) return "wiped";
+  const candidate = await derivePin(pin, fromHex(stored.salt), stored.iterations);
+  let same = candidate.length === stored.hash.length;
+  for (let i = 0; i < candidate.length; i += 1) same = same && candidate[i] === stored.hash[i];
+  if (same) {
+    if (stored.failures) await kvSet("pin", { ...stored, failures: 0 });
+    return "ok";
+  }
+  const failures = stored.failures + 1;
+  if (failures >= OFFLINE_PIN_MAX_FAILURES) {
+    await tx("kv", "readwrite", (s) => { s.delete("pin"); s.delete("provision"); });
+    notify();
+    return "wiped";
+  }
+  await kvSet("pin", { ...stored, failures });
+  return "wrong";
+}
+
 /** Registers this browser for offline use and downloads today's role-scoped work. */
-export async function prepareDevice(label: string): Promise<Provisioned> {
+export async function prepareDevice(label: string, pin?: string): Promise<Provisioned> {
+  if (pin !== undefined) await setOfflinePin(pin);
+  else if (!(await hasOfflinePin())) throw new Error("Choose an offline PIN first.");
   const id = await deviceId();
   await api("/offline/devices", { method: "POST", body: { deviceId: id, label, userAgent: navigator.userAgent.slice(0, 300) } });
   const data = await api<Provisioned>(`/offline/provision?deviceId=${encodeURIComponent(id)}`);
@@ -226,7 +287,7 @@ export async function clearSynced(): Promise<void> {
  */
 export async function onSignOut(): Promise<void> {
   if (typeof indexedDB === "undefined") return;
-  await tx("kv", "readwrite", (s) => { s.delete("provision"); });
+  await tx("kv", "readwrite", (s) => { s.delete("provision"); s.delete("pin"); });
   await clearSynced();
 }
 

@@ -33,6 +33,7 @@ import {
 import { workspaceProfile } from "../lib/workspace";
 import { useFocusTrap } from "../lib/focusTrap";
 import { DemoEnvironmentBanner } from "./DemoEnvironmentBanner";
+import { OfflineLock } from "./OfflineLock";
 import { NOTIFICATION_POLL_MS, NotificationsDialog, type NotificationRow, unreadBadgeText, useNotificationSummary } from "./NotificationsCenter";
 import { useFeatureFlag } from "../lib/environment";
 import type { MeResponse } from "../lib/types";
@@ -630,6 +631,7 @@ export function AppShell() {
           <Outlet />
         </main>
       </div>
+      {me.activeTenant ? <OfflineLock /> : null}
 
       {mobileTabs.length ? (
         <nav className="mv-bottom-nav" aria-label="Mobile navigation">
