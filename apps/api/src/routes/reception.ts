@@ -659,17 +659,28 @@ receptionRoutes.post("/encounters", async (c) => {
       }
       const existing = await openEncounter(tx);
       if (existing) throw openConflict(existing);
+      // Checking in an appointment: it must be this patient's, in this facility, and still scheduled.
+      let appointmentClinician: string | null = null;
+      if (body.appointmentId) {
+        const [appointment] = await tx`
+          select patient_id, status, clinician_user_id from appointments where id = ${body.appointmentId} and tenant_id = ${tenantId} for update
+        `;
+        if (!appointment) throw new NotFoundError("Appointment not found");
+        if (String(appointment.patientId) !== body.patientId) throw new ValidationError("The appointment belongs to another patient");
+        if (appointment.status !== "scheduled") throw new ConflictError(`A ${String(appointment.status)} appointment cannot be checked in`);
+        appointmentClinician = (appointment.clinicianUserId as string | null) ?? null;
+      }
       const attribution = await resolveAttribution(tx, c, body.departmentId, body.unitId);
       await tx`
         insert into encounters (id, tenant_id, patient_id, appointment_id, queue_entry_id, type, state, reason, created_by, clinician_user_id, idempotency_key, department_id, unit_id)
         values (${id}, ${tenantId}, ${body.patientId}, ${body.appointmentId ?? null}, ${body.queueEntryId ?? null},
-          ${body.type}, 'arrived', ${body.reason}, ${auth.user.id}, ${null}, ${key}, ${attribution.departmentId}, ${attribution.unitId})
+          ${body.type}, 'arrived', ${body.reason}, ${auth.user.id}, ${appointmentClinician}, ${key}, ${attribution.departmentId}, ${attribution.unitId})
       `;
       if (body.queueEntryId) {
         await tx`update queue_entries set encounter_id = ${id}, status = 'waiting', updated_at = now() where id = ${body.queueEntryId} and tenant_id = ${tenantId}`;
       }
       if (body.appointmentId) {
-        await tx`update appointments set status = 'arrived', updated_at = now() where id = ${body.appointmentId} and tenant_id = ${tenantId}`;
+        await tx`update appointments set status = 'arrived', version = version + 1, updated_by = ${auth.user.id}, updated_at = now() where id = ${body.appointmentId} and tenant_id = ${tenantId}`;
       }
       await writeAudit(tx, deps.config, {
         tenantId,
@@ -810,7 +821,7 @@ receptionRoutes.post("/encounters/:id/transitions", async (c) => {
     }
     if (body.state === "completed") {
       await tx`update queue_entries set status = 'completed', completed_at = now(), updated_at = now() where encounter_id = ${id} and status not in ('cancelled')`;
-      await tx`update appointments set status = 'completed', updated_at = now() where id = (select appointment_id from encounters where id = ${id})`;
+      await tx`update appointments set status = 'completed', version = version + 1, updated_at = now() where id = (select appointment_id from encounters where id = ${id}) and status = 'arrived'`;
     }
     await tx`
       update encounters set state = ${body.state}, version = version + 1, updated_at = now(),
