@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PACKAGE_BY_CODE, formatUgx, seatLimitLabel, type PackageCode } from "@medveris/domain";
 import { Badge, Button, Card, EmptyState, ErrorState, Field, LoadingState, Notice, PageHeader, Select, Table } from "@medveris/ui";
 import { api } from "../lib/api";
 import { SubscriptionCheckoutPanel } from "../components/SubscriptionCheckoutPanel";
@@ -17,6 +18,7 @@ interface BillingStatus {
   enforcement: string;
   accessMode: string;
   restrictedCapabilities: string[];
+  package?: { code: string; name: string; entitlements: string[]; monthlyPriceUgx: number | null; seatLimit: number | null } | null;
   billing: StatusSummary & { canManage?: boolean; accountKind?: string };
 }
 interface PlanRule {
@@ -25,7 +27,7 @@ interface PlanRule {
 }
 interface Plan {
   id: string; code: string; version: number; name: string; description: string; status: string;
-  currency: string; monthlyPriceMinor: number | null; maxMonthlyChargeMinor: number | null;
+  currency: string; monthlyPriceMinor: number | null; monthlyPriceUgx?: number | null; maxMonthlyChargeMinor: number | null;
   usageOverages: boolean; features: string[]; contractRequired: boolean; rules?: PlanRule[];
 }
 interface Notification { id: string; kind: string; title: string; body: string; createdAt: string; readAt: string | null }
@@ -55,7 +57,7 @@ interface Overview {
 }
 interface Quote {
   change: "start" | "upgrade" | "downgrade";
-  plan: { id: string; code: string; version: number; name: string; monthlyPriceMinor: number; currency: string };
+  plan: { id: string; code: string; version: number; name: string; monthlyPriceMinor: number; monthlyPriceUgx?: number | null; currency: string };
   effective: "trial-end" | "now" | "period-end";
   effectiveAt: string | null;
   firstChargeMinor: number;
@@ -66,6 +68,10 @@ interface Quote {
 
 const cents = (value: number | null | undefined, currency = "USD") =>
   value == null ? "—" : `${currency} ${(value / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** The published package price in whole UGX, falling back to the internal reference for legacy plans. */
+const packagePrice = (monthlyPriceUgx: number | null | undefined, monthlyPriceMinor: number | null, currency = "USD") =>
+  monthlyPriceUgx != null ? formatUgx(monthlyPriceUgx) : cents(monthlyPriceMinor, currency);
 
 const statusTone = (status: string) =>
   status === "active" || status === "trialing" ? "success"
@@ -88,6 +94,13 @@ export function SubscriptionPage() {
             : "Full access is available."}
         {billing.trialEndsAt ? ` The free trial ends on ${formatDate(billing.trialEndsAt)}${billing.trialDaysRemaining != null ? ` (${billing.trialDaysRemaining} day${billing.trialDaysRemaining === 1 ? "" : "s"} left)` : ""}.` : ""}
       </Notice>
+      {status.data.package ? (
+        <Notice tone="info" title={`${status.data.package.name} package`}>
+          {status.data.package.monthlyPriceUgx != null ? `${formatUgx(status.data.package.monthlyPriceUgx)} per month. ` : ""}
+          {status.data.package.seatLimit != null ? `Up to ${seatLimitLabel(status.data.package.seatLimit)}. ` : ""}
+          Modules outside this package show an upgrade prompt; existing records stay available.
+        </Notice>
+      ) : null}
       {billing.canManage ? <Manageable overviewRefresh={status.reload} /> : (
         <Card title="Billing details">
           <p className="mv-muted">A workspace owner or administrator can see the plan, usage and invoices.</p>
@@ -183,7 +196,7 @@ function Manageable({ overviewRefresh }: { overviewRefresh: () => void }) {
           <p className="mv-metric">{subscription.plan.name}</p>
           <div className="mv-row">
             <Badge tone={statusTone(subscription.status)}>{subscription.label}</Badge>
-            <span className="mv-small mv-muted">{cents(subscription.plan.monthlyPriceMinor)} / month</span>
+            <span className="mv-small mv-muted">{packagePrice((subscription.plan as Plan).monthlyPriceUgx, subscription.plan.monthlyPriceMinor, subscription.plan.currency)} / month</span>
           </div>
           {subscription.trialEndsAt ? <p className="mv-small mv-muted">Trial ends {formatDate(subscription.trialEndsAt)}</p> : null}
           {subscription.pendingPlan ? <Notice tone="info">Starts {subscription.pendingPlan.name} ({cents(subscription.pendingPlan.monthlyPriceMinor)} / month) when the current period ends.</Notice> : null}
@@ -230,7 +243,7 @@ function Manageable({ overviewRefresh }: { overviewRefresh: () => void }) {
           <Field label="Plan" htmlFor="subscription-plan" hint="Finished trials end automatically; choose a paid plan to continue.">
             <Select id="subscription-plan" value={planId} onChange={(event) => { setPlanId(event.target.value); setQuote(null); }}>
               <option value="">Choose a plan</option>
-              {choosable.map((plan) => <option key={plan.id} value={plan.id}>{plan.name} — {cents(plan.monthlyPriceMinor)} / month</option>)}
+              {choosable.map((plan) => <option key={plan.id} value={plan.id}>{plan.name} — {packagePrice(plan.monthlyPriceUgx, plan.monthlyPriceMinor, plan.currency)} / month</option>)}
             </Select>
           </Field>
           <div className="mv-row" style={{ alignItems: "flex-end" }}>
@@ -241,7 +254,7 @@ function Manageable({ overviewRefresh }: { overviewRefresh: () => void }) {
           <div className="mv-note mv-stack">
             <h3 className="mv-h3">Terms to accept</h3>
             <p>{quote.disclosure}</p>
-            <p className="mv-small mv-muted">Effective {quote.effective === "now" ? "immediately" : quote.effective === "trial-end" ? `when the trial ends${quote.effectiveAt ? ` on ${formatDate(quote.effectiveAt)}` : ""}` : `at the end of the period${quote.effectiveAt ? ` on ${formatDate(quote.effectiveAt)}` : ""}`}. First charge {cents(quote.firstChargeMinor)}. Proration {cents(quote.prorationMinor)}.</p>
+            <p className="mv-small mv-muted">Effective {quote.effective === "now" ? "immediately" : quote.effective === "trial-end" ? `when the trial ends${quote.effectiveAt ? ` on ${formatDate(quote.effectiveAt)}` : ""}` : `at the end of the period${quote.effectiveAt ? ` on ${formatDate(quote.effectiveAt)}` : ""}`}. Published price {packagePrice(quote.plan.monthlyPriceUgx, quote.plan.monthlyPriceMinor, "USD")} per month. Platform billing reference: first charge {cents(quote.firstChargeMinor)}, proration {cents(quote.prorationMinor)}.</p>
             <div className="mv-row">
               <Button onClick={() => void accept()} disabled={action.busy !== null}>{action.busy === "accept" ? "Accepting…" : `Accept ${quote.plan.name}`}</Button>
               <Button variant="ghost" onClick={() => setQuote(null)} disabled={action.busy !== null}>Dismiss</Button>
@@ -252,9 +265,9 @@ function Manageable({ overviewRefresh }: { overviewRefresh: () => void }) {
           {data.plans.filter((plan) => plan.code !== "trial").map((plan) => (
             <tr key={plan.id}>
               <td><strong>{plan.name}</strong><div className="mv-small mv-muted">{plan.description}</div></td>
-              <td className="mv-money">{cents(plan.monthlyPriceMinor)}{plan.maxMonthlyChargeMinor != null ? <div className="mv-small mv-muted">Capped at {cents(plan.maxMonthlyChargeMinor)}</div> : null}</td>
+              <td className="mv-money">{packagePrice(plan.monthlyPriceUgx, plan.monthlyPriceMinor, plan.currency)}{plan.monthlyPriceUgx == null && plan.maxMonthlyChargeMinor != null ? <div className="mv-small mv-muted">Capped at {cents(plan.maxMonthlyChargeMinor)}</div> : null}</td>
               <td><Badge tone={plan.status === "approved" ? "success" : plan.contractRequired ? "warning" : "neutral"}>{plan.contractRequired ? "contract required" : plan.status}</Badge></td>
-              <td className="mv-small">{(plan.features ?? []).join(", ") || "—"}{plan.usageOverages ? <div className="mv-muted">Usage overages billed at approved rates</div> : null}</td>
+              <td className="mv-small">{PACKAGE_BY_CODE[plan.code as PackageCode]?.features.join("; ") ?? ((plan.features ?? []).join(", ") || "—")}{plan.usageOverages ? <div className="mv-muted">Usage overages billed at approved rates</div> : null}</td>
             </tr>
           ))}
         </Table>

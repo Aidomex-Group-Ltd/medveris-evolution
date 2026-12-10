@@ -302,7 +302,7 @@ authRoutes.post("/register/workspace", async (c) => {
       link = { status: "pending", organizationName: joinCode.organizationName };
     }
     // Onboarding is free. An organization pays for the sites it creates; any other workspace, including
-    // one waiting to join an organization, pays for itself. Either way a seven-day trial starts now.
+    // one waiting to join an organization, pays for itself. Either way a fourteen-day trial starts now.
     const billing = await provisionBillingAccount(tx, deps.config, {
       kind: organization ? "organization" : "independent-facility",
       name: organization?.name ?? workspace.name,

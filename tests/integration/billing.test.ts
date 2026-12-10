@@ -77,7 +77,7 @@ beforeAll(async () => {
 });
 
 describe("trial and subscription lifecycle", () => {
-  it("provisions a seven-day trial for a new independent workspace", async () => {
+  it("provisions a fourteen-day trial for a new independent workspace", async () => {
     const status = await get(owner, "/api/v1/billing/status");
     expect(status.enforcement).toBe("enforce");
     expect(status.accessMode).toBe("full");
@@ -87,7 +87,7 @@ describe("trial and subscription lifecycle", () => {
     expect(overview.account).toMatchObject({ id: billingAccountId, kind: "independent-facility", canManage: true });
     expect(overview.account.workspaces.map((row: any) => row.id)).toEqual([workspaceId]);
     expect(overview.subscription).toMatchObject({ status: "trialing", plan: { code: "trial", monthlyPriceMinor: 0 } });
-    expect(overview.subscription.trialDaysRemaining).toBe(7);
+    expect(overview.subscription.trialDaysRemaining).toBe(14);
   });
 
   it("drafts and approves a plan version before it can be chosen", async () => {

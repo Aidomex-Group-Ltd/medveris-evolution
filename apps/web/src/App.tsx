@@ -5,6 +5,7 @@ import { AppShell } from "./components/AppShell";
 import { RootGate } from "./pages/landing/RootGate";
 import { PageErrorBoundary } from "./components/PageErrorBoundary";
 import { ProtectedRoute } from "./components/ProtectedRoute";
+import { PackageGate } from "./components/PackageGate";
 import { AuthComposition } from "./features/auth/AuthComposition";
 import { CASHIER_ROLES, INVENTORY_ROLES, PROCUREMENT_ROLES, VISIT_ROLES } from "./lib/roles";
 import { useAuth } from "./lib/auth";
@@ -207,7 +208,7 @@ export function App() {
         <Route path="nursing" element={<ProtectedRoute roles={["nurse", "clinician", "ward_manager"]}><NursingCensusPage /></ProtectedRoute>} />
         <Route path="wards/admissions/:id" element={<ProtectedRoute roles={["nurse", "clinician", "ward_manager"]}><AdmissionDetailPage /></ProtectedRoute>} />
         <Route path="maternity" element={<ProtectedRoute roles={["nurse", "clinician", "facility_admin"]}><MaternityPage /></ProtectedRoute>} />
-        <Route path="operations" element={<ProtectedRoute roles={["nurse", "clinician", "facility_admin", "housekeeping", "porter", "mortuary", "cssd", "biomedical", "auditor"]}><OperationsPage /></ProtectedRoute>} />
+        <Route path="operations" element={<ProtectedRoute roles={["nurse", "clinician", "facility_admin", "housekeeping", "porter", "mortuary", "cssd", "biomedical", "auditor"]}><PackageGate entitlement="hospital-workflows" feature="Hospital operations"><OperationsPage /></PackageGate></ProtectedRoute>} />
         <Route path="inventory" element={<ProtectedRoute roles={INVENTORY_ROLES}><InventoryPage /></ProtectedRoute>} />
         <Route path="procurement" element={<ProtectedRoute roles={PROCUREMENT_ROLES}><ProcurementPage /></ProtectedRoute>} />
         <Route path="workspace" element={<ProtectedRoute staff><WorkspacePage /></ProtectedRoute>} />
@@ -216,7 +217,7 @@ export function App() {
         <Route path="theatre" element={<ProtectedRoute roles={["nurse", "clinician", "facility_admin"]}><TheatrePage /></ProtectedRoute>} />
         <Route path="theatre/:id" element={<ProtectedRoute roles={["nurse", "clinician"]}><TheatreCasePage /></ProtectedRoute>} />
         <Route path="diagnostics" element={<ProtectedRoute roles={["nurse", "clinician", "laboratory", "lab_validator", "radiology", "radiographer", "radiologist"]}><DiagnosticsPage /></ProtectedRoute>} />
-        <Route path="radiology" element={<ProtectedRoute roles={["nurse", "clinician", "radiology", "radiographer", "radiologist"]}><RadiologyPage /></ProtectedRoute>} />
+        <Route path="radiology" element={<ProtectedRoute roles={["nurse", "clinician", "radiology", "radiographer", "radiologist"]}><PackageGate entitlement="advanced-diagnostics" feature="Radiology and imaging reporting"><RadiologyPage /></PackageGate></ProtectedRoute>} />
         <Route path="radiology/reports/:id" element={<ProtectedRoute roles={["nurse", "clinician", "radiology", "radiographer", "radiologist"]}><RadiologyReportPage /></ProtectedRoute>} />
         <Route path="diagnostics/orders/:id" element={<ProtectedRoute roles={["nurse", "clinician", "laboratory", "lab_validator", "radiology", "radiographer", "radiologist"]}><OrderDetailPage /></ProtectedRoute>} />
         <Route path="pharmacy" element={<ProtectedRoute roles={["nurse", "midwife", "clinician", "specialist_clinician", "pharmacist", "facility_admin"]} excludeExperience={["drugshop"]}><PharmacyPage /></ProtectedRoute>} />

@@ -45,12 +45,12 @@ export function HelpSupportPage() {
               <li>Every plan includes the full kit, so upgrading never removes a feature. There is no per-seat AI price and no AI allowance tier.</li>
             </ul>
           </Card>
-          <Card title="The three tiers at a glance">
+          <Card title="The three packages at a glance">
             <ul className="mv-small">
-              <li><strong>Basic — USD 15/month</strong> — low-consumption accounts, 10 staff seats, 10 GB storage. Free 7-day trial, no onboarding fee.</li>
-              <li><strong>Standard — USD 30/month</strong> — medium-consumption accounts, 50 staff seats, 50 GB storage.</li>
-              <li><strong>Professional — USD 100/month</strong> — high-consumption accounts, 250 staff seats, 200 GB storage.</li>
-              <li>Measured use is never charged until the plan is accepted, and nothing is charged during the trial.</li>
+              <li><strong>Medveris Lite — UGX 20,000/month</strong> — small clinics and medical centres, up to 4 user accounts, 10 GB storage.</li>
+              <li><strong>Medveris Standard — UGX 50,000/month</strong> — growing clinics and health centres, up to 10 user accounts, 50 GB storage.</li>
+              <li><strong>Medveris Pro — UGX 100,000/month</strong> — larger facilities and hospitals, up to 30 user accounts, 200 GB storage.</li>
+              <li>Every new account starts with a free 14-day trial. There is no onboarding fee, and nothing is charged during the trial.</li>
             </ul>
           </Card>
         </div>

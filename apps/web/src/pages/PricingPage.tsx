@@ -1,14 +1,9 @@
 import type { ReactNode } from "react";
+import { PACKAGES, formatUgx, seatLimitLabel } from "@medveris/domain";
 import "./PricingPage.css";
 
-const cents = (value: number | null | undefined, currency = "USD") =>
-  value == null ? "—" : `${currency} ${(value / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-
-const PLANS = [
-  { code: "basic", name: "Basic", description: "Low-consumption accounts", monthlyPriceMinor: 1500, storageGb: 10, seats: 10, usageOverages: false, features: ["core-clinical", "point-of-sale", "price-list"], contractRequired: false },
-  { code: "standard", name: "Standard", description: "Medium-consumption accounts", monthlyPriceMinor: 3000, storageGb: 50, seats: 50, usageOverages: false, features: ["core-clinical", "point-of-sale", "price-list"], contractRequired: false },
-  { code: "advanced", name: "Professional", description: "High-consumption accounts", monthlyPriceMinor: 10000, storageGb: 200, seats: 250, usageOverages: false, features: ["core-clinical", "point-of-sale", "price-list"], contractRequired: false },
-];
+/** Published packages come from the one canonical catalogue in @medveris/domain. */
+const PLANS = PACKAGES;
 
 function Logo({ text: _text }: { text?: string }) {
   return (
@@ -78,8 +73,9 @@ export function PricingPage() {
               <p className="pricing-eyebrow">Platform pricing</p>
               <h1>One platform, three fixed prices.</h1>
               <p className="pricing-lead">
-                Every plan includes the full kit: core clinical, point of sale, the price list, staff seats,
-                storage and in-platform AI assistance. Full details are on the Help &amp; support page.
+                Choose the package that fits your facility: Medveris Lite for small clinics, Medveris
+                Standard for growing clinics and health centres, and Medveris Pro for larger facilities
+                and hospitals. Prices are fixed monthly amounts in Uganda Shillings.
               </p>
               <div className="pricing-actions">
                 <a className="pricing-btn pricing-btn--primary pricing-btn--lg" href="#plans">
@@ -90,7 +86,7 @@ export function PricingPage() {
                 </a>
               </div>
               <p className="pricing-small pricing-muted" style={{ marginTop: "18px" }}>
-                Free 7-day trial on the Basic plan. No onboarding fee.
+                Free 14-day trial. No onboarding fee.
               </p>
             </div>
           </div>
@@ -103,27 +99,23 @@ export function PricingPage() {
                 <PricingCard
                   key={plan.code}
                   title={plan.name}
-                  description={`${cents(plan.monthlyPriceMinor)} per month`}
+                  description={`${formatUgx(plan.monthlyPriceUgx)} per month`}
                   className={plan.code === "basic" ? "pricing-plan-card--featured" : ""}
                 >
+                  <p className="pricing-small pricing-muted">{plan.targetMarket}</p>
                   <dl className="pricing-stack">
                     <div className="pricing-spread">
-                      <dt>For</dt>
-                      <dd className="pricing-small">{plan.description}</dd>
-                    </div>
-                    <div className="pricing-spread">
-                      <dt>Seats</dt>
-                      <dd className="pricing-small">{plan.seats} staff seats included</dd>
+                      <dt>Accounts</dt>
+                      <dd className="pricing-small">Up to {seatLimitLabel(plan.seatLimit)}</dd>
                     </div>
                     <div className="pricing-spread">
                       <dt>Storage</dt>
                       <dd className="pricing-small">{plan.storageGb} GB included</dd>
                     </div>
-                    <div className="pricing-spread">
-                      <dt>Includes</dt>
-                      <dd className="pricing-small">Full platform kit with in-platform AI</dd>
-                    </div>
                   </dl>
+                  <ul className="pricing-stack pricing-small" style={{ marginTop: "12px", paddingLeft: "18px" }}>
+                    {plan.features.map((feature) => <li key={feature}>{feature}</li>)}
+                  </ul>
                   <div className="pricing-stack" style={{ marginTop: "16px" }}>
                     <a className="pricing-btn pricing-btn--primary" href="/login?role=provider&mode=signup">
                       Start free trial
@@ -136,7 +128,7 @@ export function PricingPage() {
               ))}
             </div>
             <p className="pricing-small pricing-muted" style={{ textAlign: "center" }}>
-              What is included, what is measured, and enterprise contracts are explained on the{" "}
+              All prices are fixed monthly amounts in Uganda Shillings (UGX). Full details are on the{" "}
               <a href="/help#pricing-details" style={{ color: "inherit", textDecoration: "underline" }}>Help &amp; support</a> page.
             </p>
           </div>

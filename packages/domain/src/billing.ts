@@ -8,7 +8,8 @@ import { currencyMinorDigits, fitsCurrencyPrecision } from "./currency.js";
  */
 
 export const SUBSCRIPTION_CURRENCY = "USD";
-export const TRIAL_DAYS = 7;
+/** Free trial length. A controlled migration extends legacy seven-day trials to fourteen days. */
+export const TRIAL_DAYS = 14;
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Basic is a fixed monthly price with a hard monthly maximum; the daily figure is a reference only. */
@@ -79,12 +80,16 @@ export function assertMinorUnits(value: number, label = "amount"): void {
   if (!Number.isSafeInteger(value)) throw new DomainError(`${label} must be a whole number of minor units`);
 }
 
-/** "15.00" style display for USD minor units. */
+/** Money display in the currency's own precision: USD 15.00, UGX 20,000. */
 export function formatMinor(minor: number, currency = SUBSCRIPTION_CURRENCY): string {
   assertMinorUnits(minor);
   const sign = minor < 0 ? "-" : "";
   const abs = Math.abs(minor);
-  return `${sign}${currency} ${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, "0")}`;
+  const digits = currencyMinorDigits(currency);
+  if (digits === 0) return `${sign}${currency} ${abs.toLocaleString("en-UG")}`;
+  const scale = 10 ** digits;
+  const whole = Math.floor(abs / scale).toLocaleString("en-US");
+  return `${sign}${currency} ${whole}.${String(abs % scale).padStart(digits, "0")}`;
 }
 
 /** Parses a decimal string such as "15", "15.5" or "15.50" into minor units without floating point. */

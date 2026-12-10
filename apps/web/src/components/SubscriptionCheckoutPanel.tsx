@@ -17,11 +17,11 @@ const UNITS: Array<{ value: Interval; label: string }> = [
   { value: "annually", label: "Years" },
 ];
 
-const PACKAGE_CODES: PackageCode[] = ["basic", "standard", "professional", "enterprise"];
+const PACKAGE_CODES: PackageCode[] = ["basic", "standard", "advanced"];
 
-/** The database plan code for a package card. Professional is stored as `advanced`. */
-function planCodeFor(code: PackageCode): "basic" | "standard" | "advanced" | "professional" | "enterprise" {
-  return code === "professional" ? "advanced" : code;
+/** The database plan code for a package card (the three package keys are the stored plan codes). */
+function planCodeFor(code: PackageCode): "basic" | "standard" | "advanced" {
+  return code;
 }
 
 const NETWORK_LABEL: Record<Network, string> = { mtn: "MTN", airtel: "Airtel" };

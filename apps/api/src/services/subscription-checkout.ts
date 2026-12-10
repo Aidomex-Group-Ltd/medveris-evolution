@@ -6,6 +6,7 @@ import {
   checkoutDisclosure,
   exchangeRateIsStaleHours,
   maskMsisdn,
+  planAmountUgx,
   planAmountUsdMinor,
   SEAT_PRICE_USD_MINOR,
   seatAmountUsdMinor,
@@ -50,7 +51,7 @@ export interface CheckoutQuote {
   disclosure: string;
   minUgx: number;
   /** The approved plan chosen for this checkout, or null for the legacy per-seat product. */
-  plan: { id: string; code: string; name: string; monthlyPriceMinor: number } | null;
+  plan: { id: string; code: string; name: string; monthlyPriceMinor: number; monthlyPriceUgx: number | null } | null;
   /** `plan-local-price`, the provider name, `manual` or the cache source that priced this quote. */
   pricingSource: string;
   /** Human wording for the rounding applied to `amountUgx` (e.g. "up to the nearest UGX 100"). */
@@ -152,7 +153,7 @@ async function recordFxFailure(
 async function resolveCheckoutPlan(tx: Tx, planCode: string): Promise<Record<string, unknown>> {
   const code = planCode === "professional" ? "advanced" : planCode;
   const [plan] = await tx`
-    select id, code, name, status, monthly_price_minor, contract_required
+    select id, code, name, status, monthly_price_minor, monthly_price_ugx, contract_required
       from subscription_plans where code = ${code} and status = 'approved' order by version desc limit 1
   `;
   if (!plan) throw new ValidationError(`The ${planCode} plan is not available for checkout`);
@@ -326,12 +327,20 @@ export async function quoteCheckout(
   // An administrator-configured local price is an explicit price decision and takes precedence
   // over automatic conversion. It is only used while active and inside its effective window.
   const local = planId ? await planLocalPrice(tx, planId, interval, "UGX", now) : null;
+  // A package's published fixed monthly UGX price is used ahead of automatic conversion. It is
+  // derived for shorter/longer intervals with the same calendar convention as the USD reference.
+  const publishedUgx = plan?.monthlyPriceUgx == null ? null : Number(plan.monthlyPriceUgx);
+  const publishedUnitUgx = publishedUgx == null ? null : planAmountUgx(publishedUgx, interval);
   let fx: SubscriptionFx;
   let amountUgx: number;
   let pricingSource: string;
   let roundingLabel: string;
+  let unitAmountUgx: number | null = null;
+  let localPriceId: string | null = null;
   if (local) {
+    unitAmountUgx = local.localPriceMinor;
     amountUgx = local.localPriceMinor * count;
+    localPriceId = local.id;
     fx = {
       base: "USD", quote: "UGX",
       rate: Number((amountUgx / (amountUsdMinor / 100)).toPrecision(12)),
@@ -342,6 +351,20 @@ export async function quoteCheckout(
     fxLog("info", FX_EVENT, {
       correlationId: ctx.correlationId ?? null, billingAccountId, planId, base: "USD", quote: "UGX",
       outcome: "plan_local_price", localPriceId: local.id,
+    });
+  } else if (publishedUnitUgx != null) {
+    unitAmountUgx = publishedUnitUgx;
+    amountUgx = publishedUnitUgx * count;
+    fx = {
+      base: "USD", quote: "UGX",
+      rate: Number((amountUgx / (amountUsdMinor / 100)).toPrecision(12)),
+      source: "plan-published-price", providerTimestamp: now, recordedAt: now, fallback: true,
+    };
+    pricingSource = "plan-published-price";
+    roundingLabel = "set by the Medveris package price";
+    fxLog("info", FX_EVENT, {
+      correlationId: ctx.correlationId ?? null, billingAccountId, planId, base: "USD", quote: "UGX",
+      outcome: "plan_published_price",
     });
   } else {
     fx = await subscriptionExchangeRate(tx, config, deps, now, { ...ctx, billingAccountId, planId });
@@ -374,17 +397,21 @@ export async function quoteCheckout(
     roundingLabel,
     count,
     unitAmountUsdMinor,
-    unitAmountUgx: local ? local.localPriceMinor : null,
+    unitAmountUgx,
   });
   const pricingBasis: DurationPricingBasis = {
     rule: "unit-rate-times-count", interval, count, unitAmountUsdMinor,
-    unitAmountUgx: local ? local.localPriceMinor : null, localPriceId: local ? local.id : null, seats,
+    unitAmountUgx, localPriceId, seats,
   };
   return {
     interval, count, durationLabel: billingDurationLabel(interval, count), seats, unitPriceUsdMinor: plan ? unitAmountUsdMinor : SEAT_PRICE_USD_MINOR, amountUsdMinor, amountUgx, fx,
     periodStart: period.start, periodEnd: period.end, nextRenewalAt: period.end,
     renewalMode: "manual", product: config.subscription.productDescription, disclosure, minUgx: config.subscription.minUgx,
-    plan: plan ? { id: String(plan.id), code: String(plan.code), name: String(plan.name), monthlyPriceMinor: Number(plan.monthlyPriceMinor) } : null,
+    plan: plan ? {
+      id: String(plan.id), code: String(plan.code), name: String(plan.name),
+      monthlyPriceMinor: Number(plan.monthlyPriceMinor),
+      monthlyPriceUgx: plan.monthlyPriceUgx == null ? null : Number(plan.monthlyPriceUgx),
+    } : null,
     pricingSource, roundingLabel, pricingBasis,
   };
 }
@@ -427,8 +454,8 @@ export async function createCheckout(tx: Tx, config: AppConfig, deps: Pick<AppDe
   const providerLabel = provider === "livepay" ? "LivePay" : "Yo!";
   // Store a machine token, not the human label: the label is derived for display, while the token
   // records exactly how the locked amount was produced.
-  const roundingToken = quote.pricingSource === "plan-local-price"
-    ? "plan-local-price"
+  const roundingToken = quote.pricingSource === "plan-local-price" || quote.pricingSource === "plan-published-price"
+    ? quote.pricingSource
     : `${config.subscription.rounding.mode}-${config.subscription.rounding.step}`;
   await tx`
     insert into subscription_checkouts (

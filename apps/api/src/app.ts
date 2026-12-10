@@ -80,6 +80,7 @@ import { billingRoutes } from "./routes/billing.js";
 import { subscriptionCheckoutRoutes } from "./routes/subscription-checkout.js";
 import { notificationRoutes } from "./routes/notifications.js";
 import { isCommandPlanePath, subscriptionGuard, usageMeter } from "./lib/billing-middleware.js";
+import { packageEntitlementGuard } from "./lib/package-entitlements.js";
 import { facilityLogoRoutes } from "./routes/facility-logo.js";
 import { legalRoutes } from "./routes/legal.js";
 import { dataExchangeRoutes } from "./routes/data-exchange.js";
@@ -191,6 +192,7 @@ export function createApp(deps: AppBaseDeps): Hono<AppEnv> {
   app.use("/api/*", requestVolumeGuard());
   app.use("/api/*", usageMeter());
   app.use("/api/*", subscriptionGuard());
+  app.use("/api/*", packageEntitlementGuard());
 
   app.use(
     "*",

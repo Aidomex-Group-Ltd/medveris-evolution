@@ -20,6 +20,7 @@ import {
   estimatePlan,
   parseMajorToMinor,
   planAmountUsdMinor,
+  PACKAGE_BY_CODE,
   RESTRICTED_CAPABILITIES,
   trialWindow,
   type SubscriptionStatus,
@@ -40,6 +41,7 @@ import {
   settleInvoice,
   usagePeriodStart,
 } from "../../../jobs/src/billing.js";
+import { workspacePackage } from "../services/capacity.js";
 import {
   acceptPlanChange,
   assertBillingManage,
@@ -62,6 +64,7 @@ function planView(plan: Record<string, unknown>) {
   return {
     id: plan.id, code: plan.code, version: Number(plan.version), name: plan.name, description: plan.description, status: plan.status,
     currency: plan.currency, monthlyPriceMinor: plan.monthlyPriceMinor == null ? null : Number(plan.monthlyPriceMinor),
+    monthlyPriceUgx: plan.monthlyPriceUgx == null ? null : Number(plan.monthlyPriceUgx),
     dailyReferenceMinor: plan.dailyReferenceMinor == null ? null : Number(plan.dailyReferenceMinor),
     maxMonthlyChargeMinor: plan.maxMonthlyChargeMinor == null ? null : Number(plan.maxMonthlyChargeMinor),
     usageOverages: Boolean(plan.usageOverages), features: plan.features, contractRequired: Boolean(plan.contractRequired),
@@ -96,10 +99,19 @@ billingRoutes.get("/billing/status", async (c) => {
   });
   const status = subscription?.status ?? await tenantSubscriptionStatus(c, auth.activeTenant!.id);
   const summary = subscription ? summarize(subscription) : { ...summarize(null), status, accessMode: accessModeFor(status) };
+  // Package entitlements are visible to every staff member so the client can present upgrade prompts
+  // alongside the modules their package does not include. Enforcement stays server-side.
+  const pkg = await workspacePackage(c.get("deps").sql, auth.activeTenant!.id);
+  const packageDefinition = pkg ? PACKAGE_BY_CODE[pkg.planCode as keyof typeof PACKAGE_BY_CODE] ?? null : null;
   return c.json({
     enforcement: config.billing.enforcement,
     accessMode: config.billing.enforcement === "enforce" ? summary.accessMode : "full",
     restrictedCapabilities: config.billing.enforcement === "enforce" && summary.accessMode === "restricted" ? RESTRICTED_CAPABILITIES : [],
+    package: pkg ? {
+      code: pkg.planCode, name: pkg.planName, entitlements: pkg.entitlements,
+      monthlyPriceUgx: packageDefinition?.monthlyPriceUgx ?? null,
+      seatLimit: packageDefinition?.seatLimit ?? null,
+    } : null,
     billing: scope?.access ? { ...summary, accountKind: scope.accountKind, canManage: scope.access === "manage" || scope.access === "operate" } : { status: summary.status, label: summary.label, canManage: false },
   });
 });

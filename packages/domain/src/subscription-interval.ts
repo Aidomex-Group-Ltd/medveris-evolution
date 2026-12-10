@@ -1,5 +1,6 @@
 import { DomainError } from "./errors.js";
 import { addMonths, type BillingPeriod } from "./billing.js";
+import { PACKAGES, type PackageCode } from "./packages.js";
 
 /**
  * Self-service subscription periods. A seat is one active user on the billing account's workspaces,
@@ -21,90 +22,52 @@ export const BILLING_INTERVAL_LABELS: Record<BillingInterval, { singular: string
 /** USD 0.50 per user per billing period, charged in its UGX equivalent. */
 export const SEAT_PRICE_USD_MINOR = 50;
 
-/** Package tiers with staff limits and storage allocations.
- * Pricing is server-authoritative: $0.50 per active seat per period.
- * The listed monthly price assumes the package's staff limit active users.
- * Patient accounts are free and do not consume staff allocations. */
-export const PACKAGE_TIERS = {
-  basic: {
-    code: "basic",
-    name: "Basic",
-    monthlyPriceUsd: 15, // 10 staff × $1.50 = $15; $0.50 × 30-period convention
-    staffLimit: 10,
-    storageGb: 10,
-    description: "Essential healthcare management for small facilities",
-    features: ["patient-management", "emr", "clinical-consultations", "clinical-documentation",
-      "pharmacy-management", "laboratory-management", "imaging-diagnostics",
-      "inpatient-ward-management", "theatre-maternity", "billing-pos",
-      "staff-management", "rbac", "ai-capabilities", "advanced-analytics",
-      "operational-reports", "digital-consultations", "departmental-management"],
-    includedStorage: "10 GB",
-  },
-  standard: {
-    code: "standard",
-    name: "Standard",
-    monthlyPriceUsd: 30, // 50 staff × $0.60 = $30; benchmark price point
-    staffLimit: 50,
-    storageGb: 50,
-    description: "Recommended for growing healthcare organizations",
-    features: ["patient-management", "emr", "clinical-consultations", "clinical-documentation",
-      "pharmacy-management", "laboratory-management", "imaging-diagnostics",
-      "inpatient-ward-management", "theatre-maternity", "billing-pos",
-      "staff-management", "rbac", "ai-capabilities", "advanced-analytics",
-      "operational-reports", "digital-consultations", "departmental-management"],
-    includedStorage: "50 GB",
-  },
-  professional: {
-    code: "professional",
-    name: "Professional",
-    monthlyPriceUsd: 100, // 250 staff × $0.40 = $100; enterprise benchmark
-    staffLimit: 250,
-    storageGb: 200,
-    description: " Comprehensive platform for large healthcare networks",
-    features: ["patient-management", "emr", "clinical-consultations", "clinical-documentation",
-      "pharmacy-management", "laboratory-management", "imaging-diagnostics",
-      "inpatient-ward-management", "theatre-maternity", "billing-pos",
-      "staff-management", "rbac", "ai-capabilities", "advanced-analytics",
-      "operational-reports", "digital-consultations", "departmental-management"],
-    includedStorage: "200 GB",
-  },
-  enterprise: {
-    code: "enterprise",
-    name: "Enterprise",
-    monthlyPriceUsd: null, // Custom negotiated; contact Medveris sales
-    staffLimit: null, // Negotiated per contract
-    storageGb: null, // Configurable per contract
-    description: "Custom arrangement for enterprise healthcare organizations",
-    features: ["patient-management", "emr", "clinical-consultations", "clinical-documentation",
-      "pharmacy-management", "laboratory-management", "imaging-diagnostics",
-      "inpatient-ward-management", "theatre-maternity", "billing-pos",
-      "staff-management", "rbac", "ai-capabilities", "advanced-analytics",
-      "operational-reports", "digital-consultations", "departmental-management"],
-    includedStorage: "Configurable",
-  },
-} as const;
+/**
+ * Package tiers for checkout cards. The canonical definitions (names, UGX prices, seat limits and
+ * entitlements) live in `packages.ts`; this shaped view is kept for the existing checkout UI.
+ */
+export interface PackageTier {
+  code: PackageCode;
+  name: string;
+  monthlyPriceUgx: number;
+  staffLimit: number;
+  storageGb: number;
+  description: string;
+  features: readonly string[];
+  includedStorage: string;
+}
+
+export const PACKAGE_TIERS: Readonly<Record<PackageCode, PackageTier>> = Object.freeze(
+  Object.fromEntries(PACKAGES.map((entry) => [entry.code, {
+    code: entry.code,
+    name: entry.name,
+    monthlyPriceUgx: entry.monthlyPriceUgx,
+    staffLimit: entry.seatLimit,
+    storageGb: entry.storageGb,
+    description: `${entry.targetMarket}. ${entry.description}`,
+    features: entry.features,
+    includedStorage: `${entry.storageGb} GB`,
+  }])) as Record<PackageCode, PackageTier>,
+);
 
 /** Return the package tier for a given plan code, or undefined. */
-export function getPackageTier(code: string): (typeof PACKAGE_TIERS)[keyof typeof PACKAGE_TIERS] | undefined {
-  return PACKAGE_TIERS[code as keyof typeof PACKAGE_TIERS];
+export function getPackageTier(code: string): PackageTier | undefined {
+  return PACKAGE_TIERS[code as PackageCode];
 }
 
 /** Staff limit for a given plan code. */
-export function staffLimitForPlan(planCode: string): number | null | undefined {
-  const tier = getPackageTier(planCode);
-  return tier?.staffLimit;
+export function staffLimitForPlan(planCode: string): number | undefined {
+  return getPackageTier(planCode)?.staffLimit;
 }
 
 /** Storage in GB for a given plan code. */
-export function storageGbForPlan(planCode: string): number | null | undefined {
-  const tier = getPackageTier(planCode);
-  return tier?.storageGb;
+export function storageGbForPlan(planCode: string): number | undefined {
+  return getPackageTier(planCode)?.storageGb;
 }
 
-/** Monthly price in USD for a given plan code. */
-export function monthlyPriceUsdForPlan(planCode: string): number | null | undefined {
-  const tier = getPackageTier(planCode);
-  return tier?.monthlyPriceUsd;
+/** Published monthly package price in whole UGX, or undefined for a non-package code. */
+export function monthlyPriceUgxForPlan(planCode: string): number | undefined {
+  return getPackageTier(planCode)?.monthlyPriceUgx;
 }
 
 /** Human-readable staff limit label. */
@@ -253,6 +216,23 @@ export function planAmountUsdMinor(monthlyPriceMinor: number, interval: BillingI
   }
 }
 
+/**
+ * The published whole-shilling amount a package's fixed monthly UGX price implies for one billing
+ * interval. Daily and weekly periods use the same calendar convention as USD plan pricing and round up
+ * to a whole shilling so a period is never undercharged.
+ */
+export function planAmountUgx(monthlyPriceUgx: number, interval: BillingInterval): number {
+  if (!Number.isInteger(monthlyPriceUgx) || monthlyPriceUgx < 0) throw new DomainError("A package needs a non-negative whole-shilling monthly price");
+  switch (interval) {
+    case "daily": return Math.max(1, Math.ceil((monthlyPriceUgx * 12) / 365));
+    case "weekly": return Math.max(1, Math.ceil((monthlyPriceUgx * 12) / 52));
+    case "monthly": return monthlyPriceUgx;
+    case "quarterly": return monthlyPriceUgx * 3;
+    case "annually": return monthlyPriceUgx * 12;
+    default: throw new DomainError("Unsupported billing interval");
+  }
+}
+
 export type UgxRoundingMode = "up" | "nearest";
 
 /** How a converted UGX amount is rounded before it is disclosed and collected. */
@@ -349,12 +329,16 @@ export function checkoutDisclosure(input: {
   const usd = `USD ${(input.amountUsdMinor / 100).toFixed(2)}`;
   const rateAt = input.rateTimestamp ? ` published ${input.rateTimestamp.toISOString().slice(0, 16).replace("T", " ")} UTC` : " set by the operator";
   const localPrice = input.rateSource === "plan-local-price";
+  const publishedPrice = input.rateSource === "plan-published-price";
+  const fixedPrice = localPrice || publishedPrice;
   const unitLine = count > 1 && input.unitAmountUsdMinor
-    ? ` That is ${localPrice && input.unitAmountUgx ? `UGX ${input.unitAmountUgx.toLocaleString("en-UG")}` : `USD ${(input.unitAmountUsdMinor / 100).toFixed(2)}`} ${label.per} × ${count}.`
+    ? ` That is ${fixedPrice && input.unitAmountUgx ? `UGX ${input.unitAmountUgx.toLocaleString("en-UG")}` : `USD ${(input.unitAmountUsdMinor / 100).toFixed(2)}`} ${label.per} × ${count}.`
     : "";
   const priceLine = localPrice
     ? `You will be prompted to pay UGX ${input.amountUgx.toLocaleString("en-UG")} for ${duration}, the administrator-configured local price for this plan (list price ${usd}).${unitLine}`
-    : `You will be prompted to pay UGX ${input.amountUgx.toLocaleString("en-UG")} for ${duration}, the equivalent of ${usd} at ${input.rate.toLocaleString("en-US", { maximumFractionDigits: 4 })} UGX per USD (${input.rateSource}${rateAt}, ${input.roundingLabel ?? "rounded up to whole shillings"}).${unitLine}`;
+    : publishedPrice
+      ? `You will be prompted to pay UGX ${input.amountUgx.toLocaleString("en-UG")} for ${duration}, the published Medveris package price for this plan (reference price ${usd}).${unitLine}`
+      : `You will be prompted to pay UGX ${input.amountUgx.toLocaleString("en-UG")} for ${duration}, the equivalent of ${usd} at ${input.rate.toLocaleString("en-US", { maximumFractionDigits: 4 })} UGX per USD (${input.rateSource}${rateAt}, ${input.roundingLabel ?? "rounded up to whole shillings"}).${unitLine}`;
   return [
     input.planName
       ? `${input.planName} plan for ${duration}.`

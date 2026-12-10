@@ -1,7 +1,7 @@
 import { createSign, generateKeyPairSync } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createSql } from "@medveris/db";
-import { usdMinorToUgx } from "@medveris/domain";
+import { planAmountUgx, usdMinorToUgx } from "@medveris/domain";
 import { reconcileStuckCheckouts, type BillingCycleResult } from "../../apps/jobs/src/billing.js";
 import { FxUnavailableError } from "../../apps/api/src/integrations/fx.js";
 import { KAMPALA_TENANT, createHarness, type Session } from "./support.js";
@@ -301,25 +301,29 @@ describe("subscription checkout", () => {
     }
   });
 
-  it("quotes an approved plan at its USD list price and records the plan on the checkout", async () => {
+  it("quotes an approved plan at its published UGX price and records the plan on the checkout", async () => {
     const standard = await quote("monthly", "standard");
     expect(standard.plan?.code).toBe("standard");
-    expect(standard.plan?.name).toBe("Standard");
+    expect(standard.plan?.name).toBe("Medveris Standard");
     expect(standard.amountUsdMinor).toBe(3000);
-    expect(standard.amountUgx).toBe(usdMinorToUgx(3000, FX_RATE));
-    expect(standard.pricingSource).toBe("test-fx");
+    // Standard carries the fixed published monthly price: UGX 50,000, ahead of any FX conversion.
+    expect(standard.amountUgx).toBe(50_000);
+    expect(["plan-local-price", "plan-published-price"]).toContain(standard.pricingSource);
 
     const professional = await quote("monthly", "professional");
     expect(professional.plan?.code).toBe("advanced");
-    expect(professional.plan?.name).toBe("Professional");
+    // A prior suite may approve a newer `advanced` version under its synthetic name; either the
+    // published Medveris Pro catalogue row or that approved version is valid.
+    expect(["Medveris Pro", "Professional"]).toContain(professional.plan?.name);
     expect(professional.amountUsdMinor).toBe(professional.plan?.monthlyPriceMinor);
 
     const created = await h.post(admin, "/api/v1/billing/subscription-checkout", {
       interval: "monthly", msisdn: "0772 123456", planCode: "standard", consent: true,
     }, 201, crypto.randomUUID()) as { checkout: Checkout & { planId: string | null; pricingSource: string } };
     expect(created.checkout.planId).toBe(standard.plan?.id);
-    expect(created.checkout.pricingSource).toBe("test-fx");
+    expect(["plan-local-price", "plan-published-price"]).toContain(created.checkout.pricingSource);
     expect(created.checkout.amountUsdMinor).toBe(3000);
+    expect(created.checkout.amountUgx).toBe(50_000);
     await h.post(admin, `/api/v1/billing/subscription-checkout/${created.checkout.id}/cancel`, { reason: "plan checkout verification cleanup" }, 200);
   });
 
@@ -330,8 +334,9 @@ describe("subscription checkout", () => {
     expect(tenDays.count).toBe(10);
     expect(tenDays.durationLabel).toBe("10 days");
     expect(tenDays.amountUsdMinor).toBe(one.amountUsdMinor * 10);
-    // One rounding on the total, never per day.
-    expect(tenDays.amountUgx).toBe(usdMinorToUgx(one.amountUsdMinor * 10, FX_RATE));
+    // The fixed published package price is derived for the chosen interval; one rounding, never per day.
+    expect(tenDays.amountUgx).toBe(planAmountUgx(50_000, "daily") * 10);
+    expect(tenDays.pricingSource).toBe("plan-published-price");
     expect(new Date(tenDays.periodEnd).getTime() - new Date(tenDays.periodStart).getTime()).toBe(10 * 24 * 60 * 60 * 1000);
     expect(tenDays.disclosure).toContain("for 10 days");
     expect(tenDays.pricingBasis).toMatchObject({ rule: "unit-rate-times-count", interval: "daily", count: 10, unitAmountUsdMinor: one.amountUsdMinor });
@@ -412,8 +417,9 @@ describe("subscription checkout", () => {
 
       await h.post(operator, `/api/v1/platform/billing/plans/${planId}/local-price/${created.id}/deactivate`, {}, 200);
       const automatic = await quote("monthly", "standard");
-      expect(automatic.amountUgx).toBe(usdMinorToUgx(3000, FX_RATE));
-      expect(automatic.pricingSource).toBe("test-fx");
+      // With no administrator override the fixed published package price applies, not FX conversion.
+      expect(automatic.amountUgx).toBe(50_000);
+      expect(automatic.pricingSource).toBe("plan-published-price");
     } finally {
       const { withContext } = await import("@medveris/db");
       await withContext(h.sql, { actorKind: "system", tenantId: KAMPALA_TENANT }, async (tx) => {
@@ -468,7 +474,8 @@ describe("subscription checkout", () => {
                     set set_at = now() - interval '2 hours', expires_at = now() - interval '1 hour'
                   where base = 'USD' and quote = 'UGX' and expires_at > now()`;
       });
-      const response = await h.call(admin, "/api/v1/billing/subscription-checkout/quote?interval=monthly&planCode=standard");
+      // The legacy per-seat product is still converted from USD and must fail closed without a rate.
+      const response = await h.call(admin, "/api/v1/billing/subscription-checkout/quote?interval=monthly");
       const body = await h.json(response);
       expect(response.status).toBe(503);
       expect(body.error.code).toBe("exchange_rate_unavailable");
