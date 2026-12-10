@@ -1,4 +1,6 @@
-import { Badge, Card, DataList, EmptyState, ErrorState, LoadingState, PageHeader, Tabs } from "@medveris/ui";
+import { Badge, Button, Card, DataList, EmptyState, ErrorState, LoadingState, Notice, PageHeader, Tabs } from "@medveris/ui";
+import { api } from "../lib/api";
+import { useAction } from "../lib/useAction";
 import { useState } from "react";
 import { useQuery } from "../lib/useQuery";
 import type { AuditEventRow, PatientPortalProfile, PatientRecords } from "../lib/types";
@@ -68,8 +70,43 @@ export function PatientPortalPage() {
       {view === "appointments" ? (
         <Card title="Appointments">{!appointments.data?.appointments.length ? <EmptyState title="No appointments" description="No scheduled appointments are visible." /> : <ul>{appointments.data.appointments.map((appointment) => <li key={appointment.id}>{new Date(appointment.startAt).toLocaleString()} · {appointment.facilityName} · {appointment.reason} <Badge tone="neutral">{appointment.status}</Badge></li>)}</ul>}</Card>
       ) : null}
+      <VideoConsultations />
       <AuditPreview />
     </div>
+  );
+}
+
+interface VideoSession { id: string; facilityName: string; scheduledAt: string; status: string; canJoin: boolean; reason: string | null }
+
+/** The patient's video consultations; Join appears from 15 minutes before the appointment. */
+function VideoConsultations() {
+  const video = useQuery<{ available: boolean; sessions: VideoSession[] }>("/me/telehealth");
+  const action = useAction();
+  if (!video.data?.sessions.length) return null;
+  async function join(session: VideoSession) {
+    const tab = window.open("", "_blank");
+    const ok = await action.run(session.id, async () => {
+      const result = await api<{ media: { joinUrl: string } }>(`/me/telehealth/${session.id}/join`, { method: "POST", body: {} });
+      if (tab) { tab.opener = null; tab.location.href = result.media.joinUrl; } else window.location.assign(result.media.joinUrl);
+      return "Your video consultation opened in a new tab.";
+    });
+    if (!ok) tab?.close();
+  }
+  return (
+    <Card title="Video consultations" description="Join from 15 minutes before your appointment. You can check your camera and microphone before entering.">
+      {action.error ? <ErrorState message={action.error} /> : null}
+      {action.message ? <Notice tone="success">{action.message}</Notice> : null}
+      <ul className="mv-stack" style={{ listStyle: "none", padding: 0 }}>
+        {video.data.sessions.map((session) => (
+          <li key={session.id} className="mv-spread">
+            <span>{new Date(session.scheduledAt).toLocaleString()} · {session.facilityName} <Badge tone="neutral">{session.status}</Badge></span>
+            {session.canJoin
+              ? <Button size="sm" onClick={() => void join(session)} disabled={action.busy !== null}>Join video consultation</Button>
+              : <span className="mv-small mv-muted">{video.data!.available ? session.reason : "Video is not available yet."}</span>}
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }
 

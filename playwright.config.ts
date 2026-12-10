@@ -51,6 +51,10 @@ export default defineConfig({
       VITE_API_BASE_URL: "",
       // Test-only: enables the local dev TOTP code endpoint for E2E sign-in flows.
       DEV_SHOW_TOTP_SECRETS: "true",
+      // Video consultations run against the sandbox adapter (public Jitsi room names). Journey N
+      // intercepts the Jitsi origin, so no test ever reaches the public server.
+      FEATURE_TELEMEDICINE: "true",
+      TELEMEDICINE_MODE: "sandbox",
     },
   },
 });

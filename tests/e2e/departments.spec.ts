@@ -31,7 +31,7 @@ test("clinician can open every clinical operations workspace", async ({ page }) 
     ["Diagnostics", "Laboratory and imaging orders"],
     ["Pharmacy", "Medication, stock and administration"],
     ["Chronic & Community Care", "Care programmes"],
-    ["Virtual Care", "Remote consultation records"],
+    ["Virtual Care", "Video consultations"],
     ["IoT & Remote Monitoring", "Connected device registry"],
     ["Assistive AI", "AI job records"],
   ];
