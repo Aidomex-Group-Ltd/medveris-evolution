@@ -85,7 +85,7 @@ interface DuplicateCandidate {
   candidateFamilyName: string;
 }
 
-const ROLEOPTIONS = ["receptionist", "nurse", "midwife", "ward_manager", "clinician", "pharmacist", "laboratory", "lab_validator", "radiographer", "radiologist", "records", "hr", "finance", "auditor", "privacy_officer", "staff", "report_viewer", "unit_lead", "department_admin", "facility_admin", "owner"];
+const ROLEOPTIONS = ["receptionist", "nurse", "midwife", "ward_manager", "clinician", "medical_director", "pharmacist", "laboratory", "lab_validator", "radiographer", "radiologist", "records", "hr", "finance", "auditor", "privacy_officer", "staff", "report_viewer", "unit_lead", "department_admin", "facility_admin", "owner"];
 /** Roles limited to one department or unit; the server refuses them without a scope. */
 const SCOPED_ROLES = new Set(["department_admin", "unit_lead"]);
 

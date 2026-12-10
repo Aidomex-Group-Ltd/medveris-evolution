@@ -38,6 +38,7 @@ export const INVITABLE_FACILITY_ROLES: ReadonlySet<string> = new Set([
   "radiologist",
   "lab_validator",
   "ward_manager",
+  "medical_director",
   "privacy_officer",
   "public_health",
   "hr",

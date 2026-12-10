@@ -8,6 +8,7 @@ export const ROLES = [
   "midwife",
   "clinician",
   "specialist_clinician",
+  "medical_director",
   "diagnostic_practitioner",
   "department_lead",
   "facility_admin",
@@ -64,6 +65,8 @@ export const IMPLIED_ROLES: Readonly<Partial<Record<Role, readonly Role[]>>> = O
   ward_manager: ["nurse"],
   // Midwifery applies the nursing role to maternity care; the midwife's own role adds note signing.
   midwife: ["nurse"],
+  // The medical director is a senior clinician; clinical governance permissions are added on top.
+  medical_director: ["clinician"],
   // The primary owner of a workspace administers it; ownership adds protection against removal.
   owner: ["facility_admin"],
 });

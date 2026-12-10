@@ -25,8 +25,11 @@ import { requireStaff, withStaffActor } from "../auth/middleware.js";
 import { requestActor, requestAudit, requireRows } from "../lib/actor.js";
 import { ensureMatch, parseJson } from "../lib/http.js";
 import { writeAudit, writeOutbox } from "../lib/audit.js";
-import { ConflictError, NotFoundError, ValidationError } from "../lib/errors.js";
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../lib/errors.js";
 import type { AppEnv } from "../types.js";
+
+/** Prescribing roles: only they may create medication orders from the ward. */
+const PRESCRIBER_ROLES = ["clinician", "specialist_clinician"];
 
 export const inpatientRoutes = new Hono<AppEnv>();
 
@@ -422,7 +425,7 @@ inpatientRoutes.post("/admissions/:id/bed", async (c) => {
       values (${crypto.randomUUID()}, ${auth.activeTenant!.id}, ${id}, ${body.bedId}, ${auth.user.id}, ${now})
     `;
     await tx`update beds set status = 'occupied', status_reason = null, version = version + 1, updated_at = now() where id = ${body.bedId}`;
-    await tx`update admissions set version = version + 1, ward_id = ${bedWard[0]?.ward_id ?? null}, updated_at = now() where id = ${id}`;
+    await tx`update admissions set version = version + 1, ward_id = ${bedWard[0]?.wardId ?? null}, updated_at = now() where id = ${id}`;
     if (current[0]) {
       await tx`
         insert into bed_transfers (id, tenant_id, admission_id, from_bed_id, to_bed_id, reason, transferred_by)
@@ -581,10 +584,10 @@ inpatientRoutes.get("/admissions/:id/fluid-balance", async (c) => {
   const id = uuidSchema.parse(c.req.param("id"));
   const window = c.req.query("window") ?? "24h";
   const data = await withStaffActor(c, async (tx) => {
+    // Reading stays possible after discharge; only recording needs an active admission.
     const admission = await requireRows(await tx`
       select id, patient_id, status from admissions where id = ${id} and tenant_id = ${auth.activeTenant!.id}
     `, "Admission not found");
-    if (admission.status !== "admitted") throw new ConflictError("Fluid balance requires an active admission");
     let since = new Date();
     if (window === "24h") since.setHours(since.getHours() - 24);
     else if (window === "7d") since.setDate(since.getDate() - 7);
@@ -596,26 +599,27 @@ inpatientRoutes.get("/admissions/:id/fluid-balance", async (c) => {
        order by fe.occurred_at desc
     `;
     const totals = await tx`
-      select
-        coalesce(sum(nullif(fe.intake_ml, null)), 0) as total_intake_ml,
-        coalesce(sum(nullif(fe.output_ml, null)), 0) as total_output_ml
+      select coalesce(sum(fe.intake_ml), 0) as total_intake_ml, coalesce(sum(fe.output_ml), 0) as total_output_ml
         from fluid_balance_entries fe
        where fe.admission_id = ${id} and fe.occurred_at >= ${since}
     `;
-    const t = totals[0] ?? { total_intake_ml: 0, total_output_ml: 0 };
+    // Rows come back camelCased (postgres.camel).
+    const intake = Number(totals[0]?.totalIntakeMl ?? 0);
+    const output = Number(totals[0]?.totalOutputMl ?? 0);
     return {
+      patientId: String(admission.patientId),
       entries,
       summary: {
-        totalIntakeMl: Number(t.total_intake_ml),
-        totalOutputMl: Number(t.total_output_ml),
-        netBalanceMl: Number(t.total_intake_ml) - Number(t.total_output_ml),
+        totalIntakeMl: intake,
+        totalOutputMl: output,
+        netBalanceMl: intake - output,
         periodStart: since.toISOString(),
         periodEnd: new Date().toISOString(),
       },
     };
   });
   await withStaffActor(c, async (tx) => writeAudit(tx, c.get("deps").config, requestAudit(c, "admission.fluid_balance.read", {
-    subjectPatientId: String(data.entries[0]?.patientId ?? ""), resourceType: "FluidBalanceQuery", resourceId: id,
+    subjectPatientId: data.patientId, resourceType: "FluidBalanceQuery", resourceId: id,
   })));
   return c.json(data);
 });
@@ -658,13 +662,13 @@ inpatientRoutes.patch("/admissions/:id/tasks/:taskId/assign", async (c) => {
       select nt.id, a.patient_id, nt.status, nt.assigned_to_user_id from nursing_tasks nt join admissions a on a.id = nt.admission_id
        where nt.id = ${taskId} and nt.admission_id = ${id} and nt.tenant_id = ${auth.activeTenant!.id} for update
     `, "Nursing task not found");
-    if (!["pending", "in-progress"].includes(task.status)) throw new ConflictError("Only pending or in-progress tasks can be reassigned");
+    if (task.status !== "pending") throw new ConflictError("Only pending tasks can be reassigned");
     const member = await tx`
       select m.user_id from memberships m where m.tenant_id = ${auth.activeTenant!.id} and m.user_id = ${body.assignedToUserId} and m.status = 'active'
     `;
     if (!member[0]) throw new ValidationError("The assignee is not an active facility member");
     await tx`
-      update nursing_tasks set assigned_to_user_id = ${body.assignedToUserId}, task_type = ${body.taskType || tx`task_type`}, updated_at = now()
+      update nursing_tasks set assigned_to_user_id = ${body.assignedToUserId}, task_type = coalesce(${body.taskType ?? null}, task_type)
        where id = ${taskId}
     `;
     await writeAudit(tx, c.get("deps").config, requestAudit(c, "nursing.task.assign", {
@@ -693,11 +697,12 @@ inpatientRoutes.post("/admissions/:id/tasks/:taskId/escalate", async (c) => {
     `;
     if (!member[0]) throw new ValidationError("The escalation recipient is not an active facility member");
     await tx`
-      update nursing_tasks set escalated_to_user_id = ${body.escalatedToUserId}, escalated_at = now(), omitted_reason = ${body.reason || null} where id = ${taskId}
+      update nursing_tasks set escalated_to_user_id = ${body.escalatedToUserId}, escalated_at = now() where id = ${taskId}
     `;
+    // The escalation reason belongs to the audit trail; omitted_reason is reserved for omissions.
     await writeAudit(tx, c.get("deps").config, requestAudit(c, "nursing.task.escalate", {
       subjectPatientId: String(task.patientId), resourceType: "NursingTask", resourceId: taskId,
-      metadata: { escalatedToUserId: body.escalatedToUserId },
+      metadata: { escalatedToUserId: body.escalatedToUserId, reason: body.reason },
     }));
   });
   return c.json({ ok: true });
@@ -717,7 +722,7 @@ inpatientRoutes.post("/admissions/:id/tasks/:taskId/omit", async (c) => {
     `, "Nursing task not found");
     if (task.status !== "pending") throw new ConflictError("Only pending tasks can be omitted");
     await tx`
-      update nursing_tasks set status = 'completed', completed_by = ${auth.user.id}, completed_at = now(), omitted_reason = ${body.note} where id = ${taskId}
+      update nursing_tasks set status = 'cancelled', completed_by = ${auth.user.id}, completed_at = now(), omitted_reason = ${body.note} where id = ${taskId}
     `;
     await writeAudit(tx, c.get("deps").config, requestAudit(c, "nursing.task.omit", {
       subjectPatientId: String(task.patientId), resourceType: "NursingTask", resourceId: taskId,
@@ -758,10 +763,18 @@ inpatientRoutes.get("/admissions/:id/transfers", async (c) => {
   return c.json(data);
 });
 
-// eMAR omission capture for a medication administration.
-// The medication administration APIs live in apps/api/src/routes/pharmacy.ts;
-// this endpoint records the clinical omission reason and prevents silent
-// re-administration of the same dose.
+// Ward eMAR. Medication orders follow the same safety path as the pharmacy workflow: a prescriber
+// orders, a pharmacist reviews, the dose is dispensed, and only then may ward staff record it.
+
+async function loadActiveAdmission(tx: Parameters<Parameters<typeof withStaffActor>[1]>[0], tenantId: string, id: string, action: string) {
+  const admission = await requireRows(await tx`
+    select id, patient_id, status, encounter_id from admissions where id = ${id} and tenant_id = ${tenantId}
+  `, "Admission not found");
+  if (admission.status !== "admitted") throw new ConflictError(`${action} requires an active admission`);
+  return admission;
+}
+
+// Correct a recorded dose to "omitted" (entered against the wrong time or not actually given).
 inpatientRoutes.post("/admissions/:id/administrations/:administrationId/omit", async (c) => {
   requireStaff(c);
   assertWardAccess(requestActor(c));
@@ -770,70 +783,56 @@ inpatientRoutes.post("/admissions/:id/administrations/:administrationId/omit", a
   const administrationId = uuidSchema.parse(c.req.param("administrationId"));
   const body = await parseJson(c, administrationOmissionSchema);
   await withStaffActor(c, async (tx) => {
+    const admission = await requireRows(await tx`
+      select id, patient_id from admissions where id = ${id} and tenant_id = ${auth.activeTenant!.id}
+    `, "Admission not found");
     const administration = await requireRows(await tx`
-      select ma.id, ma.tenant_id, ma.order_id, ma.status, ma.created_at, p.id as patient_id
-        from medication_administrations ma
-        join medication_orders mo on mo.id = ma.order_id
-        join patients p on p.id = mo.patient_id
-       where ma.id = ${administrationId} and ma.tenant_id = ${auth.activeTenant!.id}
+      select id, patient_id, status from medication_administrations
+       where id = ${administrationId} and tenant_id = ${auth.activeTenant!.id} for update
     `, "Medication administration not found");
-    if (String(administration.tenant_id) !== String(auth.activeTenant!.id)) throw new ValidationError("Unknown administration");
-    if (administration.status !== "administered") throw new ConflictError("Only an administered dose can be marked omitted");
-    if (String(administration.patient_id) !== c.req.param("id")) {
-      // The route key is the admission id; confirm the administration belongs
-      // to the same patient as the admission.
-      const admission = await tx`
-        select id from admissions where id = ${id} and tenant_id = ${auth.activeTenant!.id} and patient_id = ${administration.patient_id}
-      `;
-      if (!admission[0]) throw new NotFoundError("Admission not found");
-    }
-    if (body.expectedVersion && body.expectedVersion !== administration.created_at.getTime() / 1000) {
-      throw new ConflictError("The administration version has changed");
-    }
-    await tx`
-      update medication_administrations set status = 'omitted', reason = ${body.reason}, idempotency_key = ${body.expectedVersion ? String(body.expectedVersion) : null} where id = ${administrationId}
-    `;
+    if (String(administration.patientId) !== String(admission.patientId)) throw new NotFoundError("Medication administration not found");
+    if (administration.status !== "administered") throw new ConflictError("Only an administered dose can be corrected to omitted");
+    await tx`update medication_administrations set status = 'omitted', reason = ${body.reason} where id = ${administrationId}`;
     await writeAudit(tx, c.get("deps").config, requestAudit(c, "medication.administration.omit", {
-      subjectPatientId: String(administration.patient_id), resourceType: "MedicationAdministration", resourceId: administrationId,
-      metadata: { omitted: true },
+      subjectPatientId: String(admission.patientId), resourceType: "MedicationAdministration", resourceId: administrationId,
+      metadata: { reason: body.reason },
     }));
   });
   return c.json({ ok: true });
 });
 
-// Lightweight medication schedule + administration record for the ward eMAR.
-// These are convenience endpoints layered on the existing prescribing/administration
-// tables so the ward page can record schedule-driven administration without
-// rebuilding the pharmacy workflow.
+// A prescriber schedules a medicine for an admitted patient. The order enters pharmacist review.
 inpatientRoutes.post("/admissions/:id/medication-schedules", async (c) => {
   requireStaff(c);
   assertWardAccess(requestActor(c));
+  if (!requestActor(c).roles.some((role) => PRESCRIBER_ROLES.includes(role))) {
+    throw new ForbiddenError("Only prescribers can schedule medication; nurses record doses against an existing order");
+  }
   const auth = c.get("auth")!;
   const id = uuidSchema.parse(c.req.param("id"));
   const body = await parseJson(c, medicationScheduleSchema);
-  await withStaffActor(c, async (tx) => {
-    const admission = await requireRows(await tx`
-      select id, patient_id, status, encounter_id from admissions where id = ${id} and tenant_id = ${auth.activeTenant!.id}
-    `, "Admission not found");
-    if (admission.status !== "admitted") throw new ConflictError("Medication schedules require an active admission");
-    const medicine = await tx`
+  const orderId = crypto.randomUUID();
+  const patientId = await withStaffActor(c, async (tx) => {
+    const admission = await loadActiveAdmission(tx, auth.activeTenant!.id, id, "Medication scheduling");
+    if (!admission.encounterId) throw new ConflictError("The admission has no encounter to order against");
+    await requireRows(await tx`
       select id from medicines where id = ${body.medicineId} and tenant_id = ${auth.activeTenant!.id}
-    `;
-    if (!medicine[0]) throw new NotFoundError("Medicine not found");
-    const orderId = crypto.randomUUID();
+    `, "Medicine not found");
     await tx`
-      insert into medication_orders (id, tenant_id, patient_id, encounter_id, medicine_id, dose_text, route, frequency, duration_days, status)
-      values (${orderId}, ${auth.activeTenant!.id}, ${admission.patientId}, ${admission.encounter_id}, ${body.medicineId}, ${body.doseText}, ${body.route}, ${body.frequency}, ${body.durationDays ?? null}, 'active')
+      insert into medication_orders (id, tenant_id, patient_id, encounter_id, medicine_id, dose_text, route, frequency, duration_days, status, ordered_by)
+      values (${orderId}, ${auth.activeTenant!.id}, ${admission.patientId}, ${admission.encounterId}, ${body.medicineId}, ${body.doseText},
+        ${body.route}, ${body.frequency}, ${body.durationDays ?? null}, 'pending-review', ${auth.user.id})
     `;
     await writeAudit(tx, c.get("deps").config, requestAudit(c, "medication.schedule.create", {
       subjectPatientId: String(admission.patientId), resourceType: "MedicationOrder", resourceId: orderId,
-      metadata: { medicineId: body.medicineId, route: body.route, frequency: body.frequency },
+      metadata: { admissionId: id, medicineId: body.medicineId, route: body.route, frequency: body.frequency },
     }));
-    // Return the created order plus a transient schedule id the ward eMAR can reference.
-    return c.json({ ok: true, order: { id: orderId, medicineId: body.medicineId } }, 201);
+    return String(admission.patientId);
   });
+  return c.json({ ok: true, order: { id: orderId, patientId, medicineId: body.medicineId, status: "pending-review" } }, 201);
 });
 
+// Record a ward dose: given, refused, held or omitted, against an approved and dispensed order.
 inpatientRoutes.post("/admissions/:id/administrations", async (c) => {
   requireStaff(c);
   assertWardAccess(requestActor(c));
@@ -842,44 +841,69 @@ inpatientRoutes.post("/admissions/:id/administrations", async (c) => {
   const body = await parseJson(c, medicationAdministrationSchema);
   const administrationId = crypto.randomUUID();
   await withStaffActor(c, async (tx) => {
-    const admission = await requireRows(await tx`
-      select id, patient_id, status, encounter_id from admissions where id = ${id} and tenant_id = ${auth.activeTenant!.id}
-    `, "Admission not found");
-    if (admission.status !== "admitted") throw new ConflictError("Medication administration requires an active admission");
-    let orderId = body.orderId ?? null;
-    if (!orderId) {
-      // Create an ad-hoc order for schedule-driven administration when the caller
-      // supplies a medicine id instead of an existing order id.
-      if (!body.medicineId) throw new ValidationError("Provide either an existing order id or a medicine id for ad-hoc administration");
-      if (!body.route) throw new ValidationError("Ad-hoc administration requires the administration route");
-      const medicine = await tx`
-        select id from medicines where id = ${body.medicineId} and tenant_id = ${auth.activeTenant!.id}
+    const admission = await loadActiveAdmission(tx, auth.activeTenant!.id, id, "Medication administration");
+    const order = await requireRows(await tx`
+      select id, patient_id, status from medication_orders where id = ${body.orderId} and tenant_id = ${auth.activeTenant!.id} for update
+    `, "Medication order not found");
+    if (String(order.patientId) !== String(admission.patientId)) throw new ValidationError("The selected order does not belong to this patient");
+    if (!["approved", "active"].includes(String(order.status))) throw new ConflictError("The order must be approved by pharmacy before a dose is recorded");
+    if (body.status === "administered") {
+      const dispensed = await tx`select 1 from dispenses where order_id = ${body.orderId}`;
+      if (!dispensed[0]) throw new ConflictError("The medicine must be dispensed before a dose is given");
+    }
+    if (body.witnessedBy) {
+      const witness = await tx`
+        select 1 from memberships where tenant_id = ${auth.activeTenant!.id} and user_id = ${body.witnessedBy} and status = 'active'
       `;
-      if (!medicine[0]) throw new NotFoundError("Medicine not found");
-      orderId = crypto.randomUUID();
-      await tx`
-        insert into medication_orders (id, tenant_id, patient_id, encounter_id, medicine_id, dose_text, route, frequency, status)
-        values (${orderId}, ${auth.activeTenant!.id}, ${admission.patientId}, ${admission.encounter_id}, ${body.medicineId}, ${body.doseText}, ${body.route}, ${body.frequency ?? 'as-ordered'}, 'active')
-      `;
-    } else {
-      const order = await tx`
-        select id, patient_id from medication_orders where id = ${orderId} and tenant_id = ${auth.activeTenant!.id}
-      `;
-      if (!order[0]) throw new NotFoundError("Medication order not found");
-      if (String(order[0].patient_id) !== String(admission.patientId)) throw new ValidationError("The selected order does not belong to this patient");
+      if (!witness[0]) throw new ValidationError("The witness is not an active facility member");
     }
     const existing = await tx`
-      select id from medication_administrations where tenant_id = ${auth.activeTenant!.id} and order_id = ${orderId} and administered_at = ${new Date(body.administeredAt)} and dose_text = ${body.doseText}
+      select id from medication_administrations
+       where tenant_id = ${auth.activeTenant!.id} and order_id = ${body.orderId} and administered_at = ${new Date(body.administeredAt)} and dose_text = ${body.doseText}
     `;
     if (existing.length) throw new ConflictError("A matching administration already exists for this dose and time");
     await tx`
-      insert into medication_administrations (id, tenant_id, order_id, dose_text, administered_at, site, notes, status, witnessed_by, idempotency_key)
-      values (${administrationId}, ${auth.activeTenant!.id}, ${orderId}, ${body.doseText}, ${new Date(body.administeredAt)}, ${body.site || null}, ${body.notes || null}, ${body.status}, ${body.witnessBy || null}, ${crypto.randomUUID()})
+      insert into medication_administrations (id, tenant_id, order_id, patient_id, dose_text, administered_at, site, notes, status, reason, witnessed_by, administered_by)
+      values (${administrationId}, ${auth.activeTenant!.id}, ${body.orderId}, ${admission.patientId}, ${body.doseText}, ${new Date(body.administeredAt)},
+        ${body.site || null}, ${body.notes || null}, ${body.status}, ${body.reason || null}, ${body.witnessedBy ?? null}, ${auth.user.id})
     `;
-    await writeAudit(tx, c.get("deps").config, requestAudit(c, "medication.administration.create", {
+    await writeAudit(tx, c.get("deps").config, requestAudit(c, `medication.administer.${body.status}`, {
       subjectPatientId: String(admission.patientId), resourceType: "MedicationAdministration", resourceId: administrationId,
-      metadata: { orderId, status: body.status, doseText: body.doseText },
+      metadata: { admissionId: id, orderId: body.orderId, witnessed: Boolean(body.witnessedBy) },
     }));
   });
   return c.json({ ok: true, administration: { id: administrationId } }, 201);
+});
+
+// The admission's medication record: orders for this stay's encounter and every recorded dose.
+inpatientRoutes.get("/admissions/:id/medications", async (c) => {
+  requireStaff(c);
+  assertWardAccess(requestActor(c));
+  const auth = c.get("auth")!;
+  const id = uuidSchema.parse(c.req.param("id"));
+  const data = await withStaffActor(c, async (tx) => {
+    const admission = await requireRows(await tx`
+      select id, patient_id, encounter_id from admissions where id = ${id} and tenant_id = ${auth.activeTenant!.id}
+    `, "Admission not found");
+    const orders = await tx`
+      select mo.id, mo.medicine_id, m.name as medicine_name, m.strength, m.form, mo.dose_text, mo.route, mo.frequency,
+             mo.duration_days, mo.status, mo.created_at, exists (select 1 from dispenses d where d.order_id = mo.id) as dispensed
+        from medication_orders mo join medicines m on m.id = mo.medicine_id
+       where mo.tenant_id = ${auth.activeTenant!.id} and mo.patient_id = ${admission.patientId} and mo.encounter_id = ${admission.encounterId}
+       order by mo.created_at desc
+    `;
+    const administrations = await tx`
+      select ma.id, ma.order_id, ma.dose_text, ma.administered_at, ma.status, ma.reason, ma.site, ma.notes,
+             u.display_name as administered_by_name
+        from medication_administrations ma join users u on u.id = ma.administered_by
+       where ma.tenant_id = ${auth.activeTenant!.id} and ma.patient_id = ${admission.patientId}
+         and ma.order_id in (select id from medication_orders where encounter_id = ${admission.encounterId})
+       order by ma.administered_at desc
+    `;
+    return { patientId: String(admission.patientId), orders, administrations };
+  });
+  await withStaffActor(c, async (tx) => writeAudit(tx, c.get("deps").config, requestAudit(c, "admission.medications.read", {
+    subjectPatientId: data.patientId, resourceType: "MedicationSummary", resourceId: id,
+  })));
+  return c.json({ orders: data.orders, administrations: data.administrations });
 });

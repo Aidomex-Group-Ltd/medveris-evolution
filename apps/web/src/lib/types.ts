@@ -19,6 +19,7 @@ export type Role =
   | "radiologist"
   | "lab_validator"
   | "ward_manager"
+  | "medical_director"
   | "privacy_officer"
   | "public_health"
   | "hr"
