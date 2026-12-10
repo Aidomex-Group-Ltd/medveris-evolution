@@ -27,7 +27,9 @@ interface EntitlementRoute {
 const ENTITLEMENT_ROUTES: readonly EntitlementRoute[] = [
   { entitlement: "advanced-diagnostics", label: "Radiology and imaging reporting", pattern: /^\/api\/v1\/radiology(?:\/|$)/ },
   { entitlement: "units-configurable", label: "Departmental request workflows", pattern: /^\/api\/v1\/department-requests(?:\/|$)/ },
-  { entitlement: "finance-expanded", label: "Financial clearance and payment plans", pattern: /^\/api\/v1\/finance-clearance(?:\/|$)/ },
+  // Payment plans and insurer pre-authorizations (WS4 finance-clearance.ts). Emergency financial exceptions
+  // (/patients/:id/financial-exceptions, /financial-exceptions/:id/revoke) are care continuity and stay ungated.
+  { entitlement: "finance-expanded", label: "Payment plans and insurance authorizations", pattern: /^\/api\/v1\/(?:patients\/[^/]+\/)?(?:payment-plans|insurance-authorizations)(?:\/|$)/ },
   { entitlement: "hospital-workflows", label: "Hospital operations management", pattern: /^\/api\/v1\/operations(?:\/|$)/ },
 ];
 

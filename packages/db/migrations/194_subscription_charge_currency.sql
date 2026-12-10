@@ -47,7 +47,7 @@ ALTER TABLE subscription_payments
     CHECK (charge_refunded_minor >= 0);
 
 -- One-time backfill of historical rows: the amount actually charged equalled the USD reference.
--- FORCE ROW LEVEL SECURITY is lifted for this transaction only, following migration 189's pattern.
+-- FORCE ROW LEVEL SECURITY is lifted for this transaction only, following migration 192's pattern.
 ALTER TABLE subscription_invoices NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE subscription_invoice_lines NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE subscription_payments NO FORCE ROW LEVEL SECURITY;
@@ -73,7 +73,7 @@ ALTER TABLE subscription_payments FORCE ROW LEVEL SECURITY;
 ALTER TABLE subscription_consents FORCE ROW LEVEL SECURITY;
 
 -- ---------------------------------------------------------------- published price integrity
--- The three commercial catalogue rows always carry a published fixed price (migration 190 sets it on
+-- The three commercial catalogue rows always carry a published fixed price (migration 193 sets it on
 -- every existing basic/standard/advanced row). No NOT NULL constraint is added because operators may
 -- create additional versioned plan rows with negotiated USD pricing; those keep the documented FX
 -- fallback, while a catalogue package always prices from its published UGX amount. Migration and

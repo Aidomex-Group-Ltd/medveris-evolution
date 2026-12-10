@@ -1,17 +1,17 @@
 /**
- * Isolated rehearsal for migrations 189-192 (package restructuring -> charge
+ * Isolated rehearsal for migrations 192-195 (package restructuring -> charge
  * currency -> UGX single source) against representative pre-existing data.
  *
- * Creates a throwaway database, migrates it only up to 188, seeds billing
- * history exactly as it existed before 189 (USD invoices, payments, consents,
+ * Creates a throwaway database, migrates it only up to 191, seeds billing
+ * history exactly as it existed before 192 (USD invoices, payments, consents,
  * a 7-day trial, a divergent administrator local price), snapshots it, then
- * applies 189-192 one migration at a time and reconciles before/after.
+ * applies 192-195 one migration at a time and reconciles before/after.
  *
- * Safety: the target database name must match medveris_rehearsal189_<pid>;
+ * Safety: the target database name must match medveris_rehearsal192_<pid>;
  * it never touches medveris_test, medveris_dev, staging or production. The
  * database is dropped at the end (pass --keep to inspect it afterwards).
  *
- * Usage:  npx tsx scripts/rehearse-189-192.ts [--keep]
+ * Usage:  npx tsx scripts/rehearse-192-195.ts [--keep]
  *         (reads PGADMIN_URL / MIGRATION_DATABASE_URL from .env.test or .env)
  */
 import { createHash } from "node:crypto";
@@ -33,8 +33,8 @@ const ADMIN_URL = process.env.PGADMIN_URL ?? "postgres://postgres:postgres@local
 const MIGRATION_URL_RAW = process.env.MIGRATION_DATABASE_URL;
 if (!MIGRATION_URL_RAW) throw new Error("MIGRATION_DATABASE_URL is required (see .env.test)");
 
-const DB_NAME = `medveris_rehearsal189_${process.pid}`;
-if (!/^medveris_rehearsal189_\d+$/.test(DB_NAME)) throw new Error(`Unsafe rehearsal database name: ${DB_NAME}`);
+const DB_NAME = `medveris_rehearsal192_${process.pid}`;
+if (!/^medveris_rehearsal192_\d+$/.test(DB_NAME)) throw new Error(`Unsafe rehearsal database name: ${DB_NAME}`);
 const keep = process.argv.includes("--keep");
 
 function withDatabase(url: string, db: string): string {
@@ -77,15 +77,15 @@ const evidence: Record<string, unknown> = { database: DB_NAME, migrations: [] };
 
 try {
   const migrations = await loadMigrations();
-  const upto188 = migrations.filter((m) => Number(/^(\d+)/.exec(m.version)?.[1] ?? 0) <= 188);
-  const target189to192 = migrations.filter((m) => {
+  const upto191 = migrations.filter((m) => Number(/^(\d+)/.exec(m.version)?.[1] ?? 0) <= 191);
+  const target192to195 = migrations.filter((m) => {
     const n = Number(/^(\d+)/.exec(m.version)?.[1] ?? 0);
-    return n >= 189 && n <= 192;
+    return n >= 192 && n <= 195;
   });
-  if (target189to192.length !== 4) throw new Error(`expected migrations 189-192, found ${target189to192.map((m) => m.version).join(", ")}`);
+  if (target192to195.length !== 4) throw new Error(`expected migrations 192-195, found ${target192to195.map((m) => m.version).join(", ")}`);
 
   await ensureMigrationTable(client);
-  for (const migration of upto188) {
+  for (const migration of upto191) {
     await client.query("begin");
     try {
       await applyMigration(client, migration);
@@ -95,11 +95,11 @@ try {
       throw new Error(`baseline migration failed: ${migration.version}: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
-  console.log(`baseline: applied ${upto188.length} migrations up to 188`);
-  const pre189PlanNums = migrations.filter((m) => Number(/^(\d+)/.exec(m.version)?.[1] ?? 0) > 188).map((m) => m.version);
-  evidence.pre189Pending = pre189PlanNums;
+  console.log(`baseline: applied ${upto191.length} migrations up to 191`);
+  const pre192PlanNums = migrations.filter((m) => Number(/^(\d+)/.exec(m.version)?.[1] ?? 0) > 191).map((m) => m.version);
+  evidence.pre192Pending = pre192PlanNums;
 
-  // ---------------------------------------------------------- seed pre-189 data
+  // ---------------------------------------------------------- seed pre-192 data
   const tenantId = "d0000000-0000-4000-8000-000000000001";
   const tenant2Id = "d0000000-0000-4000-8000-000000000002";
   const userId = "e0000000-0000-4000-8000-000000000001";
@@ -232,7 +232,7 @@ try {
     await client.query("alter table subscription_plan_local_prices no force row level security");
     await client.query(
       `insert into subscription_plan_local_prices (id, plan_id, billing_interval, base_currency, base_price_minor, currency, local_price_minor, pricing_source, active, note)
-       select gen_random_uuid(), p.id, 'monthly', 'USD', p.monthly_price_minor, 'UGX', 999999, 'manual', true, 'Rehearsal divergent local price (must be deactivated by 192)'
+       select gen_random_uuid(), p.id, 'monthly', 'USD', p.monthly_price_minor, 'UGX', 999999, 'manual', true, 'Rehearsal divergent local price (must be deactivated by 195)'
          from subscription_plans p where p.code='standard' and p.status='approved' order by p.version desc limit 1`,
     );
     await client.query("alter table subscription_plan_local_prices force row level security");
@@ -292,11 +292,11 @@ try {
     };
   }
 
-  const before = await snapshot("before-189");
+  const before = await snapshot("before-192");
   console.log("BEFORE", JSON.stringify(before, null, 1));
 
-  // ---------------------------------------------------------- apply 189-192
-  for (const migration of target189to192) {
+  // ---------------------------------------------------------- apply 192-195
+  for (const migration of target192to195) {
     await client.query("begin");
     try {
       await applyMigration(client, migration);
@@ -309,7 +309,7 @@ try {
     }
   }
 
-  const after = await snapshot("after-192");
+  const after = await snapshot("after-195");
   console.log("AFTER", JSON.stringify(after, null, 1));
   evidence.before = before;
   evidence.after = after;
@@ -321,8 +321,8 @@ try {
     && a.consents === b.consents && a.invoices === b.invoices && a.invoice_lines === b.invoice_lines
     && a.payments === b.payments && a.checkouts === b.checkouts,
     JSON.stringify({ before: b, after: a }));
-  check("189 added restructuring events (3 subscriptions)", after.counts.events >= before.counts.events + 3, `events ${before.counts.events} -> ${after.counts.events}`);
-  check("189 notified non-cancelled accounts (3)", after.counts.notifications >= before.counts.notifications + 3, `notifications ${before.counts.notifications} -> ${after.counts.notifications}`);
+  check("192 added restructuring events (3 subscriptions)", after.counts.events >= before.counts.events + 3, `events ${before.counts.events} -> ${after.counts.events}`);
+  check("192 notified non-cancelled accounts (3)", after.counts.notifications >= before.counts.notifications + 3, `notifications ${before.counts.notifications} -> ${after.counts.notifications}`);
   check("invoice USD hash unchanged", after.invoiceHash === before.invoiceHash);
   check("invoice-line USD hash unchanged", after.lineHash === before.lineHash);
   check("payment USD/refund hash unchanged", after.paymentHash === before.paymentHash);
@@ -344,7 +344,7 @@ try {
   const trialEvent = (await reader.query("select count(*)::int as n from subscription_events where subscription_id=$1 and event='trial-extended'", [subB])).rows[0].n;
   check("trial-extended event recorded", trialEvent === 1, `count=${trialEvent}`);
 
-  // Canonical catalogue + single source (192).
+  // Canonical catalogue + single source (195).
   const canon = (await reader.query(
     "select code, monthly_price_ugx, status from subscription_plans where code in ('basic','standard','advanced') and status='approved'",
   )).rows as Array<{ code: string; monthly_price_ugx: string | number; status: string }>;
@@ -357,10 +357,10 @@ try {
   const activeLocal = (await reader.query(
     "select count(*)::int as n from subscription_plan_local_prices l join subscription_plans p on p.id=l.plan_id where p.code in ('basic','standard','advanced') and l.active",
   )).rows[0].n;
-  check("no active local price can override a package (192)", activeLocal === 0, `active=${activeLocal}`);
+  check("no active local price can override a package (195)", activeLocal === 0, `active=${activeLocal}`);
   const allLocal = (await reader.query("select local_price_minor, active from subscription_plan_local_prices")).rows;
-  // 189 also inserts the canonical published prices (20000/50000/100000) as local
-  // prices for basic/standard/advanced; 192 then deactivates every package local
+  // 192 also inserts the canonical published prices (20000/50000/100000) as local
+  // prices for basic/standard/advanced; 195 then deactivates every package local
   // price. The divergent 999999 rehearsal row must simply survive, inactive.
   check("divergent local-price row retained but inactive", allLocal.some((r: { local_price_minor: unknown; active: boolean }) => Number(r.local_price_minor) === 999999 && r.active === false) && allLocal.every((r: { active: boolean }) => r.active === false), JSON.stringify(allLocal));
   const seats = (await reader.query(
@@ -369,17 +369,17 @@ try {
   check("seat limits 4/10/30", seats.length === 3 && seats.every((r: { code: string; included_quantity: string }) =>
     Number(r.included_quantity) === ({ basic: 4, standard: 10, advanced: 30 } as Record<string, number>)[r.code]), JSON.stringify(seats));
 
-  // Charge-currency backfill (191): history stays USD, charge equals reference.
+  // Charge-currency backfill (194): history stays USD, charge equals reference.
   const chargeCheck = (await reader.query(`select
     (select count(*)::int from subscription_invoices where charge_currency <> 'USD' or charge_amount_minor is distinct from total_minor) as bad_inv,
     (select count(*)::int from subscription_invoice_lines where charge_amount_minor is distinct from amount_minor) as bad_lines,
     (select count(*)::int from subscription_payments where charge_currency <> 'USD' or charge_amount_minor is distinct from amount_minor or charge_refunded_minor is distinct from refunded_minor) as bad_pay,
     (select count(*)::int from subscription_consents where charge_currency <> 'USD') as bad_consent_currency`)).rows[0];
-  check("191 backfill: historical charge = USD reference everywhere",
+  check("194 backfill: historical charge = USD reference everywhere",
     chargeCheck.bad_inv === 0 && chargeCheck.bad_lines === 0 && chargeCheck.bad_pay === 0 && chargeCheck.bad_consent_currency === 0,
     JSON.stringify(chargeCheck));
 
-  // Constraint enforcement: 192 must reject a divergent package price. Run the
+  // Constraint enforcement: 195 must reject a divergent package price. Run the
   // destructive probe on the admin connection inside a transaction that is always
   // rolled back, so forced RLS and the guard trigger are restored exactly.
   let rejected = false;
@@ -392,10 +392,10 @@ try {
   await reader.query("rollback").catch(() => undefined);
   // The failed update above ran outside a transaction block; verify price still canonical regardless.
   const stdPrice = (await reader.query("select monthly_price_ugx from subscription_plans where code='standard' and status='approved'")).rows[0];
-  check("192 CHECK rejects divergent package price", rejected && Number(stdPrice.monthly_price_ugx) === 50000, `rejected=${rejected} price=${stdPrice.monthly_price_ugx}`);
+  check("195 CHECK rejects divergent package price", rejected && Number(stdPrice.monthly_price_ugx) === 50000, `rejected=${rejected} price=${stdPrice.monthly_price_ugx}`);
 
   const problems = await schemaIntegrityProblems(client);
-  check("schema integrity clean after 189-192", problems.length === 0, problems.join("; "));
+  check("schema integrity clean after 192-195", problems.length === 0, problems.join("; "));
 
   evidence.result = failures.length ? "FAIL" : "PASS";
   evidence.failures = failures;
@@ -421,4 +421,4 @@ if (failures.length) {
   console.error(`\nREHEARSAL FAILED (${failures.length}): ${failures.join("; ")}`);
   process.exit(1);
 }
-console.log("\nREHEARSAL PASSED: migrations 189-192 preserve representative USD history and enforce the canonical UGX catalogue.");
+console.log("\nREHEARSAL PASSED: migrations 192-195 preserve representative USD history and enforce the canonical UGX catalogue.");
