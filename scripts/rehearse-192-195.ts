@@ -73,7 +73,7 @@ const client = await connect(MIGRATION_URL);
 // seeded tenant rows, which produced vacuously-empty snapshots. Migrations
 // themselves always run as the migrator, exactly like production deploys.
 const reader = await connect(withDatabase(ADMIN_URL, DB_NAME));
-const evidence: Record<string, unknown> = { database: DB_NAME, migrations: [] };
+const evidence: Record<string, unknown> & { migrations: string[] } = { database: DB_NAME, migrations: [] };
 
 try {
   const migrations = await loadMigrations();
