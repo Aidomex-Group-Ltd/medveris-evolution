@@ -1223,3 +1223,27 @@ html {
   font-size: 0.85em;
   font-variant-numeric: tabular-nums;
 }
+
+/* Package cards: three across on wide screens, one column on narrow screens.
+   This class was used by PricingPage but never defined, so cards stacked
+   full-width (block) at every viewport and the featured card lost its row. */
+.pricing-grid {
+  display: grid;
+  gap: clamp(16px, 2vw, 24px);
+}
+
+.pricing-grid--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 1080px) {
+  .pricing-grid--3 {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .pricing-grid--3 {
+    grid-template-columns: 1fr;
+  }
+}

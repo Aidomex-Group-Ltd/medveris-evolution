@@ -3348,7 +3348,7 @@ export const billingIntervalSchema = z.enum(["daily", "weekly", "monthly", "quar
 
 export const mobileNetworkSchema = z.enum(["mtn", "airtel"]);
 
-export const subscriptionPlanCodeSchema = z.enum(["basic", "standard", "advanced", "professional", "enterprise"]);
+export const subscriptionPlanCodeSchema = z.enum(["basic", "standard", "advanced", "professional"]);
 
 /**
  * How many intervals to pay for (spec §8: N days, weeks, months or years). Optional so existing
@@ -3359,9 +3359,9 @@ export const billingIntervalCountSchema = z.coerce.number().int().min(1).max(366
 export const subscriptionCheckoutQuoteSchema = z.object({
   interval: billingIntervalSchema,
   count: billingIntervalCountSchema,
-  /** The approved plan chosen by the customer; omitted for the legacy per-seat product. */
+  /** The commercial package chosen by the customer. Omitted requests are refused server-side. */
   planCode: subscriptionPlanCodeSchema.optional(),
-});
+}).strict();
 
 export const subscriptionCheckoutSchema = z.object({
   interval: billingIntervalSchema,
@@ -3372,7 +3372,7 @@ export const subscriptionCheckoutSchema = z.object({
   planCode: subscriptionPlanCodeSchema.optional(),
   /** The customer read the amount, period and manual-renewal terms beside the payment action. */
   consent: z.literal(true),
-});
+}).strict();
 
 export const subscriptionCheckoutCancelSchema = z.object({
   reason: z.string().trim().min(3).max(500),

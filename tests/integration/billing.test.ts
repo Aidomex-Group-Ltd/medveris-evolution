@@ -77,7 +77,7 @@ beforeAll(async () => {
 });
 
 describe("trial and subscription lifecycle", () => {
-  it("provisions a seven-day trial for a new independent workspace", async () => {
+  it("provisions a fourteen-day trial for a new independent workspace", async () => {
     const status = await get(owner, "/api/v1/billing/status");
     expect(status.enforcement).toBe("enforce");
     expect(status.accessMode).toBe("full");
@@ -87,7 +87,7 @@ describe("trial and subscription lifecycle", () => {
     expect(overview.account).toMatchObject({ id: billingAccountId, kind: "independent-facility", canManage: true });
     expect(overview.account.workspaces.map((row: any) => row.id)).toEqual([workspaceId]);
     expect(overview.subscription).toMatchObject({ status: "trialing", plan: { code: "trial", monthlyPriceMinor: 0 } });
-    expect(overview.subscription.trialDaysRemaining).toBe(7);
+    expect(overview.subscription.trialDaysRemaining).toBe(14);
   });
 
   it("drafts and approves a plan version before it can be chosen", async () => {
@@ -113,7 +113,7 @@ describe("trial and subscription lifecycle", () => {
     const quoted = await h.post(owner, "/api/v1/billing/subscription/quote", { planId: advancedPlanId }, 200);
     approvedPlanId = quoted.quote.plan.id;
     expect(quoted.quote).toMatchObject({ change: "start", effective: "trial-end", firstChargeMinor: 2000, prorationMinor: 0, plan: { code: "advanced", monthlyPriceMinor: 2000 } });
-    expect(quoted.quote.disclosure).toContain("Professional");
+    expect(quoted.quote.disclosure).toContain("Medveris Pro");
 
     const plans = await get(operator, "/api/v1/platform/billing/plans");
     expect(plans.plans.filter((plan: any) => plan.code === "advanced").map((plan: any) => plan.status)).toContain("approved");
@@ -133,7 +133,14 @@ describe("trial and subscription lifecycle", () => {
 
   it("starts the Basic plan, invoices a month and activates it on payment", async () => {
     const quoted = await h.post(owner, "/api/v1/billing/subscription/quote", { planId: BASIC_PLAN_ID }, 200);
-    expect(quoted.quote).toMatchObject({ change: "start", effective: "now", firstChargeMinor: 1500, plan: { code: "basic", monthlyPriceMinor: 1500 } });
+    // The customer is charged the published UGX package price; the USD amount stays the internal reference.
+    expect(quoted.quote).toMatchObject({
+      change: "start", effective: "now",
+      chargeCurrency: "UGX", monthlyChargeMinor: 20000, chargeFirstChargeMinor: 20000,
+      firstChargeMinor: 1500, plan: { code: "basic", monthlyPriceMinor: 1500, monthlyPriceUgx: 20000 },
+    });
+    expect(quoted.quote.disclosure).toContain("UGX 20,000");
+    expect(quoted.quote.disclosure).not.toContain("USD");
 
     const stale = await h.call(owner, "/api/v1/billing/subscription/accept", {
       method: "POST", body: JSON.stringify({ planId: BASIC_PLAN_ID, disclosureDigest: "0".repeat(64), accept: true }),
@@ -143,17 +150,18 @@ describe("trial and subscription lifecycle", () => {
     const accepted = await h.post(owner, "/api/v1/billing/subscription/accept", {
       planId: BASIC_PLAN_ID, disclosureDigest: quoted.quote.disclosureDigest, accept: true,
     }, 201);
-    expect(accepted.invoice).toMatchObject({ totalMinor: 1500 });
+    // The invoice is issued for the amount actually charged (UGX 20,000), not the USD reference.
+    expect(accepted.invoice).toMatchObject({ totalMinor: 20000 });
     expect((await get(owner, "/api/v1/billing/status")).billing.status).toBe("pending_payment");
 
     const invoiceId = accepted.invoice.id;
     const invoice = await get(operator, `/api/v1/platform/billing/invoices/${invoiceId}`);
-    expect(invoice.invoice).toMatchObject({ status: "open" });
-    expect(Number(invoice.invoice.totalMinor)).toBe(1500);
+    expect(invoice.invoice).toMatchObject({ status: "open", chargeCurrency: "UGX", chargeAmountMinor: 20000 });
+    expect(Number(invoice.invoice.totalMinor)).toBe(1500); // USD reference retained for history
     const payment = await h.post(operator, `/api/v1/platform/billing/invoices/${invoiceId}/payments`, {
-      amount: "15.00", method: "bank-transfer", status: "succeeded", reference: `BANK-${run}`,
+      amount: "20000", method: "bank-transfer", status: "succeeded", reference: `BANK-${run}`,
     }, 201, `sub-payment-${run}`);
-    expect(payment.settlement).toMatchObject({ status: "paid", paidMinor: 1500 });
+    expect(payment.settlement).toMatchObject({ status: "paid", paidMinor: 1500, chargeCurrency: "UGX", chargeTotalMinor: 20000, chargePaidMinor: 20000 });
 
     const status = await get(owner, "/api/v1/billing/status");
     expect(status.billing.status).toBe("active");
@@ -169,10 +177,10 @@ describe("trial and subscription lifecycle", () => {
     const detail = await get(operator, `/api/v1/platform/billing/invoices/${invoiceId}`);
     const paymentId = detail.payments[0].id;
 
-    const refund = await h.post(operator, `/api/v1/platform/billing/payments/${paymentId}/refund`, { amount: "5.00", reason: "Synthetic billing correction" }, 200);
-    expect(refund.invoice).toMatchObject({ status: "open", paidMinor: 1000 });
+    const refund = await h.post(operator, `/api/v1/platform/billing/payments/${paymentId}/refund`, { amount: "5000", reason: "Synthetic billing correction" }, 200);
+    expect(refund.invoice).toMatchObject({ status: "open", chargeCurrency: "UGX", chargePaidMinor: 15000, chargeTotalMinor: 20000 });
     const overRefund = await h.call(operator, `/api/v1/platform/billing/payments/${paymentId}/refund`, {
-      method: "POST", body: JSON.stringify({ amount: "11.00", reason: "Synthetic over-refund attempt" }),
+      method: "POST", body: JSON.stringify({ amount: "16000", reason: "Synthetic over-refund attempt" }),
     });
     expect(overRefund.status).toBe(422);
 

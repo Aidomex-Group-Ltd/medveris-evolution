@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { Card, PageHeader } from "@medveris/ui";
+import { PACKAGES, formatUgx, seatLimitLabel } from "@medveris/domain";
 import { PublicSiteLayout } from "../components/PublicSiteLayout";
 import { COMPANY } from "../content/company";
 
@@ -32,7 +33,7 @@ export function HelpSupportPage() {
 
         <div id="pricing-details">
           <h2>Pricing details</h2>
-          <p className="mv-small mv-muted">The three tiers are shown on the <Link to="/pricing">Pricing</Link> page. The full details are below. Prices are fixed tiers set in USD per month; the exact active price for an account is set on its subscription plan in the billing console.</p>
+          <p className="mv-small mv-muted">The three packages are shown on the <Link to="/pricing">Pricing</Link> page and below. Each has one fixed monthly price in Uganda Shillings (UGX); there is no USD package price or exchange-rate conversion.</p>
         </div>
 
         <div className="mv-grid mv-grid--2">
@@ -45,12 +46,12 @@ export function HelpSupportPage() {
               <li>Every plan includes the full kit, so upgrading never removes a feature. There is no per-seat AI price and no AI allowance tier.</li>
             </ul>
           </Card>
-          <Card title="The three tiers at a glance">
+          <Card title="The three packages at a glance">
             <ul className="mv-small">
-              <li><strong>Basic — USD 15/month</strong> — low-consumption accounts, 10 staff seats, 10 GB storage. Free 7-day trial, no onboarding fee.</li>
-              <li><strong>Standard — USD 30/month</strong> — medium-consumption accounts, 50 staff seats, 50 GB storage.</li>
-              <li><strong>Professional — USD 100/month</strong> — high-consumption accounts, 250 staff seats, 200 GB storage.</li>
-              <li>Measured use is never charged until the plan is accepted, and nothing is charged during the trial.</li>
+              {PACKAGES.map((pkg) => (
+                <li key={pkg.code}><strong>{pkg.name} — {formatUgx(pkg.monthlyPriceUgx)}/month</strong> — {pkg.targetMarket.toLowerCase()}, up to {seatLimitLabel(pkg.seatLimit)}, {pkg.storageGb} GB storage.</li>
+              ))}
+              <li>Every new account starts with a free 14-day trial. There is no onboarding fee, and nothing is charged during the trial.</li>
             </ul>
           </Card>
         </div>
@@ -75,7 +76,7 @@ export function HelpSupportPage() {
         </div>
 
         <Card title="Illustrative prices">
-          <p className="mv-small mv-muted">The public prices show the published tier structure. The exact active price for an account is set on its subscription plan, managed by platform operators in the billing console. Staff see their live plan, usage and invoices in the subscription screen.</p>
+          <p className="mv-small mv-muted">The public prices are the published package prices. Staff see their live package, usage and invoices in the subscription screen. Packages are charged only in UGX at the fixed monthly amount.</p>
         </Card>
       </div>
     </PublicSiteLayout>

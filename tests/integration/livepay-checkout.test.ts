@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { KAMPALA_TENANT, createHarness, type Session } from "./support.js";
+import { KAMPALA_TENANT, createHarness, type Session, snapshotSeededSubscription } from "./support.js";
 
 /**
  * LivePay has no test mode: its public playground sends real collections. These tests therefore use
@@ -142,7 +142,7 @@ async function webhook(payload: WebhookPayload, signature?: string): Promise<Res
 
 async function startCheckout(interval = "monthly"): Promise<Checkout> {
   const body = await h.post(admin, "/api/v1/billing/subscription-checkout", {
-    interval, msisdn: "0772 123456", consent: true,
+    interval, msisdn: "0772 123456", planCode: "standard", consent: true,
   }, 201, crypto.randomUUID());
   return body.checkout as Checkout;
 }
@@ -151,7 +151,10 @@ async function overview(): Promise<any> {
   return h.expectOk(await h.call(admin, "/api/v1/billing/overview"));
 }
 
+let restoreSubscription: () => Promise<void> = async () => undefined;
+
 beforeAll(async () => {
+  restoreSubscription = await snapshotSeededSubscription(h.sql);
   admin = await h.login("admin@medveris.local");
   const { withContext } = await import("@medveris/db");
   await withContext(h.sql, { actorKind: "system", tenantId: KAMPALA_TENANT }, async (tx) => {
@@ -164,6 +167,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  await restoreSubscription();
   const { withContext } = await import("@medveris/db");
   await withContext(h.sql, { actorKind: "system", tenantId: KAMPALA_TENANT }, async (tx) => {
     await tx`

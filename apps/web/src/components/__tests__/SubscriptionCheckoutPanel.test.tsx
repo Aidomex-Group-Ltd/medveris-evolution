@@ -14,8 +14,9 @@ const api = vi.mocked(apiModule.api);
 const quote = {
   interval: "monthly" as const,
   seats: 1,
-  unitPriceUsdMinor: 3000,
-  amountUsdMinor: 3000,
+  chargeCurrency: "UGX" as const,
+  unitChargeMinor: 50000,
+  monthlyChargeMinor: 50000,
   amountUgx: 120000,
   fx: {
     base: "USD",
@@ -33,9 +34,9 @@ const quote = {
   product: "Medveris workspace access",
   disclosure: "You will be prompted to pay UGX 120,000 for one month. Renewal is manual.",
   minUgx: 500,
-  plan: { id: "plan-standard", code: "standard", name: "Standard", monthlyPriceMinor: 3000 },
-  pricingSource: "fx",
-  roundingLabel: "rounded up to the nearest UGX 100",
+  plan: { id: "plan-standard", code: "standard", name: "Medveris Standard", monthlyPriceMinor: 3000 },
+  pricingSource: "plan-published-price",
+  roundingLabel: "published fixed Medveris package price",
 };
 
 function checkout(status: string) {
@@ -114,7 +115,8 @@ describe("SubscriptionCheckoutPanel", () => {
     api.mockResolvedValue({ quote });
     render(<SubscriptionCheckoutPanel />);
     expect(await screen.findByRole("button", { name: "Pay UGX 120,000" })).toBeInTheDocument();
-    expect(screen.getByText("USD 30.00 at 3,800 UGX per USD, rounded up to the nearest UGX 100.")).toBeInTheDocument();
+    expect(screen.getByText(/Published fixed Medveris package price, calculated on the server/)).toBeInTheDocument();
+    expect(screen.queryByText(/USD/)).not.toBeInTheDocument();
     expect(screen.getByText(quote.disclosure)).toBeInTheDocument();
     expect(screen.getByText(/Renewal is manual on/i)).toBeInTheDocument();
   });
@@ -146,8 +148,7 @@ describe("SubscriptionCheckoutPanel", () => {
   it("asks the server for N units and states the duration, unit rate and total before payment", async () => {
     const tenDays = {
       ...quote, interval: "daily" as const, count: 10, durationLabel: "10 days",
-      amountUsdMinor: 990, amountUgx: 37700,
-      pricingBasis: { unitAmountUsdMinor: 99, unitAmountUgx: null, count: 10 },
+      unitChargeMinor: 3770, amountUgx: 37700,
       disclosure: "You will be prompted to pay UGX 37,700 for 10 days. Renewal is manual.",
     };
     const paths: string[] = [];
@@ -159,7 +160,7 @@ describe("SubscriptionCheckoutPanel", () => {
     await screen.findByRole("button", { name: /^Pay UGX/ });
     fireEvent.change(screen.getByLabelText("Unit"), { target: { value: "daily" } });
     fireEvent.change(screen.getByLabelText("Length"), { target: { value: "10" } });
-    expect(await screen.findByText(/USD 0\.99 per day × 10/)).toBeInTheDocument();
+    expect(await screen.findByText(/UGX 3,770 per day × 10/)).toBeInTheDocument();
     expect(screen.getByText(/· 10 days/)).toBeInTheDocument();
     expect(screen.getByText(/pay UGX 37,700 for 10 days now/)).toBeInTheDocument();
     expect(paths.some((path) => path.includes("interval=daily&count=10"))).toBe(true);

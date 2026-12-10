@@ -1,4 +1,5 @@
 import { withContext, type Sql, type Tx } from "@medveris/db";
+import { planEntitlements, type PackageEntitlement } from "@medveris/domain";
 import { AppError } from "../lib/errors.js";
 
 export interface WorkspaceCapacity {
@@ -27,6 +28,36 @@ export async function workspaceCapacity(sql: Sql, tenantId: string): Promise<Wor
   return {
     staffLimit: staff != null && Number.isFinite(staff) ? staff : null,
     storageLimitBytes: storage != null && Number.isFinite(storage) ? storage : null,
+  };
+}
+
+export interface WorkspacePackage {
+  planId: string;
+  planCode: string;
+  planName: string;
+  entitlements: readonly PackageEntitlement[];
+}
+
+/**
+ * The subscription package that governs the workspace's available modules. Read as 'system' because
+ * every staff member's requests are checked against it, not only billing administrators'.
+ */
+export async function workspacePackage(sql: Sql, tenantId: string): Promise<WorkspacePackage | null> {
+  const [row] = await withContext(sql, { actorKind: "system", tenantId }, (tx) => tx`
+    select p.id, p.code, p.name
+      from subscriptions s
+      join tenants t on t.billing_account_id = s.billing_account_id
+      join subscription_plans p on p.id = s.plan_id
+     where t.id = ${tenantId} and s.status <> 'cancelled'
+     order by s.created_at desc
+     limit 1`);
+  if (!row) return null;
+  const planCode = String(row.code);
+  return {
+    planId: String(row.id),
+    planCode,
+    planName: String(row.name),
+    entitlements: planEntitlements(planCode),
   };
 }
 

@@ -17,11 +17,11 @@ const UNITS: Array<{ value: Interval; label: string }> = [
   { value: "annually", label: "Years" },
 ];
 
-const PACKAGE_CODES: PackageCode[] = ["basic", "standard", "professional", "enterprise"];
+const PACKAGE_CODES: PackageCode[] = ["basic", "standard", "advanced"];
 
-/** The database plan code for a package card. Professional is stored as `advanced`. */
-function planCodeFor(code: PackageCode): "basic" | "standard" | "advanced" | "professional" | "enterprise" {
-  return code === "professional" ? "advanced" : code;
+/** The database plan code for a package card (the three package keys are the stored plan codes). */
+function planCodeFor(code: PackageCode): "basic" | "standard" | "advanced" {
+  return code;
 }
 
 const NETWORK_LABEL: Record<Network, string> = { mtn: "MTN", airtel: "Airtel" };
@@ -31,8 +31,9 @@ interface Quote {
   count?: number;
   durationLabel?: string;
   seats: number;
-  unitPriceUsdMinor: number;
-  amountUsdMinor: number;
+  chargeCurrency: "UGX";
+  unitChargeMinor: number;
+  monthlyChargeMinor: number;
   amountUgx: number;
   fx: { base: string; quote: string; rate: number; source: string; providerTimestamp: string | null; recordedAt: string; rounding: string };
   periodStart: string;
@@ -196,7 +197,6 @@ export function SubscriptionCheckoutPanel() {
   }
 
   const ugx = (value: number) => `UGX ${value.toLocaleString("en-UG")}`;
-  const usd = (minor: number) => `USD ${(minor / 100).toFixed(2)}`;
   const durationOf = (value: Quote) => value.durationLabel ?? billingDurationLabel(value.interval, value.count ?? 1);
 
   const planName = quote?.plan?.name ?? PACKAGE_TIERS[selectedPackage].name;
@@ -255,17 +255,13 @@ export function SubscriptionCheckoutPanel() {
               <span><strong>{planName}</strong> · {durationOf(quote)}</span>
               <strong style={{ fontSize: "1.5rem" }}>{ugx(quote.amountUgx)}</strong>
             </div>
-            {(quote.count ?? 1) > 1 && quote.pricingBasis ? (
+            {(quote.count ?? 1) > 1 ? (
               <p className="mv-small">
-                {quote.pricingBasis.unitAmountUgx
-                  ? `${ugx(quote.pricingBasis.unitAmountUgx)}`
-                  : `${usd(quote.pricingBasis.unitAmountUsdMinor)}`} {BILLING_INTERVAL_LABELS[quote.interval].per} × {quote.count}
+                {ugx(quote.unitChargeMinor)} {BILLING_INTERVAL_LABELS[quote.interval].per} × {quote.count}
               </p>
             ) : null}
             <p className="mv-small mv-muted">
-              {quote.pricingSource === "plan-local-price"
-                ? `Administrator-configured local price. USD list price ${usd(quote.amountUsdMinor)}.`
-                : `${usd(quote.amountUsdMinor)} at ${quote.fx.rate.toLocaleString("en-US", { maximumFractionDigits: 4 })} UGX per USD, ${quote.roundingLabel ?? "rounded up to the nearest UGX 100"}.`}
+              Published fixed Medveris package price, calculated on the server. No exchange rate is used.
             </p>
             <p className="mv-small">
               {formatDate(quote.periodStart)} – {formatDate(quote.periodEnd)}. Renewal is manual on {formatDate(quote.nextRenewalAt)}; nothing is charged automatically.
