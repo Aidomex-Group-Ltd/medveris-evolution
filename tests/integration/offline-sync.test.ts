@@ -101,6 +101,52 @@ describe("exactly-once replay through the normal endpoints", () => {
   });
 });
 
+describe("clinical notes, prescriptions and cash payments queued offline", () => {
+  it("applies a draft note and a prescription through the clinical endpoints", async () => {
+    const deviceId = await register(clinician);
+    const patientId = await h.registerPatient(reception);
+    const visit = await h.post(reception, "/api/v1/encounters", { patientId, type: "walk-in", reason: "Offline consultation" });
+    const pharmacist = await h.login("pharmacist@medveris.local");
+    const medicine = await h.post(pharmacist, "/api/v1/medicines", { name: `Paracetamol ${crypto.randomUUID().slice(0, 6)}`, strength: "500 mg", form: "tablet", route: "oral" });
+    const note = op(deviceId, "note.draft", {
+      encounterId: visit.encounterId, title: "Consultation note (recorded offline)", subjective: "Fever two days", objective: "T 38.4", assessment: "Viral illness",
+      plan: "Fluids, review in 48h", clinicalOccurredAt: ago(30), changeNote: "Recorded offline",
+    }, { localId: `local_${crypto.randomUUID()}` });
+    const prescription = op(deviceId, "prescription.create", {
+      patientId, encounterId: visit.encounterId, medicineId: medicine.medicine.id, doseText: "1 g", route: "oral", frequency: "three times daily", durationDays: 3,
+    }, { localId: `local_${crypto.randomUUID()}` });
+    // A note needs triage first (the endpoint's own rule), so the queued triage goes in the same upload.
+    const triage = op(deviceId, "triage.record", { encounterId: visit.encounterId, complaint: "Fever", urgency: "routine", allergyState: "none" });
+    const early = await sync(clinician, deviceId, [note]);
+    expect(early.results[0]).toMatchObject({ outcome: "conflict", httpStatus: 409 });
+    const note2 = { ...note, opId: crypto.randomUUID() };
+    const result = await sync(clinician, deviceId, [prescription, triage, note2]);
+    expect(result.results.map((row: any) => row.outcome), JSON.stringify(result.results)).toEqual(["applied", "applied", "applied"]);
+    expect(/^[0-9a-f-]{36}$/.test(result.results[0].serverId) && /^[0-9a-f-]{36}$/.test(result.results[2].serverId)).toBe(true);
+    const orders = await h.expectOk(await h.call(clinician, "/api/v1/medication-orders"));
+    expect(orders.orders.filter((row: any) => row.id === result.results[0].serverId)).toHaveLength(1);
+  });
+
+  it("records an offline cash payment only when the facility allows it", async () => {
+    const patientId = await h.registerPatient(reception);
+    const invoice = await h.post(finance, "/api/v1/invoices", { patientId, items: [{ description: "Offline consultation fee", quantity: 1, unitPrice: 20000 }] });
+    await setPolicy({ allowOfflinePayments: true });
+    try {
+      const cashier = await register(finance);
+      const provision = await h.expectOk(await h.call(finance, `/api/v1/offline/provision?deviceId=${cashier}`));
+      expect(provision.invoices.find((row: any) => row.id === invoice.invoice.id)).toMatchObject({ total: 20000, paid: 0 });
+      const payment = op(cashier, "payment.cash", { invoiceId: invoice.invoice.id, amount: 5000, method: "mobile-money", reference: "RCPT-OFF-1" }, { localId: `local_${crypto.randomUUID()}` });
+      const first = await sync(finance, cashier, [payment]);
+      expect(first.results[0]).toMatchObject({ outcome: "applied" });
+      expect((await sync(finance, cashier, [payment])).results[0]).toMatchObject({ outcome: "applied", replayed: true, serverId: first.results[0].serverId });
+      const after = await h.expectOk(await h.call(finance, `/api/v1/offline/provision?deviceId=${cashier}`));
+      expect(after.invoices.find((row: any) => row.id === invoice.invoice.id)).toMatchObject({ paid: 5000 });
+    } finally {
+      await setPolicy({ allowOfflinePayments: false });
+    }
+  });
+});
+
 describe("devices and policy", () => {
   it("provisions only today's role-scoped work for the caller's own device", async () => {
     const deviceId = await register(clinician);

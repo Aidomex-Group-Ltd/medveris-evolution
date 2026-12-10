@@ -688,8 +688,22 @@ test("Journey Q — offline: prepare the device, register a walk-in with no conn
   const familyName = `Offline${Date.now().toString().slice(-8)}`;
   await reception.page.goto("/offline");
   await expect(reception.page.getByText(/^Device dev_/)).toBeVisible();
+  await reception.page.getByLabel("Offline PIN (4–8 digits)").fill("2468");
+  await reception.page.getByLabel("Confirm offline PIN").fill("2468");
   await reception.page.getByRole("button", { name: "Prepare this device" }).click();
   await expect(reception.page.getByText(/ready for offline work until/)).toBeVisible();
+
+  // Idle past the facility limit: the screen locks (also across a reload) until the offline PIN is entered.
+  await reception.page.evaluate(() => localStorage.setItem("medveris-offline-last-activity", String(Date.now() - 60 * 60_000)));
+  await reception.page.reload();
+  const lock = reception.page.getByRole("dialog", { name: "Locked after inactivity" });
+  await expect(lock).toBeVisible();
+  await lock.getByLabel("Offline PIN").fill("1357");
+  await lock.getByRole("button", { name: "Unlock" }).click();
+  await expect(lock.getByText(/Wrong PIN/)).toBeVisible();
+  await lock.getByLabel("Offline PIN").fill("2468");
+  await lock.getByRole("button", { name: "Unlock" }).click();
+  await expect(lock).toBeHidden();
 
   await reception.page.context().setOffline(true);
   await expect(reception.page.getByText("Offline", { exact: true })).toBeVisible();

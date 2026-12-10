@@ -202,8 +202,11 @@ export function createOfflineRoutes(dispatch: InternalDispatch) {
       }
       if (has("finance", "facility_admin") && policy.allowOfflinePayments) {
         data.invoices = await tx`
-          select id, number, patient_id, status, currency, created_at from invoices
-           where tenant_id = ${tenantId} and status in ('open', 'part-paid') and created_at >= now() - interval '7 days' order by created_at desc limit 300
+          select i.id, i.number, i.patient_id, i.status, i.currency, i.created_at,
+                 coalesce((select sum(ii.amount) from invoice_items ii where ii.invoice_id = i.id), 0)::float8 as total,
+                 coalesce((select sum(p.amount) from payments p where p.invoice_id = i.id and p.reversed_at is null), 0)::float8 as paid
+            from invoices i
+           where i.tenant_id = ${tenantId} and i.status in ('open', 'part-paid') and i.created_at >= now() - interval '7 days' order by i.created_at desc limit 300
         `;
         for (const row of data.invoices as Array<{ patientId: string }>) patientIds.add(String(row.patientId));
       }

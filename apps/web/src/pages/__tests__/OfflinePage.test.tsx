@@ -15,6 +15,7 @@ vi.mock("../../lib/auth", () => ({ useAuth: () => ({ me: { user: { displayName: 
 vi.mock("../../lib/offline-queue", () => ({
   clearSynced: vi.fn(), deviceId: vi.fn(async () => "dev_00000000-0000-4000-8000-000000000001"), discard: vi.fn(),
   enqueue: vi.fn(async () => ({})), expireIfStale: vi.fn(async () => false), isExhausted: () => false,
+  hasOfflinePin: vi.fn(async () => false), OFFLINE_PIN: /^\d{4,8}$/,
   listQueued: vi.fn(async () => []), newLocalId: () => "local_00000000-0000-4000-8000-000000000009",
   onOfflineChange: () => () => undefined, prepareDevice: vi.fn(), provisioned: vi.fn(async () => undefined), syncNow: vi.fn(),
 }));
@@ -44,5 +45,16 @@ describe("OfflinePage", () => {
     // A receptionist does not see triage, the facility devices or the policy.
     expect(screen.queryByText("Offline policy")).toBeNull();
     expect(screen.queryByText("Triage offline")).toBeNull();
+  });
+
+  it("asks for a matching offline PIN before the device can be prepared", async () => {
+    render(<MemoryRouter><OfflinePage /></MemoryRouter>);
+    const prepare = await screen.findByRole("button", { name: "Prepare this device" }) as HTMLButtonElement;
+    expect(prepare.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Offline PIN (4–8 digits)"), { target: { value: "2468" } });
+    fireEvent.change(screen.getByLabelText("Confirm offline PIN"), { target: { value: "2469" } });
+    expect(prepare.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Confirm offline PIN"), { target: { value: "2468" } });
+    expect(prepare.disabled).toBe(false);
   });
 });

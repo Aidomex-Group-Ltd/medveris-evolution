@@ -357,3 +357,7 @@ details > summary:hover { text-decoration: underline; }
 }
 .mv-audience-switch--confirm button:first-of-type { background: var(--mv-brand); color: #fff; border-color: var(--mv-brand); }
 .mv-ai-chat-footer { max-width: 720px; }
+
+/* Offline inactivity lock: covers the whole app until the offline PIN is entered. */
+.mv-offline-lock { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 16px; background: var(--mv-bg, #f4f6f8); }
+.mv-offline-lock__panel { width: min(100%, 420px); padding: 24px; border: 1px solid var(--mv-border); border-radius: 12px; background: var(--mv-surface, #fff); box-shadow: 0 12px 40px rgb(0 0 0 / 12%); }

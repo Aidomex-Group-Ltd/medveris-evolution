@@ -5,8 +5,8 @@ import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { formatDateTime } from "../lib/format";
 import {
-  clearSynced, deviceId, discard, enqueue, expireIfStale, isExhausted, listQueued, newLocalId, onOfflineChange, prepareDevice, provisioned,
-  syncNow, type Provisioned, type QueuedOp,
+  clearSynced, deviceId, discard, enqueue, expireIfStale, hasOfflinePin, isExhausted, listQueued, newLocalId, OFFLINE_PIN, onOfflineChange,
+  prepareDevice, provisioned, syncNow, type Provisioned, type QueuedOp,
 } from "../lib/offline-queue";
 import { useAction } from "../lib/useAction";
 import { useQuery } from "../lib/useQuery";
@@ -14,7 +14,9 @@ import { useQuery } from "../lib/useQuery";
 interface Policy { enabled: boolean; maxOfflineHours: number; inactivityLockMinutes: number; allowOfflinePayments: boolean; version: number }
 interface Device { id: string; userName: string; label: string | null; status: string; lastSeenAt: string; lastSyncAt: string | null; revokeReason: string | null; operations: number }
 interface WorklistRow { id: string; patientId: string; state: string; reason: string | null }
-interface PatientRow { id: string; givenName: string; familyName: string; patientNumber: string | null }
+interface PatientRow { id: string; givenName: string; familyName: string; patientNumber: string | null; allergies?: string[] }
+interface MedicineRow { id: string; name: string; strength: string; form: string; route: string }
+interface InvoiceRow { id: string; number: string; patientId: string; status: string; currency: string; total: number; paid: number }
 
 const STATUS_TONE: Record<string, "neutral" | "info" | "success" | "warning" | "danger"> = {
   pending: "info", syncing: "info", synced: "success", failed: "warning", conflict: "danger", rejected: "danger", blocked: "danger",
@@ -32,11 +34,15 @@ export function OfflinePage() {
   const [snapshot, setSnapshot] = useState<Provisioned | null>(null);
   const [myDevice, setMyDevice] = useState("");
   const [storageError, setStorageError] = useState<string | null>(null);
+  const [pinSet, setPinSet] = useState(false);
+  const [pin, setPin] = useState("");
+  const [pinConfirm, setPinConfirm] = useState("");
 
   const reload = useCallback(async () => {
     try {
       await expireIfStale();
-      const [ops, data, id] = await Promise.all([listQueued(), provisioned(), deviceId()]);
+      const [ops, data, id, hasPin] = await Promise.all([listQueued(), provisioned(), deviceId(), hasOfflinePin()]);
+      setPinSet(hasPin);
       setQueue(ops);
       setSnapshot(data ?? null);
       setMyDevice(id);
@@ -57,8 +63,10 @@ export function OfflinePage() {
 
   const waiting = queue.filter((op) => op.status !== "synced").length;
 
+  const pinReady = pinSet || (OFFLINE_PIN.test(pin) && pin === pinConfirm);
   const prepare = () => action.run("prepare", async () => {
-    const data = await prepareDevice(`${me?.user.displayName ?? "Staff"} — ${navigator.platform || "browser"}`);
+    const data = await prepareDevice(`${me?.user.displayName ?? "Staff"} — ${navigator.platform || "browser"}`, pinSet ? undefined : pin);
+    setPin(""); setPinConfirm("");
     return `This device is ready for offline work until ${formatDateTime(data.offlineUntil)}.`;
   });
 
@@ -86,8 +94,18 @@ export function OfflinePage() {
         </p>
         <p className="mv-small">Device {myDevice || "…"} · {waiting} item(s) waiting to upload</p>
         {policy.data && !policy.data.policy.enabled ? <Notice tone="warning">Offline work is switched off for this facility.</Notice> : null}
+        {!pinSet ? (
+          <div className="mv-form-grid">
+            <Field label="Offline PIN (4–8 digits)" htmlFor="offline-pin" hint="Unlocks this device after inactivity, even without a connection.">
+              <Input id="offline-pin" type="password" inputMode="numeric" autoComplete="new-password" value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 8))} />
+            </Field>
+            <Field label="Confirm offline PIN" htmlFor="offline-pin-confirm">
+              <Input id="offline-pin-confirm" type="password" inputMode="numeric" autoComplete="new-password" value={pinConfirm} onChange={(event) => setPinConfirm(event.target.value.replace(/\D/g, "").slice(0, 8))} />
+            </Field>
+          </div>
+        ) : null}
         <div className="mv-row">
-          <Button onClick={prepare} disabled={!online || action.busy !== null || policy.data?.policy.enabled === false}>{snapshot ? "Refresh offline data" : "Prepare this device"}</Button>
+          <Button onClick={prepare} disabled={!online || action.busy !== null || !pinReady || policy.data?.policy.enabled === false}>{snapshot ? "Refresh offline data" : "Prepare this device"}</Button>
           <Button variant="secondary" onClick={upload} disabled={!online || action.busy !== null || !waiting}>Sync now</Button>
           <Button variant="ghost" onClick={() => void clearSynced()} disabled={!queue.some((op) => op.status === "synced")}>Clear uploaded</Button>
         </div>
@@ -95,6 +113,9 @@ export function OfflinePage() {
 
       {canQueueOffline("patient.register", roles) ? <WalkInForm roles={roles} onDone={action.setMessage} /> : null}
       {canQueueOffline("triage.record", roles) && snapshot ? <TriageForm roles={roles} snapshot={snapshot} onDone={action.setMessage} /> : null}
+      {canQueueOffline("note.draft", roles) && snapshot ? <NoteForm roles={roles} snapshot={snapshot} onDone={action.setMessage} /> : null}
+      {canQueueOffline("prescription.create", roles) && snapshot ? <PrescriptionForm roles={roles} snapshot={snapshot} onDone={action.setMessage} /> : null}
+      {canQueueOffline("payment.cash", roles) && snapshot?.policy.allowOfflinePayments ? <PaymentForm roles={roles} snapshot={snapshot} onDone={action.setMessage} /> : null}
 
       <Card title="Queued work">
         {!queue.length ? <EmptyState title="Nothing queued" description="Work recorded offline appears here until it is uploaded." /> : (
@@ -181,6 +202,150 @@ function TriageForm({ roles, snapshot, onDone }: { roles: readonly string[]; sna
         <Field label="Urgency" htmlFor="offline-urgency"><Select id="offline-urgency" value={urgency} onChange={(event) => setUrgency(event.target.value)}><option value="routine">Routine</option><option value="urgent">Urgent</option><option value="emergency">Emergency</option></Select></Field>
         <Field label="Presenting complaint" htmlFor="offline-complaint"><Textarea id="offline-complaint" value={complaint} onChange={(event) => setComplaint(event.target.value)} required /></Field>
         <Button type="submit" disabled={action.busy !== null || !encounterId}>Queue triage</Button>
+      </form>
+    </Card>
+  );
+}
+
+function useSnapshotLists(snapshot: Provisioned) {
+  const worklist = (snapshot.worklist ?? []) as WorklistRow[];
+  const patients = new Map(((snapshot.patients ?? []) as PatientRow[]).map((row) => [row.id, row]));
+  const patientName = (id: string) => { const p = patients.get(id); return p ? `${p.givenName} ${p.familyName}` : "Patient"; };
+  return { worklist, patients, patientName };
+}
+
+function VisitSelect({ id, worklist, patientName, value, onChange }: { id: string; worklist: WorklistRow[]; patientName: (id: string) => string; value: string; onChange: (value: string) => void }) {
+  return (
+    <Field label="Visit" htmlFor={id}>
+      <Select id={id} value={value} onChange={(event) => onChange(event.target.value)} required>
+        <option value="">Choose…</option>
+        {worklist.map((row) => <option key={row.id} value={row.id}>{patientName(row.patientId)}{row.reason ? ` — ${row.reason}` : ""}</option>)}
+      </Select>
+    </Field>
+  );
+}
+
+function NoteForm({ roles, snapshot, onDone }: { roles: readonly string[]; snapshot: Provisioned; onDone: (message: string) => void }) {
+  const action = useAction();
+  const { worklist, patientName } = useSnapshotLists(snapshot);
+  const [encounterId, setEncounterId] = useState("");
+  const [subjective, setSubjective] = useState("");
+  const [objective, setObjective] = useState("");
+  const [assessment, setAssessment] = useState("");
+  const [plan, setPlan] = useState("");
+  if (!worklist.length) return null;
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const row = worklist.find((item) => item.id === encounterId);
+    void action.run("note", async () => {
+      await enqueue("note.draft", {
+        encounterId, title: "Consultation note (recorded offline)", subjective: subjective.trim(), objective: objective.trim(),
+        assessment: assessment.trim(), plan: plan.trim(), clinicalOccurredAt: new Date().toISOString(), changeNote: "Recorded offline",
+      }, `Draft note for ${row ? patientName(row.patientId) : "patient"}`, roles, newLocalId());
+      setEncounterId(""); setSubjective(""); setObjective(""); setAssessment(""); setPlan("");
+      onDone("Draft note queued for upload. Sign it once it is uploaded.");
+    });
+  };
+  return (
+    <Card title="Consultation note offline" description="Saved as a draft on the visit when uploaded and signed online as usual. The visit must be triaged first (triage queued here uploads before the note).">
+      {action.error ? <Notice tone="danger">{action.error}</Notice> : null}
+      <form className="mv-form-grid" onSubmit={submit}>
+        <VisitSelect id="offline-note-encounter" worklist={worklist} patientName={patientName} value={encounterId} onChange={setEncounterId} />
+        <Field label="Subjective" htmlFor="offline-note-s"><Textarea id="offline-note-s" value={subjective} onChange={(event) => setSubjective(event.target.value)} /></Field>
+        <Field label="Objective" htmlFor="offline-note-o"><Textarea id="offline-note-o" value={objective} onChange={(event) => setObjective(event.target.value)} /></Field>
+        <Field label="Assessment" htmlFor="offline-note-a"><Textarea id="offline-note-a" value={assessment} onChange={(event) => setAssessment(event.target.value)} /></Field>
+        <Field label="Plan" htmlFor="offline-note-p"><Textarea id="offline-note-p" value={plan} onChange={(event) => setPlan(event.target.value)} /></Field>
+        <Button type="submit" disabled={action.busy !== null || !encounterId || !(subjective + objective + assessment + plan).trim()}>Queue note</Button>
+      </form>
+    </Card>
+  );
+}
+
+function PrescriptionForm({ roles, snapshot, onDone }: { roles: readonly string[]; snapshot: Provisioned; onDone: (message: string) => void }) {
+  const action = useAction();
+  const { worklist, patients, patientName } = useSnapshotLists(snapshot);
+  const medicines = (snapshot.medicines ?? []) as MedicineRow[];
+  const [encounterId, setEncounterId] = useState("");
+  const [medicineId, setMedicineId] = useState("");
+  const [doseText, setDoseText] = useState("");
+  const [frequency, setFrequency] = useState("");
+  const [durationDays, setDurationDays] = useState("");
+  const [override, setOverride] = useState("");
+  if (!worklist.length || !medicines.length) return null;
+  const visit = worklist.find((item) => item.id === encounterId);
+  const medicine = medicines.find((item) => item.id === medicineId);
+  const allergies = visit ? patients.get(visit.patientId)?.allergies ?? [] : [];
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (!visit || !medicine) return;
+    void action.run("prescription", async () => {
+      await enqueue("prescription.create", {
+        patientId: visit.patientId, encounterId, medicineId, doseText: doseText.trim(), route: medicine.route, frequency: frequency.trim(),
+        durationDays: durationDays ? Number(durationDays) : null, allergyOverrideReason: override.trim() || null,
+      }, `${medicine.name} ${medicine.strength} for ${patientName(visit.patientId)}`, roles, newLocalId());
+      setMedicineId(""); setDoseText(""); setFrequency(""); setDurationDays(""); setOverride("");
+      onDone("Prescription queued. The allergy and safety checks run again when it is uploaded.");
+    });
+  };
+  return (
+    <Card title="Prescribe offline" description="Allergy checks run again on upload; a conflict without a reason is held for review.">
+      {action.error ? <Notice tone="danger">{action.error}</Notice> : null}
+      <form className="mv-form-grid" onSubmit={submit}>
+        <VisitSelect id="offline-rx-encounter" worklist={worklist} patientName={patientName} value={encounterId} onChange={setEncounterId} />
+        <Field label="Medicine" htmlFor="offline-rx-medicine">
+          <Select id="offline-rx-medicine" value={medicineId} onChange={(event) => setMedicineId(event.target.value)} required>
+            <option value="">Choose…</option>
+            {medicines.map((row) => <option key={row.id} value={row.id}>{row.name} {row.strength} {row.form}</option>)}
+          </Select>
+        </Field>
+        <Field label="Dose" htmlFor="offline-rx-dose"><Input id="offline-rx-dose" value={doseText} onChange={(event) => setDoseText(event.target.value)} required /></Field>
+        <Field label="Frequency" htmlFor="offline-rx-frequency"><Input id="offline-rx-frequency" value={frequency} onChange={(event) => setFrequency(event.target.value)} required /></Field>
+        <Field label="Days" htmlFor="offline-rx-days"><Input id="offline-rx-days" type="number" min={1} max={365} value={durationDays} onChange={(event) => setDurationDays(event.target.value)} /></Field>
+        {allergies.length ? (
+          <>
+            <Notice tone="warning">Recorded allergies: {allergies.join(", ")}.</Notice>
+            <Field label="Reason to prescribe despite an allergy" htmlFor="offline-rx-override"><Textarea id="offline-rx-override" value={override} onChange={(event) => setOverride(event.target.value)} /></Field>
+          </>
+        ) : null}
+        <Button type="submit" disabled={action.busy !== null || !visit || !medicine || !doseText.trim() || !frequency.trim()}>Queue prescription</Button>
+      </form>
+    </Card>
+  );
+}
+
+function PaymentForm({ roles, snapshot, onDone }: { roles: readonly string[]; snapshot: Provisioned; onDone: (message: string) => void }) {
+  const action = useAction();
+  const { patientName } = useSnapshotLists(snapshot);
+  const invoices = (snapshot.invoices ?? []) as InvoiceRow[];
+  const [invoiceId, setInvoiceId] = useState("");
+  const [amount, setAmount] = useState("");
+  const [reference, setReference] = useState("");
+  if (!invoices.length) return null;
+  const invoice = invoices.find((item) => item.id === invoiceId);
+  const balance = invoice ? Math.max(0, Number(invoice.total) - Number(invoice.paid)) : 0;
+  const value = Number(amount);
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (!invoice) return;
+    void action.run("payment", async () => {
+      await enqueue("payment.cash", { invoiceId, amount: value, reference: reference.trim() }, `Cash ${invoice.currency} ${value.toLocaleString()} on ${invoice.number}`, roles, newLocalId());
+      setInvoiceId(""); setAmount(""); setReference("");
+      onDone("Cash payment queued. Give the patient a receipt once it is uploaded.");
+    });
+  };
+  return (
+    <Card title="Cash payment offline" description="Open invoices from the last 7 days, as downloaded. The payment is recorded when the device synchronises.">
+      {action.error ? <Notice tone="danger">{action.error}</Notice> : null}
+      <form className="mv-form-grid" onSubmit={submit}>
+        <Field label="Invoice" htmlFor="offline-pay-invoice">
+          <Select id="offline-pay-invoice" value={invoiceId} onChange={(event) => setInvoiceId(event.target.value)} required>
+            <option value="">Choose…</option>
+            {invoices.map((row) => <option key={row.id} value={row.id}>{row.number} — {patientName(row.patientId)} ({row.currency} {Math.max(0, Number(row.total) - Number(row.paid)).toLocaleString()} due)</option>)}
+          </Select>
+        </Field>
+        <Field label="Amount" htmlFor="offline-pay-amount"><Input id="offline-pay-amount" type="number" min={1} max={balance || undefined} step="any" value={amount} onChange={(event) => setAmount(event.target.value)} required /></Field>
+        <Field label="Receipt reference" htmlFor="offline-pay-ref"><Input id="offline-pay-ref" value={reference} onChange={(event) => setReference(event.target.value)} /></Field>
+        <Button type="submit" disabled={action.busy !== null || !invoice || !(value > 0) || (balance > 0 && value > balance)}>Queue payment</Button>
       </form>
     </Card>
   );
