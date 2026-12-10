@@ -373,3 +373,49 @@ test("Journey I — financial clearance: insurer authorization, payment plan, em
   await expect(clinician.page.getByText("emergency exception", { exact: true })).toBeVisible();
   await clinician.close();
 });
+
+test("Journey J — accommodation: ward tier, priced stay, discharge and billing by finance", async ({ browser }) => {
+  const admin = await session(browser, "admin@medveris.local");
+  await admin.api("POST", "/accommodation/tiers/defaults", {});
+  const tiers = await admin.api<{ tiers: Array<{ id: string; code: string }> }>("GET", "/accommodation/tiers");
+  const premiumId = tiers.tiers.find((tier) => tier.code === "PREMIUM")!.id;
+  const wardName = `Journey J Premium ${Date.now()}`;
+  await admin.page.goto("/wards");
+  await admin.page.getByRole("tab", { name: "Configure wards" }).click();
+  await admin.page.getByLabel("Ward name").fill(wardName);
+  const tierSelect = admin.page.getByLabel("Accommodation tier", { exact: true });
+  await tierSelect.selectOption(premiumId);
+  await admin.page.getByRole("button", { name: "Create ward" }).click();
+  await expect(admin.page.getByText("Ward created.")).toBeVisible();
+  const wards = await admin.api<{ wards: Array<{ id: string; name: string; tierName: string | null }> }>("GET", "/wards");
+  const ward = wards.wards.find((row) => row.name === wardName)!;
+  expect(ward.tierName).toBe("Premium");
+  await admin.close();
+
+  const reception = await session(browser, "reception@medveris.local");
+  const patient = await newPatient(reception, "Stay");
+  await reception.close();
+  const clinician = await session(browser, "clinician@medveris.local");
+  const bed = await clinician.api<{ bed: { id: string } }>("POST", `/wards/${ward.id}/beds`, { label: `J-${Date.now()}` });
+  const admission = await clinician.api<{ admission: { id: string } }>("POST", "/admissions", {
+    patientId: patient.patientId, encounterId: patient.encounterId, wardType: "general", reason: "Journey J synthetic stay",
+  });
+  await clinician.api("POST", `/admissions/${admission.admission.id}/bed`, { bedId: bed.bed.id, expectedVersion: 1, reason: "Initial allocation" }, 200);
+  await clinician.page.goto(`/wards/admissions/${admission.admission.id}`);
+  await expect(clinician.page.getByRole("table", { name: "Accommodation periods" }).getByText("Premium", { exact: true })).toBeVisible();
+  await expect(clinician.page.getByText("Running")).toBeVisible();
+  await clinician.api("POST", `/admissions/${admission.admission.id}/transition`, { status: "discharged", expectedVersion: 2, summary: "Journey J synthetic discharge." }, 200);
+  await clinician.page.reload();
+  await expect(clinician.page.getByText("Awaiting billing by finance")).toBeVisible();
+  await clinician.close();
+
+  const finance = await session(browser, "finance@medveris.local");
+  await finance.page.goto("/finance");
+  await finance.page.getByRole("tab", { name: "Accommodation" }).click();
+  const row = finance.page.getByRole("row").filter({ hasText: patient.familyName });
+  await expect(row).toBeVisible();
+  await row.getByRole("button", { name: "Bill" }).click();
+  await expect(finance.page.getByText(/Accommodation billed/)).toBeVisible();
+  await expect(finance.page.getByRole("row").filter({ hasText: patient.familyName })).toHaveCount(0);
+  await finance.close();
+});
