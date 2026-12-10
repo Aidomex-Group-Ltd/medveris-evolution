@@ -671,6 +671,7 @@ financeRoutes.get("/invoices", async (c) => {
   assertFinance(requestActor(c));
   const auth = c.get("auth")!;
   const status = c.req.query("status");
+  const patientId = c.req.query("patientId") ? uuidSchema.parse(c.req.query("patientId")) : null;
   const rows = await withStaffActor(c, async (tx) => tx`
     select i.id, i.number, i.patient_id, i.encounter_id, i.currency, i.status, i.notes, i.created_at, i.department_id, i.unit_id,
            p.public_id, p.patient_number, p.given_name, p.family_name,
@@ -680,6 +681,7 @@ financeRoutes.get("/invoices", async (c) => {
       from invoices i join patients p on p.id = i.patient_id
      where i.tenant_id = ${auth.activeTenant!.id}
        ${status ? tx`and i.status = ${status}` : tx``}
+       ${patientId ? tx`and i.patient_id = ${patientId}` : tx``}
      order by i.created_at desc limit 200
   `);
   return c.json({ invoices: rows });

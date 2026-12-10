@@ -25,13 +25,15 @@ import {
   departmentRequestNeedsEscalation,
   departmentStageLabel,
   OPEN_DEPARTMENT_REQUEST_STATUSES,
-  paymentClearance,
   paymentClearanceBlocksStart,
   paymentClearanceMessage,
+  resolvePaymentClearance,
   resolveStage,
   SERVICE_START_STATUSES,
   stagesFor,
+  type ClearanceCoverFacts,
   type PaymentClearance,
+  type ResolvedClearance,
   type DepartmentRequestActor,
   type DepartmentRequestRoutingCode,
   type DepartmentRequestStatus,
@@ -39,7 +41,7 @@ import {
 import { requireStaff, withStaffActor } from "../auth/middleware.js";
 import { requestActor, requestAudit, requireRows } from "../lib/actor.js";
 import { writeAudit, writeOutbox } from "../lib/audit.js";
-import { ConflictError, ForbiddenError, ValidationError } from "../lib/errors.js";
+import { AppError, ConflictError, ForbiddenError, ValidationError } from "../lib/errors.js";
 import { ensureMatch, parseJson, parseQuery } from "../lib/http.js";
 import { idempotencyKey, uniqueViolation } from "../lib/idempotency.js";
 import type { AppEnv } from "../types.js";
@@ -106,7 +108,8 @@ export const requestProgressSelect = (tx: Tx) => tx`
   (select bool_and(exists (select 1 from lab_results lr where lr.order_item_id = i.id and lr.status = 'final'))
      from service_order_items i
     where i.order_id = r.service_order_id and i.tenant_id = r.tenant_id and i.status <> 'cancelled') as results_final,
-  (select to_jsonb(f) from app.department_request_payment_facts(r.id) f) as payment_facts
+  (select to_jsonb(f) from app.department_request_payment_facts(r.id) f) as payment_facts,
+  app.department_request_cover_facts(r.id) as cover_facts
 `;
 
 /**
@@ -133,7 +136,33 @@ export async function loadPrepaymentPolicy(tx: Tx, c: Context<AppEnv>, tenantId:
 /** The client camel-cases jsonb keys too, so the function's snake_case columns arrive camelCased. */
 interface PaymentFacts { invoiceTotal: number | string; invoicePaid: number | string; currency: string; invoiceStatus: string }
 
-function clearanceOf(row: Record<string, unknown>, policy: PrepaymentPolicy): PaymentClearance {
+/** Cover facts arrive camel-cased (jsonb keys too); amounts may be numeric strings. */
+function coversOf(raw: unknown): ClearanceCoverFacts | null {
+  if (!raw || typeof raw !== "object") return null;
+  const facts = raw as Record<string, any>;
+  const list = (value: unknown) => (Array.isArray(value) ? value.map(String) : []);
+  return {
+    insurance: facts.insurance ? {
+      id: String(facts.insurance.id), status: String(facts.insurance.status), coverageLimit: Number(facts.insurance.coverageLimit),
+      usedAmount: Number(facts.insurance.usedAmount), scope: list(facts.insurance.scope), validUntil: facts.insurance.validUntil ?? null,
+    } : null,
+    credit: facts.credit ? {
+      id: String(facts.credit.id), status: String(facts.credit.status), creditLimit: Number(facts.credit.creditLimit),
+      usedAmount: Number(facts.credit.usedAmount), scope: list(facts.credit.scope),
+    } : null,
+    exception: facts.exception ? {
+      id: String(facts.exception.id), kind: facts.exception.kind === "emergency" ? "emergency" : "financial",
+      amount: facts.exception.amount === null || facts.exception.amount === undefined ? null : Number(facts.exception.amount),
+      expiresAt: String(facts.exception.expiresAt),
+    } : null,
+    plan: facts.plan ? {
+      id: String(facts.plan.id), deposit: Number(facts.plan.deposit),
+      installments: (facts.plan.installments ?? []).map((row: any) => ({ sequence: Number(row.sequence), dueOn: String(row.dueOn).slice(0, 10), amount: Number(row.amount) })),
+    } : null,
+  };
+}
+
+function resolveClearanceOf(row: Record<string, unknown>, policy: PrepaymentPolicy): ResolvedClearance {
   const facts = (row.paymentFacts as PaymentFacts | null) ?? null;
   const total = Number(facts?.invoiceTotal);
   const paid = Number(facts?.invoicePaid);
@@ -141,14 +170,20 @@ function clearanceOf(row: Record<string, unknown>, policy: PrepaymentPolicy): Pa
   const invoice = facts && facts.invoiceStatus !== "void" && Number.isFinite(total) && Number.isFinite(paid)
     ? { total, paid, currency: facts.currency }
     : null;
-  return paymentClearance({
+  return resolvePaymentClearance({
     routingCode: String(row.routingCode),
     priority: String(row.priority),
     prepaymentRoutingCodes: policy.routingCodes,
     depositPercent: policy.depositPercent,
     invoice,
     overridden: row.paymentClearance === "overridden",
+    recorded: (row.paymentClearance as string | null) ?? null,
+    covers: coversOf(row.coverFacts),
   });
+}
+
+function clearanceOf(row: Record<string, unknown>, policy: PrepaymentPolicy): PaymentClearance {
+  return resolveClearanceOf(row, policy).clearance;
 }
 
 interface RequestRow {
@@ -313,7 +348,7 @@ async function loadRequest(tx: Tx, tenantId: string, id: string, lock = false): 
 async function recordEvent(tx: Tx, c: Context<AppEnv>, input: {
   requestId: string;
   event: "created" | "status-changed" | "assigned" | "reassigned" | "priority-changed" | "due-date-changed" | "note" | "escalated"
-    | "stage-changed" | "invoice-linked" | "payment-overridden" | "payment-bypassed";
+    | "stage-changed" | "invoice-linked" | "payment-overridden" | "payment-bypassed" | "payment-covered";
   fromStatus?: string | null;
   toStatus?: string | null;
   note?: string | null;
@@ -350,12 +385,36 @@ async function requireActiveAssignee(tx: Tx, tenantId: string, userId: string) {
  */
 async function requirePaymentClearance(
   tx: Tx, c: Context<AppEnv>, tenantId: string, row: RequestRow, from: DepartmentRequestStatus, to: DepartmentRequestStatus,
-): Promise<boolean> {
-  if (!SERVICE_START_STATUSES.includes(to) || from === "in-progress") return false;
+): Promise<{ bypass: boolean; cover: ResolvedClearance["cover"] }> {
+  if (!SERVICE_START_STATUSES.includes(to) || from === "in-progress") return { bypass: false, cover: null };
   const policy = await loadPrepaymentPolicy(tx, c, tenantId);
-  const clearance = clearanceOf(row as unknown as Record<string, unknown>, policy);
-  if (paymentClearanceBlocksStart(clearance)) throw new ValidationError(paymentClearanceMessage(clearance, policy.depositPercent));
-  return clearance === "urgent-bypass" && row.paymentClearance == null;
+  let resolved = resolveClearanceOf(row as unknown as Record<string, unknown>, policy);
+  // A limit is consumed by the start: serialise starts against the same cover, then decide again.
+  if (resolved.cover && (resolved.cover.kind === "insurance" || resolved.cover.kind === "credit")) {
+    await tx`select pg_advisory_xact_lock(hashtextextended(${resolved.cover.id}, 0))`;
+    const [fresh] = await tx`select app.department_request_cover_facts(${row.id}) as cover_facts`;
+    resolved = resolveClearanceOf({ ...(row as unknown as Record<string, unknown>), coverFacts: fresh?.coverFacts }, policy);
+  }
+  if (paymentClearanceBlocksStart(resolved.clearance)) {
+    throw new AppError(402, "payment_required", paymentClearanceMessage(resolved.clearance, policy.depositPercent), { clearance: resolved.clearance });
+  }
+  return { bypass: resolved.clearance === "urgent-bypass" && row.paymentClearance == null, cover: row.paymentClearance == null ? resolved.cover : null };
+}
+
+/** Records which cover let the service start, so later starts count it against the same limit. */
+async function recordCover(tx: Tx, c: Context<AppEnv>, tenantId: string, row: RequestRow, cover: NonNullable<ResolvedClearance["cover"]>): Promise<void> {
+  const clearance = cover.kind === "insurance" ? "insurance-authorized" : cover.kind === "credit" ? "credit-authorized" : cover.kind === "plan" ? "payment-plan" : "exception";
+  await tx`
+    update department_requests
+       set payment_clearance = ${clearance}, payment_cleared_at = now(), payment_cleared_by = ${c.get("auth")!.user.id},
+           payment_cover_kind = ${cover.kind}, payment_cover_id = ${cover.id}, payment_covered_amount = ${cover.amount}
+     where id = ${row.id} and tenant_id = ${tenantId} and payment_clearance is null
+  `;
+  await recordEvent(tx, c, { requestId: row.id, event: "payment-covered", changes: { clearance, coverKind: cover.kind } });
+  await writeAudit(tx, c.get("deps").config, requestAudit(c, "department.request.payment.covered", {
+    subjectPatientId: String(row.patientId), resourceType: "DepartmentRequest", resourceId: row.id,
+    metadata: { clearance, coverKind: cover.kind, coverId: cover.id, amount: cover.amount, routingCode: row.routingCode },
+  }));
 }
 
 async function recordUrgentBypass(tx: Tx, c: Context<AppEnv>, tenantId: string, row: RequestRow): Promise<void> {
@@ -636,7 +695,7 @@ departmentRequestRoutes.post("/department-requests/:id/transitions", async (c) =
       throw new ValidationError("Give a short reason so the requester and the department know why");
     }
     const terminal = body.status === "completed" || body.status === "declined" || body.status === "cancelled";
-    const bypass = await requirePaymentClearance(tx, c, tenantId, row, from, body.status);
+    const { bypass, cover } = await requirePaymentClearance(tx, c, tenantId, row, from, body.status);
     const stage = stageAfterStatus(row, body.status);
     const updated = await tx`
       update department_requests
@@ -649,6 +708,7 @@ departmentRequestRoutes.post("/department-requests/:id/transitions", async (c) =
     if (!updated[0]) throw new ConflictError("The request changed while you were updating it");
     const version = Number(updated[0].version);
     if (bypass) await recordUrgentBypass(tx, c, tenantId, row);
+    if (cover) await recordCover(tx, c, tenantId, row, cover);
     await recordEvent(tx, c, {
       requestId: id, event: "status-changed", fromStatus: from, toStatus: body.status, note,
     });
@@ -680,9 +740,9 @@ departmentRequestRoutes.post("/department-requests/:id/stage", async (c) => {
     const stage = resolveStage(String(row.routingCode), body.stage);
     const from = String(row.status) as DepartmentRequestStatus;
     if (from !== stage.status) assertDepartmentRequestTransition(from, stage.status, "department");
-    const bypass = from !== stage.status
+    const { bypass, cover } = from !== stage.status
       ? await requirePaymentClearance(tx, c, tenantId, row, from, stage.status)
-      : false;
+      : { bypass: false, cover: null };
     const updated = await tx`
       update department_requests
          set stage = ${stage.code}, status = ${stage.status}, version = version + 1, updated_at = now()
@@ -696,6 +756,7 @@ departmentRequestRoutes.post("/department-requests/:id/stage", async (c) => {
       changes: { stage: { from: row.stage ?? null, to: stage.code } },
     });
     if (bypass) await recordUrgentBypass(tx, c, tenantId, row);
+    if (cover) await recordCover(tx, c, tenantId, row, cover);
     await writeAudit(tx, c.get("deps").config, requestAudit(c, "department.request.stage", {
       subjectPatientId: String(row.patientId), resourceType: "DepartmentRequest", resourceId: id,
       metadata: { from: row.stage ?? null, to: stage.code, status: stage.status },

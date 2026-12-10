@@ -8,6 +8,7 @@ import { useQuery } from "../lib/useQuery";
 import { EncounterPicker, PatientPicker } from "../components/Pickers";
 import { CATALOGUE_CATEGORIES } from "@medveris/domain";
 import { PatientIdentifier } from "../components/PatientIdentifier";
+import { ClearancePanel } from "../components/finance/ClearancePanel";
 
 interface Service { id: string; code: string; name: string; category: string; price: string | number; currency: string; active: boolean }
 interface Invoice { id: string; number: string; patientId: string; currency: string; status: string; notes: string | null; createdAt: string; publicId: string; patientNumber?: string | null; givenName: string; familyName: string; total: string | number; paid: string | number }
@@ -16,7 +17,7 @@ interface Summary { billed: string | number; collected: string | number; openInv
 interface DraftLine { serviceId: string; description: string; quantity: string; unitPrice: string }
 
 export function FinancePage() {
-  const [tab, setTab] = useState<"overview" | "invoices" | "catalogue">("overview");
+  const [tab, setTab] = useState<"overview" | "invoices" | "clearance" | "catalogue">("overview");
   return (
     <div className="mv-stack">
       <PageHeader
@@ -25,9 +26,10 @@ export function FinancePage() {
         description="Bills, cash and mobile money payments, reversals and claims are audited. Take payments at the point of sale."
         actions={<div className="mv-row"><Link className="mv-button mv-button--primary mv-button--md" to="/pos">Point of sale</Link><Link className="mv-button mv-button--secondary mv-button--md" to="/price-list">Price list</Link></div>}
       />
-      <Tabs label="Finance sections" value={tab} onChange={setTab} options={[{ value: "overview", label: "Overview" }, { value: "invoices", label: "Invoices" }, { value: "catalogue", label: "Catalogue" }]} />
+      <Tabs label="Finance sections" value={tab} onChange={setTab} options={[{ value: "overview", label: "Overview" }, { value: "invoices", label: "Invoices" }, { value: "clearance", label: "Clearance" }, { value: "catalogue", label: "Catalogue" }]} />
       {tab === "overview" ? <Overview /> : null}
       {tab === "invoices" ? <Invoices /> : null}
+      {tab === "clearance" ? <ClearancePanel /> : null}
       {tab === "catalogue" ? <Catalogue /> : null}
     </div>
   );

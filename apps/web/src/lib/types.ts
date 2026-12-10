@@ -435,7 +435,8 @@ export interface DepartmentQueueRequest {
   payment?: { clearance: PaymentClearanceCode; blocksStart: boolean; note: string | null; clearedAt: string | null } | null;
 }
 
-export type PaymentClearanceCode = "not-required" | "cleared" | "awaiting-payment" | "no-invoice" | "urgent-bypass" | "overridden";
+export type PaymentClearanceCode = "not-required" | "cleared" | "awaiting-payment" | "no-invoice" | "pending-insurance" | "urgent-bypass" | "overridden"
+  | "insurance-authorized" | "credit-authorized" | "payment-plan" | "exception";
 
 export interface VisitBoardEntry {
   id: string;

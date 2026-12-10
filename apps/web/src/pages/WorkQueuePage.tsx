@@ -36,7 +36,12 @@ function stageOffered(item: DepartmentQueueRequest, stage: { code: string; statu
 const PAYMENT_TEXT: Partial<Record<PaymentClearanceCode, string>> = {
   "no-invoice": "Awaiting payment: no invoice linked yet. Send the patient to the cashier.",
   "awaiting-payment": "Awaiting payment: the required deposit has not been paid yet.",
+  "pending-insurance": "Awaiting insurer authorization. Finance records the insurer's decision.",
   cleared: "Payment cleared",
+  "insurance-authorized": "Covered by insurer authorization",
+  "credit-authorized": "Covered by approved treatment credit",
+  "payment-plan": "Covered by an up-to-date payment plan",
+  exception: "Cleared by a financial exception",
   overridden: "Payment waived by finance",
   "urgent-bypass": "Started before payment (urgent)",
 };
