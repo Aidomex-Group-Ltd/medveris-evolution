@@ -45,6 +45,7 @@ ALTER TABLE plan_resource_rules NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE subscription_plan_local_prices NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE subscriptions NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE subscription_events NO FORCE ROW LEVEL SECURITY;
+ALTER TABLE billing_notifications NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE subscription_plans DISABLE TRIGGER subscription_plans_guard;
 ALTER TABLE plan_resource_rules DISABLE TRIGGER plan_resource_rules_guard;
 
@@ -186,24 +187,20 @@ SELECT gen_random_uuid(), s.id, s.billing_account_id, 'package-catalogue-restruc
  );
 
 -- Existing customers are told about the revised packages, prices and trial length in-app.
-DO $$
-DECLARE account_row record;
-BEGIN
-  FOR account_row IN
-    SELECT DISTINCT billing_account_id FROM subscriptions WHERE status <> 'cancelled'
-  LOOP
-    PERFORM app.record_billing_notification(
-      account_row.billing_account_id,
-      'subscription-changed',
-      'Revised Medveris packages and pricing',
-      'Medveris now offers three packages: Medveris Lite at UGX 20,000 per month for 4 user accounts, '
-        || 'Medveris Standard at UGX 50,000 per month for 10 user accounts, and Medveris Pro at '
-        || 'UGX 100,000 per month for 30 user accounts. New trials last 14 days. Your current package, '
-        || 'subscription and all patient and clinical records are unchanged.',
-      'package-restructure-2026:' || account_row.billing_account_id
-    );
-  END LOOP;
-END $$;
+-- A direct insert, not app.record_billing_notification: that function belongs to medveris_exchange and
+-- the hosted migrator holds no EXECUTE on it. The dedupe key keeps a re-run from notifying twice.
+INSERT INTO billing_notifications (billing_account_id, kind, title, body, dedupe_key)
+SELECT DISTINCT s.billing_account_id,
+       'subscription-changed',
+       'Revised Medveris packages and pricing',
+       'Medveris now offers three packages: Medveris Lite at UGX 20,000 per month for 4 user accounts, '
+         || 'Medveris Standard at UGX 50,000 per month for 10 user accounts, and Medveris Pro at '
+         || 'UGX 100,000 per month for 30 user accounts. New trials last 14 days. Your current package, '
+         || 'subscription and all patient and clinical records are unchanged.',
+       'package-restructure-2026:' || s.billing_account_id
+  FROM subscriptions s
+ WHERE s.status <> 'cancelled'
+ON CONFLICT (dedupe_key) DO NOTHING;
 
 ALTER TABLE plan_resource_rules ENABLE TRIGGER plan_resource_rules_guard;
 ALTER TABLE subscription_plans ENABLE TRIGGER subscription_plans_guard;
@@ -212,5 +209,6 @@ ALTER TABLE plan_resource_rules FORCE ROW LEVEL SECURITY;
 ALTER TABLE subscription_plan_local_prices FORCE ROW LEVEL SECURITY;
 ALTER TABLE subscriptions FORCE ROW LEVEL SECURITY;
 ALTER TABLE subscription_events FORCE ROW LEVEL SECURITY;
+ALTER TABLE billing_notifications FORCE ROW LEVEL SECURITY;
 
 COMMIT;
