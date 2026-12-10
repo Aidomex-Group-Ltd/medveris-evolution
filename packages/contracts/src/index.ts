@@ -3705,3 +3705,106 @@ export const supportTicketResolveSchema = z.object({
 export const supportTicketCloseSchema = z.object({
   note: z.string().trim().min(2).max(2000).optional(),
 });
+
+// ---------------------------------------------------------------- clinical consent (WS7)
+const consentTriggerSchema = z.enum(["admission", "procedure", "transfusion", "photography", "research", "disclosure"]);
+const consentDepartmentSchema = z.enum(["inpatient", "outpatient", "emergency", "maternity", "theatre"]);
+const procedureCodeSchema = z.string().trim().regex(/^[A-Z]{2,5}-[A-Z0-9]{1,10}$/, "Use a procedure code such as MED-LP");
+
+export const consentDocumentSchema = z.object({
+  code: z.string().trim().regex(/^[A-Z][A-Z0-9-]{1,30}$/, "Use capital letters, digits and hyphens"),
+  categoryCode: z.string().trim().min(3).max(40),
+  title: z.string().trim().min(5).max(200),
+  language: z.enum(["en", "lg"]).default("en"),
+  sections: z.array(z.object({ key: z.string().trim().max(40).optional(), heading: z.string().trim().min(1).max(200), text: z.string().trim().min(10).max(8000) })).min(1).max(30),
+});
+
+export const consentDocumentActionSchema = z.object({
+  action: z.enum(["submit", "approve", "reject", "retire"]),
+  note: z.string().trim().max(2000).optional().or(z.literal("")),
+});
+
+export const consentRequirementSchema = z.object({
+  department: consentDepartmentSchema,
+  trigger: consentTriggerSchema,
+  procedureCode: procedureCodeSchema.optional().nullable(),
+  categoryCode: z.string().trim().min(3).max(40),
+  mode: z.enum(["enforce", "warn", "off"]),
+  emergencyException: z.boolean(),
+  graceHours: z.number().int().min(0).max(168).default(0),
+  note: z.string().trim().max(1000).optional().or(z.literal("")),
+});
+
+export const consentRepresentativeSchema = z.object({
+  name: z.string().trim().min(3).max(120),
+  relationship: z.string().trim().min(3).max(60),
+  authorityBasis: z.enum(["parent_of_minor", "legal_guardian", "court_order", "power_of_attorney", "clinical_next_of_kin"]),
+  verificationMethod: z.string().trim().min(3).max(200),
+  idNumber: z.string().trim().max(60).optional().or(z.literal("")),
+  phone: z.string().trim().max(30).optional().or(z.literal("")),
+  documentId: uuidSchema.optional().nullable(),
+  effectiveFrom: z.string().datetime().optional().nullable(),
+  expiresAt: z.string().datetime().optional().nullable(),
+}).refine((value) => !["court_order", "power_of_attorney", "legal_guardian"].includes(value.authorityBasis) || Boolean(value.documentId), {
+  message: "Attach the court order, power of attorney or guardianship document", path: ["documentId"],
+});
+
+export const consentReasonSchema = z.object({ reason: z.string().trim().min(5).max(1000) });
+
+export const consentPresentSchema = z.object({
+  categoryCode: z.string().trim().min(3).max(40),
+  documentVersionId: uuidSchema.optional().nullable(),
+  procedureCode: procedureCodeSchema.optional().nullable(),
+  procedureId: uuidSchema.optional().nullable(),
+  admissionId: uuidSchema.optional().nullable(),
+}).refine((value) => value.categoryCode !== "procedure" || Boolean(value.procedureCode || value.procedureId), {
+  message: "Choose the procedure the consent covers", path: ["procedureCode"],
+});
+
+export const consentDecisionSchema = z.object({
+  decision: z.enum(["agree", "decline", "defer"]),
+  signerType: z.enum(["patient", "representative"]),
+  signerName: z.string().trim().max(120).optional().or(z.literal("")),
+  representativeId: uuidSchema.optional().nullable(),
+  capacity: z.enum(["has_capacity", "lacks_capacity", "minor", "not_assessed"]),
+  method: z.enum(["digital", "physical", "verbal"]),
+  signature: z.string().max(300_000).optional().nullable(),
+  scanDocumentId: uuidSchema.optional().nullable(),
+  witnessName: z.string().trim().max(120).optional().or(z.literal("")),
+  witnessSignature: z.string().max(300_000).optional().nullable(),
+  interpreter: z.string().trim().max(120).optional().or(z.literal("")),
+  risksExplained: z.string().trim().max(2000).optional().or(z.literal("")),
+  benefitsExplained: z.string().trim().max(2000).optional().or(z.literal("")),
+  alternativesExplained: z.string().trim().max(2000).optional().or(z.literal("")),
+  questions: z.string().trim().max(2000).optional().or(z.literal("")),
+  decisionNote: z.string().trim().max(1000).optional().or(z.literal("")),
+  validDays: z.number().int().min(1).max(3650).optional().nullable(),
+  clinicianAttests: z.boolean(),
+  expectedVersion: z.number().int().min(1),
+});
+
+export const consentWithdrawalSchema = z.object({
+  scope: z.enum(["full", "partial"]).default("full"),
+  scopeText: z.string().trim().max(1000).optional().or(z.literal("")),
+  requestedBy: z.enum(["patient", "representative"]),
+  requesterName: z.string().trim().min(2).max(120),
+  verificationMethod: z.string().trim().min(3).max(200),
+  reason: z.string().trim().max(1000).optional().or(z.literal("")),
+});
+
+export const consentExceptionSchema = z.object({
+  department: consentDepartmentSchema.default("inpatient"),
+  trigger: consentTriggerSchema,
+  procedureCode: procedureCodeSchema.optional().nullable(),
+  admissionId: uuidSchema.optional().nullable(),
+  emergency: z.string().trim().min(10).max(1000),
+  intervention: z.string().trim().min(5).max(500),
+  reasonNoConsent: z.string().trim().min(10).max(1000),
+  justification: z.string().trim().min(10).max(1000),
+  hours: z.number().int().min(1).max(24).default(12),
+});
+
+export const consentExceptionReviewSchema = z.object({
+  outcome: z.enum(["appropriate", "concerns"]),
+  note: z.string().trim().min(5).max(2000),
+});

@@ -76,6 +76,7 @@ const CareCoordinationPage = lazyPage(() => import("./pages/CareCoordinationPage
 const AppointmentsPage = lazyPage(() => import("./pages/AppointmentsPage"), "AppointmentsPage");
 const WorkforcePage = lazyPage(() => import("./pages/WorkforcePage"), "WorkforcePage");
 const ClinicalGovernancePage = lazyPage(() => import("./pages/ClinicalGovernancePage"), "ClinicalGovernancePage");
+const ConsentCentrePage = lazyPage(() => import("./pages/ConsentCentrePage"), "ConsentCentrePage");
 const PayrollPage = lazyPage(() => import("./pages/PayrollPage"), "PayrollPage");
 const DocumentsPage = lazyPage(() => import("./pages/DocumentsPage"), "DocumentsPage");
 const MaternityPage = lazyPage(() => import("./pages/MaternityPage"), "MaternityPage");
@@ -243,6 +244,7 @@ export function App() {
         <Route path="credentials" element={<ProtectedRoute><CredentialsPage /></ProtectedRoute>} />
         <Route path="documents" element={<ProtectedRoute roles={["clinician", "nurse", "records", "receptionist", "facility_admin", "hr", "quality"]}><DocumentsPage /></ProtectedRoute>} />
         <Route path="workforce" element={<ProtectedRoute roles={["hr", "facility_admin", "clinician", "nurse"]}><WorkforcePage /></ProtectedRoute>} />
+        <Route path="clinical-consent" element={<ProtectedRoute roles={["clinician", "specialist_clinician", "nurse", "records", "facility_admin", "medical_director"]}><ConsentCentrePage /></ProtectedRoute>} />
         <Route path="clinical-governance" element={<ProtectedRoute roles={["facility_admin", "clinician", "specialist_clinician", "hr"]}><ClinicalGovernancePage /></ProtectedRoute>} />
         <Route path="payroll" element={<ProtectedRoute roles={["hr", "facility_admin", "finance"]}><PayrollPage /></ProtectedRoute>} />
         <Route path="onboarding" element={<ProtectedRoute><OnboardingPage /></ProtectedRoute>} />
