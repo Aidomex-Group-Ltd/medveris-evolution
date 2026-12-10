@@ -557,6 +557,8 @@ export const wardSchema = z.object({
   name: z.string().trim().min(2).max(120),
   wardType: z.enum(["general", "adult-male", "adult-female", "pediatric", "surgical", "maternity", "nicu", "icu"]),
   description: z.string().trim().max(1000).optional().or(z.literal("")),
+  /** The accommodation tier that prices nights on this ward. */
+  tierId: uuidSchema.optional().nullable(),
 });
 
 export const bedSchema = z.object({
@@ -568,14 +570,35 @@ export const wardUpdateSchema = z.object({
   name: z.string().trim().min(2).max(120).optional(),
   status: z.enum(["open", "closed"]).optional(),
   description: z.string().trim().max(1000).optional().or(z.literal("")),
-}).refine((value) => value.name !== undefined || value.status !== undefined || value.description !== undefined, {
+  tierId: uuidSchema.optional().nullable(),
+}).refine((value) => value.name !== undefined || value.status !== undefined || value.description !== undefined || value.tierId !== undefined, {
   message: "Provide at least one field to update",
 });
 
+/** Staff set these by hand; a bed becomes occupied only through an admission. */
 export const bedStatusSchema = z.object({
-  status: z.enum(["available", "occupied", "cleaning", "unavailable", "reserved"]),
+  status: z.enum(["available", "cleaning", "unavailable", "reserved"]),
   reason: z.string().trim().max(1000).optional(),
   expectedVersion: z.number().int().min(1).optional(),
+}).refine((value) => !["unavailable", "reserved"].includes(value.status) || (value.reason ?? "").trim().length >= 5, {
+  message: "Give the reason the bed is reserved or out of use (at least 5 characters)",
+  path: ["reason"],
+});
+
+export const accommodationTierSchema = z.object({
+  code: z.string().trim().regex(/^[A-Z][A-Z0-9_]{1,30}$/, "Use capital letters, digits and underscores"),
+  name: z.string().trim().min(2).max(80),
+  nightlyRate: z.number().positive().max(1e9),
+  currency: z.string().trim().regex(/^[A-Z]{3}$/),
+  includedServices: z.array(z.string().trim().min(2).max(120)).max(20).default([]),
+});
+
+export const accommodationTierUpdateSchema = z.object({
+  name: z.string().trim().min(2).max(80).optional(),
+  nightlyRate: z.number().positive().max(1e9).optional(),
+  includedServices: z.array(z.string().trim().min(2).max(120)).max(20).optional(),
+  active: z.boolean().optional(),
+  expectedVersion: z.number().int().min(1),
 });
 
 export const admissionSchema = z.object({

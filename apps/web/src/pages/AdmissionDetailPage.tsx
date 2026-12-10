@@ -11,6 +11,7 @@ import { MedicationRecordPanel } from "../components/nursing/MedicationRecordPan
 import { NursingNotesPanel } from "../components/nursing/NursingNotesPanel";
 import { CarePlansPanel } from "../components/nursing/CarePlansPanel";
 import { HandoverPanel, type Handoff } from "../components/nursing/HandoverPanel";
+import { AccommodationCard } from "../components/AccommodationCard";
 
 type Section = "overview" | "observations" | "fluid" | "medications" | "notes" | "care-plans" | "handover";
 const SECTIONS: Array<{ value: Section; label: string }> = [
@@ -160,6 +161,8 @@ export function AdmissionDetailPage() {
           ) : null}
         </Card>
       </div>
+
+      <AccommodationCard admissionId={admission.id} />
 
       <div className="mv-grid mv-grid--2">
         <Card title="Nursing assessments">

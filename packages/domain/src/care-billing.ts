@@ -10,7 +10,7 @@ import { DomainError } from "./errors.js";
  * placed on the final line so a split always sums exactly to the whole.
  */
 
-export const INVOICE_SOURCE_KINDS = ["care", "pharmacy-pos", "diagnostics", "registration", "agreement", "other"] as const;
+export const INVOICE_SOURCE_KINDS = ["care", "pharmacy-pos", "diagnostics", "registration", "agreement", "accommodation", "other"] as const;
 export type InvoiceSourceKind = (typeof INVOICE_SOURCE_KINDS)[number];
 
 export const DOCUMENT_KINDS = ["invoice", "receipt", "refund", "pos-sale"] as const;

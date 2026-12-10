@@ -9,7 +9,8 @@ import { useQuery } from "../lib/useQuery";
 import { EncounterPicker, PatientPicker } from "../components/Pickers";
 import { PatientIdentifier } from "../components/PatientIdentifier";
 
-interface Ward { id: string; name: string; wardType: string; description: string | null; status: string; bedCount: number; availableBeds: number; occupiedBeds?: number; reservedBeds?: number; unavailableBeds?: number }
+interface Tier { id: string; code: string; name: string; nightlyRate: string; currency: string; includedServices: string[]; active: boolean; version: number; wardCount: number }
+interface Ward { id: string; name: string; wardType: string; description: string | null; status: string; tierId?: string | null; tierName?: string | null; tierNightlyRate?: string | null; tierCurrency?: string | null; bedCount: number; availableBeds: number; occupiedBeds?: number; reservedBeds?: number; unavailableBeds?: number }
 interface Bed { id: string; wardId: string; label: string; status: string; statusReason: string | null; version: number; wardName: string; wardType: string }
 interface Admission { id: string; patientId: string; encounterId: string; wardType: string; wardId?: string | null; status: string; version: number; reason: string; admittedAt: string; dischargedAt: string | null; publicId: string; patientNumber?: string | null; givenName: string; familyName: string; attendingName: string | null; bedLabel: string | null; wardName: string | null }
 
@@ -62,8 +63,14 @@ function BedBoard({ clinical, admin }: { clinical: boolean; admin: boolean }) {
   }
 
   async function setStatus(bed: Bed, status: string) {
+    let reason: string | undefined;
+    if (status === "reserved" || status === "unavailable") {
+      const entered = window.prompt(status === "reserved" ? `Why is bed ${bed.label} reserved?` : `Why is bed ${bed.label} out of use (maintenance, repair…)?`);
+      if (!entered || entered.trim().length < 5) return;
+      reason = entered.trim();
+    }
     await action.run(bed.id, async () => {
-      await api(`/beds/${bed.id}/status`, { method: "PATCH", body: { status, expectedVersion: bed.version } });
+      await api(`/beds/${bed.id}/status`, { method: "PATCH", body: { status, reason, expectedVersion: bed.version } });
       beds.reload();
       return `Bed ${bed.label} marked ${status}.`;
     });
@@ -184,15 +191,44 @@ function Admissions() {
 
 function WardConfiguration() {
   const wards = useQuery<{ wards: Ward[] }>("/wards");
+  const tiers = useQuery<{ tiers: Tier[] }>("/accommodation/tiers");
   const action = useAction();
   const [name, setName] = useState("");
   const [wardType, setWardType] = useState("general");
   const [description, setDescription] = useState("");
+  const [tierId, setTierId] = useState("");
+  const activeTiers = (tiers.data?.tiers ?? []).filter((tier) => tier.active);
+
+  async function createDefaultTiers() {
+    await action.run("tiers", async () => {
+      await api("/accommodation/tiers/defaults", { method: "POST", body: {} });
+      tiers.reload();
+      return "Basic, Standard and Premium tiers created.";
+    });
+  }
+
+  async function changeRate(tier: Tier) {
+    const entered = window.prompt(`New nightly rate for ${tier.name} (${tier.currency}). Stays already running keep their rate.`, String(Number(tier.nightlyRate)));
+    if (!entered || !(Number(entered) > 0)) return;
+    await action.run(`tier-${tier.id}`, async () => {
+      await api(`/accommodation/tiers/${tier.id}`, { method: "PATCH", body: { nightlyRate: Number(entered), expectedVersion: tier.version } });
+      tiers.reload();
+      return `${tier.name} rate updated.`;
+    });
+  }
+
+  async function setWardTier(ward: Ward, next: string) {
+    await action.run(`ward-tier-${ward.id}`, async () => {
+      await api(`/wards/${ward.id}`, { method: "PATCH", body: { tierId: next || null } });
+      wards.reload();
+      return `${ward.name} accommodation tier updated.`;
+    });
+  }
 
   async function create(event: FormEvent) {
     event.preventDefault();
     await action.run("ward", async () => {
-      await api("/wards", { method: "POST", body: { name, wardType, description } });
+      await api("/wards", { method: "POST", body: { name, wardType, description, tierId: tierId || null } });
       setName("");
       setDescription("");
       wards.reload();
@@ -219,16 +255,47 @@ function WardConfiguration() {
           <div className="mv-form-grid">
             <Field label="Ward name" htmlFor="ward-name"><Input id="ward-name" value={name} onChange={(event) => setName(event.target.value)} required minLength={2} maxLength={120} /></Field>
             <Field label="Ward type"><Select value={wardType} onChange={(event) => setWardType(event.target.value)}>{WARD_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}</Select></Field>
+            <Field label="Accommodation tier" htmlFor="ward-tier" hint="Prices each night on this ward.">
+              <Select id="ward-tier" value={tierId} onChange={(event) => setTierId(event.target.value)}>
+                <option value="">No tier</option>
+                {activeTiers.map((tier) => <option key={tier.id} value={tier.id}>{tier.name} — {Number(tier.nightlyRate).toLocaleString()} {tier.currency} a night</option>)}
+              </Select>
+            </Field>
           </div>
           <Field label="Description" htmlFor="ward-description"><Textarea id="ward-description" value={description} onChange={(event) => setDescription(event.target.value)} maxLength={1000} placeholder="Enter a description" /></Field>
           <Button type="submit" disabled={action.busy !== null || name.trim().length < 2}>{action.busy === "ward" ? "Creating…" : "Create ward"}</Button>
         </form>
       </Card>
+      <Card title="Accommodation tiers" description="Nights are billed at the tier rate of the ward, fixed when the patient moves into a bed.">
+        {tiers.loading ? <LoadingState /> : !tiers.data?.tiers.length ? (
+          <div className="mv-stack">
+            <EmptyState title="No accommodation tiers" description="Start from Basic (30,000), Standard (40,000) and Premium (100,000) a night, then adjust the rates." />
+            <Button onClick={() => void createDefaultTiers()} disabled={action.busy !== null}>Create the three standard tiers</Button>
+          </div>
+        ) : (
+          <Table head={["Tier", "Nightly rate", "Includes", "Wards", ""]} caption="Accommodation tiers">
+            {tiers.data.tiers.map((tier) => (
+              <tr key={tier.id}>
+                <td><strong>{tier.name}</strong> <span className="mv-small mv-muted">{tier.code}</span>{tier.active ? null : <> <Badge tone="neutral">withdrawn</Badge></>}</td>
+                <td>{Number(tier.nightlyRate).toLocaleString()} {tier.currency}</td>
+                <td className="mv-small">{tier.includedServices.join(", ")}</td>
+                <td>{tier.wardCount}</td>
+                <td><Button size="sm" variant="ghost" onClick={() => void changeRate(tier)} disabled={action.busy !== null}>Change rate</Button></td>
+              </tr>
+            ))}
+          </Table>
+        )}
+      </Card>
       <Card title="Configured wards">
         {wards.loading ? <LoadingState /> : wards.error ? <ErrorState message={wards.error} onRetry={wards.reload} /> : !wards.data?.wards.length ? <EmptyState title="No wards" description="Create the first ward above." /> : (
-          <Table head={["Ward", "Type", "Beds", "Available", "Status", ""]} caption="Ward configuration">
+          <Table head={["Ward", "Type", "Tier", "Beds", "Available", "Status", ""]} caption="Ward configuration">
             {wards.data.wards.map((ward) => (
-              <tr key={ward.id}><td><strong>{ward.name}</strong><div className="mv-small mv-muted">{ward.description}</div></td><td>{ward.wardType}</td><td>{ward.bedCount}</td><td>{ward.availableBeds}</td><td><Badge tone={ward.status === "open" ? "success" : "warning"}>{ward.status}</Badge></td><td>{ward.status === "open" ? <Button size="sm" variant="ghost" onClick={() => void setWardStatus(ward, "closed")} disabled={action.busy !== null}>Close</Button> : <Button size="sm" variant="secondary" onClick={() => void setWardStatus(ward, "open")} disabled={action.busy !== null}>Reopen</Button>}</td></tr>
+              <tr key={ward.id}><td><strong>{ward.name}</strong><div className="mv-small mv-muted">{ward.description}</div></td><td>{ward.wardType}</td>
+                <td><Select aria-label={`Accommodation tier for ${ward.name}`} value={ward.tierId ?? ""} onChange={(event) => void setWardTier(ward, event.target.value)} disabled={action.busy !== null}>
+                  <option value="">No tier</option>
+                  {activeTiers.map((tier) => <option key={tier.id} value={tier.id}>{tier.name}</option>)}
+                </Select></td>
+                <td>{ward.bedCount}</td><td>{ward.availableBeds}</td><td><Badge tone={ward.status === "open" ? "success" : "warning"}>{ward.status}</Badge></td><td>{ward.status === "open" ? <Button size="sm" variant="ghost" onClick={() => void setWardStatus(ward, "closed")} disabled={action.busy !== null}>Close</Button> : <Button size="sm" variant="secondary" onClick={() => void setWardStatus(ward, "open")} disabled={action.busy !== null}>Reopen</Button>}</td></tr>
             ))}
           </Table>
         )}

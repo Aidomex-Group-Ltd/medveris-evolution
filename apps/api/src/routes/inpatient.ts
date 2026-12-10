@@ -27,7 +27,14 @@ import { ensureMatch, parseJson } from "../lib/http.js";
 import { writeAudit, writeOutbox } from "../lib/audit.js";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../lib/errors.js";
 import type { AppEnv } from "../types.js";
+import { closeStayPeriod, requireWardTier, syncStayPeriod } from "../services/accommodation.js";
 import { checkAllergies, medicineLabel } from "../services/allergy-check.js";
+
+async function assertActiveTier(tx: Parameters<Parameters<typeof withStaffActor>[1]>[0], tenantId: string, tierId: string): Promise<void> {
+  const [tier] = await tx`select active from accommodation_tiers where id = ${tierId} and tenant_id = ${tenantId}`;
+  if (!tier) throw new NotFoundError("Accommodation tier not found");
+  if (!tier.active) throw new ConflictError("This accommodation tier has been withdrawn");
+}
 
 /** Prescribing roles: only they may create medication orders from the ward. */
 const PRESCRIBER_ROLES = ["clinician", "specialist_clinician"];
@@ -172,7 +179,10 @@ inpatientRoutes.get("/wards", async (c) => {
   assertWardView(requestActor(c));
   const auth = c.get("auth")!;
   const rows = await withStaffActor(c, async (tx) => tx`
-    select w.id, w.name, w.ward_type, w.description, w.status, w.created_at,
+    select w.id, w.name, w.ward_type, w.description, w.status, w.created_at, w.tier_id,
+      (select t.name from accommodation_tiers t where t.id = w.tier_id) as tier_name,
+      (select t.nightly_rate from accommodation_tiers t where t.id = w.tier_id) as tier_nightly_rate,
+      (select t.currency from accommodation_tiers t where t.id = w.tier_id) as tier_currency,
       (select count(*)::int from beds b where b.ward_id = w.id) as bed_count,
       (select count(*)::int from beds b where b.ward_id = w.id and b.status = 'available') as available_beds,
       (select count(*)::int from beds b where b.ward_id = w.id and b.status = 'occupied') as occupied_beds,
@@ -191,9 +201,10 @@ inpatientRoutes.post("/wards", async (c) => {
   const body = await parseJson(c, wardSchema);
   const id = crypto.randomUUID();
   await withStaffActor(c, async (tx) => {
+    if (body.tierId) await assertActiveTier(tx, auth.activeTenant!.id, body.tierId);
     await tx`
-      insert into wards (id, tenant_id, name, ward_type, description, created_by)
-      values (${id}, ${auth.activeTenant!.id}, ${body.name}, ${body.wardType}, ${body.description || null}, ${auth.user.id})
+      insert into wards (id, tenant_id, name, ward_type, description, created_by, tier_id)
+      values (${id}, ${auth.activeTenant!.id}, ${body.name}, ${body.wardType}, ${body.description || null}, ${auth.user.id}, ${body.tierId ?? null})
     `;
     await writeAudit(tx, c.get("deps").config, requestAudit(c, "ward.create", {
       resourceType: "Ward", resourceId: id, metadata: { wardType: body.wardType },
@@ -216,6 +227,11 @@ inpatientRoutes.patch("/wards/:id", async (c) => {
     if (body.name !== undefined) await tx`update wards set name = ${body.name} where id = ${wardId}`;
     if (body.status !== undefined) await tx`update wards set status = ${body.status} where id = ${wardId}`;
     if (body.description !== undefined) await tx`update wards set description = ${body.description || null} where id = ${wardId}`;
+    // A new tier prices nights from the next bed move; open stay periods keep the rate they started with.
+    if (body.tierId !== undefined) {
+      if (body.tierId) await assertActiveTier(tx, auth.activeTenant!.id, body.tierId);
+      await tx`update wards set tier_id = ${body.tierId} where id = ${wardId}`;
+    }
     await writeAudit(tx, c.get("deps").config, requestAudit(c, "ward.update", {
       resourceType: "Ward", resourceId: wardId, metadata: body as Record<string, unknown>,
     }));
@@ -269,7 +285,7 @@ inpatientRoutes.patch("/beds/:id/status", async (c) => {
     const rows = await tx`select id, version, status from beds where id = ${id} and tenant_id = ${auth.activeTenant!.id} for update`;
     const bed = await requireRows(rows, "Bed not found");
     if (body.expectedVersion) ensureMatch(body.expectedVersion, Number(bed.version));
-    if (bed.status === "occupied" && body.status !== "occupied") {
+    if (bed.status === "occupied") {
       const active = await tx`select 1 from bed_assignments where bed_id = ${id} and released_at is null`;
       if (active.length) throw new ConflictError("Release the active admission before changing an occupied bed");
     }
@@ -415,6 +431,8 @@ inpatientRoutes.post("/admissions/:id/bed", async (c) => {
     `;
     if (current[0]?.bedId === body.bedId) throw new ConflictError("The patient is already in this bed");
     if (!["available", "reserved"].includes(bed.status) && current[0]?.bedId !== body.bedId) throw new ConflictError("The selected bed is not available");
+    const [bedWardRow] = await tx`select ward_id from beds where id = ${body.bedId}`;
+    const tier = await requireWardTier(tx, auth.activeTenant!.id, String(bedWardRow!.wardId), Boolean(c.get("deps").config.features.universalBilling));
     const now = new Date();
     if (current[0]) {
       await tx`update bed_assignments set released_at = ${now}, release_reason = ${body.reason || "transfer"} where id = ${current[0].id}`;
@@ -427,6 +445,9 @@ inpatientRoutes.post("/admissions/:id/bed", async (c) => {
     `;
     await tx`update beds set status = 'occupied', status_reason = null, version = version + 1, updated_at = now() where id = ${body.bedId}`;
     await tx`update admissions set version = version + 1, ward_id = ${bedWard[0]?.wardId ?? null}, updated_at = now() where id = ${id}`;
+    const stay = await syncStayPeriod(tx, {
+      tenantId: auth.activeTenant!.id, admissionId: id, patientId: String(admission.patientId), wardId: String(bedWardRow!.wardId), tier, at: now, userId: auth.user.id,
+    });
     if (current[0]) {
       await tx`
         insert into bed_transfers (id, tenant_id, admission_id, from_bed_id, to_bed_id, reason, transferred_by)
@@ -435,7 +456,7 @@ inpatientRoutes.post("/admissions/:id/bed", async (c) => {
     }
     await writeAudit(tx, c.get("deps").config, requestAudit(c, "admission.bed.assign", {
       subjectPatientId: String(admission.patientId), resourceType: "Admission", resourceId: id,
-      metadata: { bedId: body.bedId, transferred: Boolean(current[0]) },
+      metadata: { bedId: body.bedId, transferred: Boolean(current[0]), accommodation: stay, tier: tier?.tierName ?? null },
     }));
   });
   return c.json({ ok: true });
@@ -460,6 +481,7 @@ inpatientRoutes.post("/admissions/:id/transition", async (c) => {
         summary = ${body.summary || null}, disposition_reason = ${body.reason || null}, updated_at = now()
        where id = ${id}
     `;
+    await closeStayPeriod(tx, id, now, body.status);
     const activeBeds = await tx`select id, bed_id from bed_assignments where admission_id = ${id} and released_at is null for update`;
     for (const bed of activeBeds) {
       await tx`update bed_assignments set released_at = ${now}, release_reason = ${`admission-${body.status}`} where id = ${bed.id}`;
