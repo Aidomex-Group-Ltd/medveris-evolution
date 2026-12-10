@@ -419,3 +419,44 @@ test("Journey J — accommodation: ward tier, priced stay, discharge and billing
   await expect(finance.page.getByRole("row").filter({ hasText: patient.familyName })).toHaveCount(0);
   await finance.close();
 });
+
+test("Journey K — maternity care: register risks, ANC danger signs, partograph action line, postnatal contact", async ({ browser }) => {
+  const reception = await session(browser, "reception@medveris.local");
+  const patient = await newPatient(reception, "Antenatal");
+  await reception.close();
+  const midwife = await session(browser, "midwife@medveris.local");
+  const lmp = new Date(Date.now() - 30 * 7 * 86_400_000).toISOString().slice(0, 10);
+  const episode = await midwife.api<{ episode: { id: string } }>("POST", "/maternity/episodes", {
+    patientId: patient.patientId, gravidity: 3, parity: 1, previousCaesareans: 1, lmpDate: lmp, rhesus: "negative",
+  });
+  const at = (hoursAgo: number) => new Date(Date.now() - hoursAgo * 3_600_000).toISOString();
+  await midwife.api("POST", `/maternity/episodes/${episode.episode.id}/observations`, { templateType: "partograph", clinicalOccurredAt: at(9), maternal: { cervicalDilationCm: 4 }, fetal: { fetalHeartRate: 140 } });
+  await midwife.api("POST", `/maternity/episodes/${episode.episode.id}/observations`, { templateType: "partograph", clinicalOccurredAt: at(1), maternal: { cervicalDilationCm: 5 }, fetal: { fetalHeartRate: 138 } });
+
+  await openNavItem(midwife.page, "Maternity");
+  await midwife.page.getByRole("row", { name: new RegExp(patient.familyName) }).getByRole("button", { name: "Open" }).click();
+  await expect(midwife.page.getByText("Previous caesarean section")).toBeVisible();
+  await expect(midwife.page.getByText("Rhesus negative")).toBeVisible();
+  await expect(midwife.page.getByText("Action line crossed")).toBeVisible();
+
+  await midwife.page.getByLabel("Systolic BP").first().fill("165");
+  await midwife.page.getByLabel("Diastolic BP").first().fill("112");
+  await midwife.page.getByRole("button", { name: "Record contact" }).click();
+  await expect(midwife.page.getByText("Contact recorded with alerts.")).toBeVisible();
+  await expect(midwife.page.getByText(/Severe hypertension/).first()).toBeVisible();
+
+  await midwife.api("POST", `/maternity/episodes/${episode.episode.id}/delivery`, { deliveredAt: at(2), mode: "spontaneous-vaginal", outcome: "live-birth", bloodLossMl: 250 });
+  const detail = await midwife.api<{ episode: { status: string; version: number } }>("GET", `/maternity/episodes/${episode.episode.id}`);
+  if (detail.episode.status !== "delivered") {
+    await midwife.api("PATCH", `/maternity/episodes/${episode.episode.id}`, { status: "delivered", expectedVersion: detail.episode.version }, 200);
+  }
+  // Reopen the episode so it shows the delivered state.
+  await midwife.page.getByRole("button", { name: "Close", exact: true }).click();
+  await midwife.page.getByRole("row", { name: new RegExp(patient.familyName) }).getByRole("button", { name: "Open" }).click();
+  await midwife.page.getByLabel("Mother's systolic BP").fill("118");
+  await midwife.page.getByLabel("Mother's diastolic BP").fill("76");
+  await midwife.page.getByRole("button", { name: "Record contact" }).click();
+  await expect(midwife.page.getByText("Postnatal contact recorded.")).toBeVisible();
+  await expect(midwife.page.getByText("Within 24 hours: done")).toBeVisible();
+  await midwife.close();
+});

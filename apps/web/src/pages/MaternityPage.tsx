@@ -6,6 +6,7 @@ import { useAction } from "../lib/useAction";
 import { useQuery } from "../lib/useQuery";
 import { PatientPicker } from "../components/Pickers";
 import { PatientIdentifier } from "../components/PatientIdentifier";
+import { AntenatalContactForm, MaternitySummaryCard, PartographForm, PostnatalContactForm } from "../components/maternity/MaternityPanels";
 
 interface Episode {
   id: string; patientId: string; encounterId: string | null; gravidity: number | null; parity: number | null;
@@ -28,6 +29,9 @@ export function MaternityPage() {
   const [estimatedDueDate, setEstimatedDueDate] = useState("");
   const [riskLevel, setRiskLevel] = useState("not-assessed");
   const [notes, setNotes] = useState("");
+  const [register, setRegister] = useState<Record<string, string>>({});
+  const reg = (key: string) => (event: { target: { value: string } }) => setRegister((current) => ({ ...current, [key]: event.target.value }));
+  const regNumber = (key: string) => (register[key] ? Number(register[key]) : null);
 
   async function create(event: FormEvent) {
     event.preventDefault();
@@ -41,9 +45,17 @@ export function MaternityPage() {
           estimatedDueDate: estimatedDueDate || null,
           riskLevel,
           notes,
+          lmpDate: register.lmp || null,
+          abortions: regNumber("abortions"),
+          previousCaesareans: regNumber("caesareans"),
+          hbGdl: regNumber("hb"),
+          rhesus: register.rhesus || null,
+          hivStatus: register.hiv || null,
+          syphilisStatus: register.syphilis || null,
         },
       });
       setNotes("");
+      setRegister({});
       episodes.reload();
       return "Maternity episode opened.";
     });
@@ -61,7 +73,14 @@ export function MaternityPage() {
             <div className="mv-form-grid">
               <Field label="Gravidity" htmlFor="mat-grav"><Input id="mat-grav" type="number" min={0} max={30} value={gravidity} onChange={(event) => setGravidity(event.target.value)} /></Field>
               <Field label="Parity" htmlFor="mat-parity"><Input id="mat-parity" type="number" min={0} max={30} value={parity} onChange={(event) => setParity(event.target.value)} /></Field>
+              <Field label="LMP" htmlFor="mat-lmp" hint="The EDD is calculated from the LMP when not given."><Input id="mat-lmp" type="date" value={register.lmp ?? ""} onChange={reg("lmp")} /></Field>
               <Field label="Estimated due date" htmlFor="mat-edd"><Input id="mat-edd" type="date" value={estimatedDueDate} onChange={(event) => setEstimatedDueDate(event.target.value)} /></Field>
+              <Field label="Abortions / miscarriages" htmlFor="mat-abortions"><Input id="mat-abortions" type="number" min={0} max={25} value={register.abortions ?? ""} onChange={reg("abortions")} /></Field>
+              <Field label="Previous caesareans" htmlFor="mat-caesareans"><Input id="mat-caesareans" type="number" min={0} max={25} value={register.caesareans ?? ""} onChange={reg("caesareans")} /></Field>
+              <Field label="Hb (g/dl)" htmlFor="mat-hb"><Input id="mat-hb" type="number" step="0.1" value={register.hb ?? ""} onChange={reg("hb")} /></Field>
+              <Field label="Rhesus" htmlFor="mat-rhesus"><Select id="mat-rhesus" value={register.rhesus ?? ""} onChange={reg("rhesus")}><option value="">Not tested</option><option value="positive">Positive</option><option value="negative">Negative</option></Select></Field>
+              <Field label="HIV" htmlFor="mat-hiv"><Select id="mat-hiv" value={register.hiv ?? ""} onChange={reg("hiv")}><option value="">Not done</option><option value="negative">Negative</option><option value="positive">Positive</option><option value="unknown">Unknown</option></Select></Field>
+              <Field label="Syphilis" htmlFor="mat-syphilis"><Select id="mat-syphilis" value={register.syphilis ?? ""} onChange={reg("syphilis")}><option value="">Not done</option><option value="negative">Negative</option><option value="positive">Positive</option><option value="unknown">Unknown</option></Select></Field>
               <Field label="Risk level"><Select value={riskLevel} onChange={(event) => setRiskLevel(event.target.value)}>{["not-assessed", "low", "moderate", "high"].map((level) => <option key={level} value={level}>{level}</option>)}</Select></Field>
             </div>
             <Field label="Notes" htmlFor="mat-notes"><Textarea id="mat-notes" value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Enter your notes" /></Field>
@@ -89,14 +108,18 @@ export function MaternityPage() {
   );
 }
 
+/** "cervical dilation cm 6 · bp systolic 120" from a stored observation, skipping empty values. */
+function describeValues(values: Record<string, unknown>): string {
+  return Object.entries(values)
+    .filter(([, value]) => value !== null && value !== undefined && value !== "")
+    .map(([key, value]) => `${key.replace(/([A-Z])/g, " $1").toLowerCase()} ${String(value)}`)
+    .join(" · ") || "—";
+}
+
 function EpisodeDetail({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
   const detail = useQuery<Detail>(`/maternity/episodes/${id}`);
   const action = useAction();
-  const [templateType, setTemplateType] = useState<"labour-care-guide" | "partograph">("partograph");
-  const [occurredAt, setOccurredAt] = useState(new Date().toISOString().slice(0, 16));
-  const [maternal, setMaternal] = useState(`{"cervixCm": 4, "contractionsPer10Min": 3, "bloodPressureSystolic": 118, "bloodPressureDiastolic": 74}`);
-  const [fetal, setFetal] = useState(`{"heartRate": 140}`);
-  const [lateEntry, setLateEntry] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
   const [deliveredAt, setDeliveredAt] = useState(new Date().toISOString().slice(0, 16));
   const [mode, setMode] = useState("spontaneous-vaginal");
   const [outcome, setOutcome] = useState("live-birth");
@@ -114,25 +137,8 @@ function EpisodeDetail({ id, onClose, onChanged }: { id: string; onClose: () => 
 
   function refresh() {
     detail.reload();
+    setRefreshKey((key) => key + 1);
     onChanged();
-  }
-
-  async function chart(event: FormEvent) {
-    event.preventDefault();
-    await action.run("chart", async () => {
-      await api(`/maternity/episodes/${id}/observations`, {
-        method: "POST",
-        body: {
-          templateType,
-          clinicalOccurredAt: new Date(occurredAt).toISOString(),
-          maternal: JSON.parse(maternal),
-          fetal: JSON.parse(fetal),
-          lateEntry,
-        },
-      });
-      refresh();
-      return "Labour observation charted.";
-    });
   }
 
   async function recordDelivery(event: FormEvent) {
@@ -166,7 +172,8 @@ function EpisodeDetail({ id, onClose, onChanged }: { id: string; onClose: () => 
     });
   }
 
-  if (detail.loading) return <LoadingState />;
+  // Only the first load replaces the episode view; a reload after saving keeps the forms and their confirmations.
+  if (detail.loading && !detail.data) return <LoadingState />;
   if (detail.error) return <ErrorState message={detail.error} onRetry={detail.reload} />;
   if (!detail.data) return null;
   const { episode, observations, delivery, newborns } = detail.data;
@@ -183,19 +190,15 @@ function EpisodeDetail({ id, onClose, onChanged }: { id: string; onClose: () => 
           <div><span className="mv-small mv-muted">Delivered</span><div>{episode.deliveredAt ? formatDateTime(episode.deliveredAt) : "—"}</div></div>
         </div>
       </Card>
+      <MaternitySummaryCard episodeId={id} refreshKey={refreshKey} />
+      {episode.status === "active" ? (
+        <div className="mv-grid mv-grid--2">
+          <AntenatalContactForm episodeId={id} onSaved={refresh} />
+          <PartographForm episodeId={id} onSaved={refresh} />
+        </div>
+      ) : null}
+      {episode.status === "delivered" ? <PostnatalContactForm episodeId={id} onSaved={refresh} /> : null}
       <div className="mv-grid mv-grid--2">
-        <Card title="Chart a labour observation" description="Clinical occurrence time is kept separate from the recording time.">
-          <form className="mv-stack" onSubmit={chart}>
-            <div className="mv-form-grid">
-              <Field label="Template"><Select value={templateType} onChange={(event) => setTemplateType(event.target.value as typeof templateType)}><option value="partograph">Partograph</option><option value="labour-care-guide">Labour care guide</option></Select></Field>
-              <Field label="Occurred at" htmlFor="obs-at"><Input id="obs-at" type="datetime-local" value={occurredAt} onChange={(event) => setOccurredAt(event.target.value)} required /></Field>
-            </div>
-            <Field label="Maternal values (JSON)" htmlFor="obs-maternal"><Textarea id="obs-maternal" value={maternal} onChange={(event) => setMaternal(event.target.value)} rows={3} /></Field>
-            <Field label="Fetal values (JSON)" htmlFor="obs-fetal"><Textarea id="obs-fetal" value={fetal} onChange={(event) => setFetal(event.target.value)} rows={2} /></Field>
-            <label className="mv-row"><input type="checkbox" checked={lateEntry} onChange={(event) => setLateEntry(event.target.checked)} /> Late entry</label>
-            <Button type="submit" disabled={action.busy !== null}>{action.busy === "chart" ? "Charting…" : "Chart observation"}</Button>
-          </form>
-        </Card>
         <Card title="Delivery and newborn">
           {delivery ? (
             <div className="mv-stack">
@@ -230,7 +233,7 @@ function EpisodeDetail({ id, onClose, onChanged }: { id: string; onClose: () => 
           {!observations.length ? <EmptyState title="No observations" description="Chart the first observation above." /> : (
             <Table head={["Occurred", "Maternal", "Fetal", "Entry"]} caption="Labour observations">
               {observations.map((row) => (
-                <tr key={row.id}><td className="mv-small">{formatDateTime(row.clinicalOccurredAt)}<div className="mv-small mv-muted">{row.recordedByName}</div></td><td className="mv-small">{JSON.stringify(row.maternal)}</td><td className="mv-small">{JSON.stringify(row.fetal)}</td><td>{row.lateEntry ? <Badge tone="warning">late entry</Badge> : <Badge tone="success">timely</Badge>}</td></tr>
+                <tr key={row.id}><td className="mv-small">{formatDateTime(row.clinicalOccurredAt)}<div className="mv-small mv-muted">{row.recordedByName}</div></td><td className="mv-small">{describeValues(row.maternal)}</td><td className="mv-small">{describeValues(row.fetal)}</td><td>{row.lateEntry ? <Badge tone="warning">late entry</Badge> : <Badge tone="success">timely</Badge>}</td></tr>
               ))}
             </Table>
           )}
