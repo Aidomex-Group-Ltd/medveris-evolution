@@ -1,4 +1,5 @@
 import { depositRequired } from "./care-billing.js";
+import { evaluateClearance, planStanding, type ClearanceException, type CreditCover, type InsuranceCover, type PlanInstallment } from "./clearance.js";
 import { DomainError } from "./errors.js";
 import type { DepartmentRequestRoutingCode, DepartmentRequestStatus } from "./workflow.js";
 
@@ -114,8 +115,16 @@ export type PaymentClearance =
   | "cleared"
   | "awaiting-payment"
   | "no-invoice"
+  | "pending-insurance"
   | "urgent-bypass"
-  | "overridden";
+  | "overridden"
+  | "insurance-authorized"
+  | "credit-authorized"
+  | "payment-plan"
+  | "exception";
+
+/** Clearances recorded on the request when a cover (rather than payment) let the service start. */
+export const COVER_CLEARANCES = ["insurance-authorized", "credit-authorized", "payment-plan", "exception"] as const;
 
 export interface PaymentClearanceInput {
   routingCode: string;
@@ -146,7 +155,63 @@ export function paymentClearance(input: PaymentClearanceInput): PaymentClearance
 }
 
 export function paymentClearanceBlocksStart(clearance: PaymentClearance): boolean {
-  return clearance === "awaiting-payment" || clearance === "no-invoice";
+  return clearance === "awaiting-payment" || clearance === "no-invoice" || clearance === "pending-insurance";
+}
+
+/** Covers that can clear a request beyond its invoice payments (from app.department_request_cover_facts). */
+export interface ClearanceCoverFacts {
+  insurance: (InsuranceCover & { id: string }) | null;
+  credit: (CreditCover & { id: string }) | null;
+  exception: (ClearanceException & { id: string }) | null;
+  plan: { id: string; deposit: number; installments: PlanInstallment[] } | null;
+}
+
+export interface ResolvedClearance {
+  clearance: PaymentClearance;
+  /** The cover to record on the request when it starts, if one cleared it. */
+  cover: { kind: "insurance" | "credit" | "plan" | "exception"; id: string; amount: number } | null;
+}
+
+/**
+ * The pay-before-service decision with every way a request can clear (HMS evaluation order). The
+ * deposit rule from paymentClearance() decides first; a request it blocks may still clear through an
+ * active exception, an insurer authorization, treatment credit or an up-to-date installment plan.
+ * One request records one cover: insurance and credit are not split across a single request.
+ */
+export function resolvePaymentClearance(input: PaymentClearanceInput & { recorded?: string | null; covers?: ClearanceCoverFacts | null; today?: string; now?: Date }): ResolvedClearance {
+  if (input.recorded && (COVER_CLEARANCES as readonly string[]).includes(input.recorded)) {
+    return { clearance: input.recorded as PaymentClearance, cover: null };
+  }
+  const base = paymentClearance(input);
+  if (!paymentClearanceBlocksStart(base) || !input.covers) return { clearance: base, cover: null };
+  const covers = input.covers;
+  const now = input.now ?? new Date();
+  const required = input.invoice ? depositRequired(input.invoice.total, input.depositPercent, input.invoice.currency) : 0;
+  const common = { hasInvoice: input.invoice !== null, total: required, paid: input.invoice?.paid ?? 0, serviceType: input.routingCode, now };
+
+  if (covers.exception) {
+    const decision = evaluateClearance({ ...common, exception: covers.exception });
+    if (decision.decision === "cleared") {
+      return { clearance: "exception", cover: { kind: "exception", id: covers.exception.id, amount: Math.max(required - (input.invoice?.paid ?? 0), 0) } };
+    }
+  }
+  if (covers.insurance) {
+    const decision = evaluateClearance({ ...common, insurance: covers.insurance });
+    if (decision.decision === "cleared") return { clearance: "insurance-authorized", cover: { kind: "insurance", id: covers.insurance.id, amount: decision.amountInsured } };
+  }
+  if (covers.credit) {
+    const decision = evaluateClearance({ ...common, credit: covers.credit });
+    if (decision.decision === "cleared") return { clearance: "credit-authorized", cover: { kind: "credit", id: covers.credit.id, amount: decision.amountCredit } };
+  }
+  if (covers.plan && input.invoice) {
+    const standing = planStanding({
+      deposit: covers.plan.deposit, installments: covers.plan.installments, netPaid: input.invoice.paid,
+      today: input.today ?? now.toISOString().slice(0, 10),
+    });
+    if (standing.onTrack) return { clearance: "payment-plan", cover: { kind: "plan", id: covers.plan.id, amount: 0 } };
+  }
+  if (covers.insurance && ["requested", "eligibility_verified"].includes(covers.insurance.status)) return { clearance: "pending-insurance", cover: null };
+  return { clearance: base, cover: null };
 }
 
 /** The message a department sees when it tries to start work that is not cleared. */
@@ -154,6 +219,7 @@ export function paymentClearanceMessage(clearance: PaymentClearance, depositPerc
   const amount = depositPercent >= 100 ? "full payment" : `a ${depositPercent}% deposit`;
   if (clearance === "no-invoice") return `This department needs ${amount} before the service starts. Link the patient's invoice to this request first.`;
   if (clearance === "awaiting-payment") return `This department needs ${amount} before the service starts. Take the payment, or ask finance to record an override.`;
+  if (clearance === "pending-insurance") return `This department needs ${amount} before the service starts. The insurer has not authorized it yet; finance can record the decision.`;
   return "";
 }
 

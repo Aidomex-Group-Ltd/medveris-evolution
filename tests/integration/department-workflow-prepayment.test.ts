@@ -104,16 +104,17 @@ describe("pay before service", () => {
     const started = await attempt(lab, `/api/v1/department-requests/${request.id}/transitions`, {
       status: "in-progress", expectedVersion: request.version,
     });
-    expect(started.status).toBe(422);
+    expect(started.status).toBe(402);
+    expect(started.body.error).toMatchObject({ code: "payment_required", details: { clearance: "no-invoice" } });
     expect(JSON.stringify(started.body)).toMatch(/50% deposit/);
     const staged = await attempt(lab, `/api/v1/department-requests/${request.id}/stage`, {
       stage: "sample-collected", expectedVersion: request.version,
     });
-    expect(staged.status).toBe(422);
+    expect(staged.status).toBe(402);
     const completed = await attempt(lab, `/api/v1/department-requests/${request.id}/transitions`, {
       status: "completed", expectedVersion: request.version,
     });
-    expect(completed.status).toBe(422);
+    expect(completed.status).toBe(402);
   });
 
   it("refuses invoice links from department staff and invoices of another patient", async () => {

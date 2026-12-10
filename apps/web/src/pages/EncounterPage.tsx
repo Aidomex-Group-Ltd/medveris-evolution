@@ -12,6 +12,7 @@ import { CodingPicker } from "../components/CodingPicker";
 import { TriagePanel } from "../components/TriagePanel";
 import { AllergyItem } from "../components/AllergyItem";
 import { VisitWorkflowPanel } from "../components/VisitWorkflowPanel";
+import { EmergencyExceptionPanel } from "../components/finance/EmergencyExceptionPanel";
 import { PatientIdentifier } from "../components/PatientIdentifier";
 
 const UNITS = ["mm[Hg]", "/min", "Cel", "%", "kg", "cm", "mg/dL"];
@@ -197,6 +198,7 @@ export function EncounterPage() {
               {clinical ? <ReferralForm encounterId={encounter.id} onSaved={detail.reload} /> : null}
             </Card>
           </div>
+          {canSign && !roles.includes("medical_director") ? <EmergencyExceptionPanel patientId={encounter.patientId} /> : null}
         </>
       ) : tab === "requests" ? (
         <VisitWorkflowPanel encounterId={encounter.id} />

@@ -328,3 +328,48 @@ test("Journey H — ward nursing: NEWS2 observations, census, care plan and ackn
   await expect(wardManager.page.getByText("acknowledged", { exact: true })).toBeVisible();
   await wardManager.close();
 });
+
+test("Journey I — financial clearance: insurer authorization, payment plan, emergency exception", async ({ browser }) => {
+  const reception = await session(browser, "reception@medveris.local");
+  const patient = await newPatient(reception, "Clearance");
+  await reception.api("POST", `/patients/${patient.patientId}/insurance-authorizations`, {
+    payerName: "Journey I Insurer", memberNumber: "JI-001", currency: "UGX", scope: ["laboratory"],
+  });
+  await reception.close();
+
+  const finance = await session(browser, "finance@medveris.local");
+  const invoice = await finance.api<{ invoice: { id: string } }>("POST", "/invoices", {
+    patientId: patient.patientId, encounterId: patient.encounterId, items: [{ description: "Journey I admission deposit", quantity: 1, unitPrice: 90000 }],
+  });
+  await finance.page.goto("/finance");
+  await finance.page.getByRole("tab", { name: "Clearance" }).click();
+  await finance.page.getByLabel("Search patient").fill(patient.familyName);
+  const picker = finance.page.locator("select#patient-picker");
+  await expect(picker.locator(`option[value="${patient.patientId}"]`)).toBeAttached();
+  await picker.selectOption(patient.patientId);
+  await expect(finance.page.getByText("Journey I Insurer")).toBeVisible();
+  finance.page.once("dialog", (dialog) => void dialog.accept("50000"));
+  await finance.page.getByRole("button", { name: "Authorize" }).click();
+  await expect(finance.page.getByText("Insurer decision recorded.")).toBeVisible();
+  await expect(finance.page.getByRole("table", { name: "Insurer authorizations" }).getByText("authorized")).toBeVisible();
+
+  await finance.page.getByLabel("Invoice").selectOption(invoice.invoice.id);
+  await finance.page.getByLabel("Deposit").fill("30000");
+  await finance.page.getByLabel("Installments").fill("2");
+  await finance.page.getByLabel("First due").fill(new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10));
+  await finance.page.getByLabel("Reason", { exact: true }).first().fill("Journey I hardship plan");
+  await finance.page.getByRole("button", { name: "Approve plan" }).click();
+  await expect(finance.page.getByText("Payment plan approved.")).toBeVisible();
+  await expect(finance.page.getByText("Journey I hardship plan")).toBeVisible();
+  await finance.close();
+
+  const clinician = await session(browser, "clinician@medveris.local");
+  await clinician.page.goto(`/encounters/${patient.encounterId}`);
+  await clinician.page.getByRole("button", { name: "Grant emergency exception" }).click();
+  await clinician.page.getByLabel("Laboratory").check();
+  await clinician.page.getByLabel("Clinical reason").fill("Journey I suspected sepsis, cultures now");
+  await clinician.page.getByRole("button", { name: "Grant", exact: true }).click();
+  await expect(clinician.page.getByText("Emergency exception granted.")).toBeVisible();
+  await expect(clinician.page.getByText("emergency exception", { exact: true })).toBeVisible();
+  await clinician.close();
+});

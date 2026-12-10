@@ -1226,6 +1226,73 @@ export const workQueueQuerySchema = z.object({
  * A departmental request routes work to an authoritative department. Clinical kinds must carry a
  * canonical record; administrative kinds are patient-level and never fabricate an encounter.
  */
+// ---------------------------------------------------------------- financial clearance (WS4)
+const routingScopeSchema = z.array(z.enum(DEPARTMENT_REQUEST_ROUTING_CODES)).max(20).default([]);
+const currencyCodeSchema = z.string().trim().regex(/^[A-Z]{3}$/, "Use a three-letter currency code");
+
+export const insuranceAuthorizationRequestSchema = z.object({
+  payerName: z.string().trim().min(2).max(200),
+  memberNumber: z.string().trim().max(100).optional().or(z.literal("")),
+  authorizationNumber: z.string().trim().max(100).optional().or(z.literal("")),
+  currency: currencyCodeSchema,
+  coverageLimit: z.number().min(0).max(1e12).optional().nullable(),
+  scope: routingScopeSchema,
+  validUntil: z.string().date().optional().nullable(),
+  notes: z.string().trim().max(2000).optional().or(z.literal("")),
+});
+
+export const insuranceAuthorizationDecisionSchema = z.object({
+  status: z.enum(["eligibility_verified", "authorized", "partially_authorized", "denied", "expired", "cancelled"]),
+  coverageLimit: z.number().min(0).max(1e12).optional().nullable(),
+  authorizationNumber: z.string().trim().max(100).optional().or(z.literal("")),
+  validUntil: z.string().date().optional().nullable(),
+  decisionNote: z.string().trim().max(2000).optional().or(z.literal("")),
+  expectedVersion: z.number().int().min(1),
+}).refine((decision) => !["authorized", "partially_authorized"].includes(decision.status) || (decision.coverageLimit ?? 0) > 0, {
+  message: "An authorization needs the amount the insurer covers",
+  path: ["coverageLimit"],
+});
+
+export const paymentPlanSchema = z.discriminatedUnion("mode", [
+  z.object({
+    mode: z.literal("installment"),
+    invoiceId: uuidSchema,
+    initialDeposit: z.number().min(0).max(1e12).default(0),
+    count: z.number().int().min(1).max(60),
+    firstDueOn: z.string().date(),
+    frequency: z.enum(["weekly", "monthly", "custom"]).default("monthly"),
+    intervalDays: z.number().int().min(1).max(365).optional().nullable(),
+    reason: z.string().trim().min(5).max(2000),
+  }),
+  z.object({
+    mode: z.literal("credit"),
+    currency: currencyCodeSchema,
+    creditLimit: z.number().positive().max(1e12),
+    scope: routingScopeSchema,
+    reason: z.string().trim().min(5).max(2000),
+  }),
+]);
+
+export const paymentPlanCancelSchema = z.object({
+  reason: z.string().trim().min(5).max(2000),
+  expectedVersion: z.number().int().min(1),
+});
+
+export const financialExceptionSchema = z.object({
+  kind: z.enum(["emergency", "financial"]),
+  routingCodes: routingScopeSchema,
+  amount: z.number().positive().max(1e12).optional().nullable(),
+  reason: z.string().trim().min(10).max(2000),
+  expiresAt: z.string().datetime(),
+}).refine((exception) => exception.kind !== "emergency" || exception.routingCodes.length > 0, {
+  message: "An emergency exception names the departments it is for",
+  path: ["routingCodes"],
+});
+
+export const financialExceptionRevokeSchema = z.object({
+  reason: z.string().trim().min(5).max(2000),
+});
+
 export const departmentRequestCreateSchema = z.object({
   patientId: uuidSchema,
   encounterId: uuidSchema.nullable().optional(),
