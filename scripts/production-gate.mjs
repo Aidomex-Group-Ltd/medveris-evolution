@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { checkScalingConfig, dicomwebEndpointProblems } from "./staging-gate.mjs";
+import { checkScalingConfig, dicomwebEndpointProblems, telemedicineConfigProblems, telemedicineRequiredSecrets } from "./staging-gate.mjs";
 
 /**
  * Pure production gate rules used by scripts/production-deploy.mjs and scripts/production-domain.mjs.
@@ -41,7 +41,7 @@ function dicomwebRequiredSecrets(vars) {
 export function requiredProductionSecrets(production) {
   const vars = production?.vars ?? {};
   const aiSecrets = vars?.FEATURE_AI === "true" ? ["AI_TOKEN", "OLLAMA_USERNAME", "OLLAMA_PASSWORD"] : [];
-  return [...PRODUCTION_SECRETS, ...dicomwebRequiredSecrets(vars), ...aiSecrets];
+  return [...PRODUCTION_SECRETS, ...dicomwebRequiredSecrets(vars), ...aiSecrets, ...telemedicineRequiredSecrets(vars)];
 }
 
 const REQUIRED_VARS = Object.freeze({
@@ -188,6 +188,12 @@ export function checkProductionConfig(config) {
     for (const name of dicomwebRequiredSecrets(vars)) {
       check(required.includes(name), `FEATURE_DICOMWEB=true requires the ${name} secret to be declared`);
     }
+  }
+
+  // Production never uses the public sandbox server, and live telehealth needs its signing secret declared.
+  problems.push(...telemedicineConfigProblems(vars, { allowSandbox: false }));
+  for (const name of telemedicineRequiredSecrets(vars)) {
+    check(required.includes(name), `FEATURE_TELEMEDICINE=true requires the ${name} secret to be declared`);
   }
 
   check(["false", "true"].includes(String(vars.FEATURE_AI ?? "false")), "FEATURE_AI must be true or false");

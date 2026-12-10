@@ -236,7 +236,14 @@
 				"DICOMWEB_AUTH": "basic",
 				"DICOMWEB_TIMEOUT_MS": "15000",
 				"DICOMWEB_MAX_IMAGE_BYTES": "20971520",
-				"DICOMWEB_VERIFICATION_MAX_AGE_DAYS": "30"
+				"DICOMWEB_VERIFICATION_MAX_AGE_DAYS": "30",
+				// Telehealth video on the self-hosted Jitsi server with server-signed room tokens. Off until
+				// the server at JITSI_BASE_URL runs JWT auth with the same app id and secret. JITSI_APP_SECRET
+				// is a Worker secret (wrangler secret put), never a var. See docs/12_TELEMEDICINE_AND_IOT.md.
+				"FEATURE_TELEMEDICINE": "false",
+				"TELEMEDICINE_MODE": "live",
+				"JITSI_BASE_URL": "https://meet.medveris.online",
+				"JITSI_APP_ID": "medveris-staging"
 			},
 			"secrets": {
 				"required": [

@@ -520,3 +520,19 @@ describe("production smoke rules", () => {
       .toBe("the terminology service is not available in production");
   });
 });
+
+describe("production gate telehealth rules", () => {
+  it("keeps telehealth off in the repository config", () => {
+    expect(requiredProductionSecrets(repoConfig().env.production)).not.toContain("JITSI_APP_SECRET");
+  });
+
+  it("refuses the public sandbox server and requires the declared signing secret for live", () => {
+    const sandbox = readyConfig();
+    Object.assign(sandbox.env.production.vars, { FEATURE_TELEMEDICINE: "true", TELEMEDICINE_MODE: "sandbox" });
+    expect(checkProductionConfig(sandbox)).toContain("TELEMEDICINE_MODE=sandbox uses public meet.jit.si rooms and is not allowed here; use live with a self-hosted Jitsi server");
+    const live = readyConfig();
+    Object.assign(live.env.production.vars, { FEATURE_TELEMEDICINE: "true", TELEMEDICINE_MODE: "live", JITSI_BASE_URL: "https://meet.example.org", JITSI_APP_ID: "medveris-production" });
+    expect(requiredProductionSecrets(live.env.production)).toContain("JITSI_APP_SECRET");
+    expect(checkProductionConfig(live)).toContain("FEATURE_TELEMEDICINE=true requires the JITSI_APP_SECRET secret to be declared");
+  });
+});
