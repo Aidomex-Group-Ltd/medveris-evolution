@@ -52,6 +52,20 @@ export function AppointmentsPage() {
   const [reschedule, setReschedule] = useState<RescheduleTarget | null>(null);
   const [statusTarget, setStatusTarget] = useState<StatusTarget | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const checkIn = useAction();
+
+  /** Checks the patient in: opens the visit on the clinician worklist and marks the appointment arrived. */
+  async function checkInAppointment(row: Appointment) {
+    setMessage(null);
+    const ok = await checkIn.run(row.id, async () => {
+      await api("/encounters", {
+        method: "POST",
+        headers: { "idempotency-key": `checkin-${row.id}` },
+        body: { patientId: row.patientId, appointmentId: row.id, type: "scheduled", reason: row.reason },
+      });
+    });
+    if (ok) saved(`${row.givenName} ${row.familyName} checked in and waiting for the clinician.`);
+  }
 
   function saved(text: string) {
     setMessage(text);
@@ -65,9 +79,10 @@ export function AppointmentsPage() {
       <PageHeader
         eyebrow="Reception"
         title="Appointments"
-        description="Schedule, reschedule and record local appointment outcomes. Starting an encounter records arrival; no SMS or email reminder is sent."
+        description="Schedule, reschedule and check patients in. Checking in opens the visit and puts the patient on the clinician worklist; no SMS or email reminder is sent."
       />
       {message ? <Notice tone="success">{message}</Notice> : null}
+      {checkIn.error ? <ErrorState message={checkIn.error} /> : null}
       {reschedule ? <ReschedulePanel target={reschedule.appointment} onCancel={() => setReschedule(null)} onSaved={() => saved("Appointment rescheduled.")} /> : null}
       {statusTarget ? <StatusPanel target={statusTarget} onCancel={() => setStatusTarget(null)} onSaved={() => saved(`Appointment marked ${statusTarget.status}.`)} /> : null}
       <div className="mv-row" style={{ justifyContent: "flex-end" }}>
@@ -76,7 +91,7 @@ export function AppointmentsPage() {
       {showForm ? <NewAppointment onCreated={() => { setShowForm(false); saved("Appointment scheduled."); }} /> : null}
       <Card
         title="Appointment schedule"
-        description="Times shown in local time. Only scheduled appointments can be rescheduled or marked cancelled/no-show."
+        description="Times shown in local time. Only scheduled appointments can be checked in, rescheduled or marked cancelled/no-show."
         actions={<div className="mv-row">
           <Select aria-label="Filter appointments by period" value={scope} onChange={(event) => setScope(event.target.value)}>
             <option value="upcoming">Upcoming</option>
@@ -93,7 +108,7 @@ export function AppointmentsPage() {
           </Select>
         </div>}
       >
-        {appointments.loading ? <LoadingState /> : appointments.error ? <ErrorState message={appointments.error} onRetry={appointments.reload} /> : !appointments.data?.appointments.length ? <EmptyState title="No appointments" description="No appointments match the selected filters." /> : (
+        {appointments.loading && !appointments.data ? <LoadingState /> : appointments.error && !appointments.data ? <ErrorState message={appointments.error} onRetry={appointments.reload} /> : !appointments.data?.appointments.length ? <EmptyState title="No appointments" description="No appointments match the selected filters." /> : (
           <Table head={["When", "Patient", "Clinician", "Reason", "Status", ""]} caption="Appointment schedule">
             {appointments.data.appointments.map((row) => (
               <tr key={row.id}>
@@ -108,6 +123,7 @@ export function AppointmentsPage() {
                 <td>
                   {row.status === "scheduled" ? (
                     <div className="mv-row">
+                      <Button size="sm" onClick={() => void checkInAppointment(row)} disabled={checkIn.busy !== null}>{checkIn.busy === row.id ? "Checking in…" : "Check in"}</Button>
                       <Button size="sm" variant="secondary" onClick={() => setReschedule({ appointment: row })}>Reschedule</Button>
                       <Button size="sm" variant="secondary" onClick={() => setStatusTarget({ appointment: row, status: "cancelled" })}>Cancel</Button>
                       <Button size="sm" variant="ghost" onClick={() => setStatusTarget({ appointment: row, status: "no-show" })}>No-show</Button>

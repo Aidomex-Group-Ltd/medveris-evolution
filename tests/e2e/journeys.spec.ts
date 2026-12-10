@@ -590,3 +590,95 @@ test("Journey N — video consultation: consent, clinician joins, patient joins 
   await clinician.close();
   await patientContext.close();
 });
+
+test("Journey O — clinical safety: structured triage suggests priority, and an allergy stops prescribing until a reason is given", async ({ browser }) => {
+  const reception = await session(browser, "reception@medveris.local");
+  const patient = await newPatient(reception, "Safety");
+  await reception.close();
+
+  const clinician = await session(browser, "clinician@medveris.local");
+  await clinician.page.goto(`/encounters/${patient.encounterId}`);
+  await clinician.page.getByLabel("Presenting complaint").fill("Journey O fever and breathlessness");
+  await clinician.page.getByLabel("Urgency").selectOption("routine");
+  const vitals: Array<[string, string]> = [["SpO₂ (%)", "86"], ["Pulse (per min)", "125"], ["Temperature (°C)", "38.5"], ["Weight (kg)", "70"], ["Height (cm)", "175"]];
+  for (const [label, value] of vitals) await clinician.page.getByLabel(label).fill(value);
+  await expect(clinician.page.getByText("BMI 22.9")).toBeVisible();
+  await expect(clinician.page.getByText(/Suggested priority: /)).toBeVisible();
+  await expect(clinician.page.getByText("The chosen urgency is lower than the danger signs suggest.")).toBeVisible();
+  await clinician.page.getByLabel("Urgency").selectOption("emergency");
+  await expect(clinician.page.getByText("The chosen urgency is lower than the danger signs suggest.")).toHaveCount(0);
+  await clinician.page.getByRole("button", { name: "Save triage" }).click();
+  await expect.poll(async () => (await clinician.api<{ encounter: { state: string } }>("GET", `/encounters/${patient.encounterId}`)).encounter.state).toBe("triaged");
+
+  // Record the penicillin allergy (the coded substance picker is covered by component tests).
+  await clinician.api("POST", `/encounters/${patient.encounterId}/triage`, {
+    complaint: "Journey O allergy history", urgency: "emergency", allergyState: "recorded",
+    allergy: { substance: { system: "http://snomed.info/sct", version: "http://snomed.info/sct/version/20240131-medveris-synthetic", code: "372687004", display: "Amoxicillin" }, note: "Rash as a child" },
+  }, 200);
+  const pharmacist = await session(browser, "pharmacist@medveris.local");
+  const medicineName = `Ampicillin JO${Date.now().toString().slice(-6)}`;
+  const medicine = await pharmacist.api<{ medicine: { id: string } }>("POST", "/medicines", { name: medicineName, strength: "250 mg", form: "capsule", route: "oral" });
+  await pharmacist.close();
+
+  await clinician.page.goto("/pharmacy");
+  await clinician.page.getByRole("button", { name: "New prescription" }).click();
+  await clinician.page.getByLabel("Search patient").fill(patient.familyName);
+  const picker = clinician.page.locator("select#patient-picker");
+  await expect(picker.locator(`option[value="${patient.patientId}"]`)).toBeAttached();
+  await picker.selectOption(patient.patientId);
+  const encounterPicker = clinician.page.locator("select#encounter-picker");
+  await expect(encounterPicker.locator(`option[value="${patient.encounterId}"]`)).toBeAttached();
+  await encounterPicker.selectOption(patient.encounterId);
+  await clinician.page.getByLabel("Medicine").selectOption(medicine.medicine.id);
+  await clinician.page.locator("#dose-text").fill("500 mg");
+  await clinician.page.locator("#dose-frequency").fill("four times daily");
+  await clinician.page.getByRole("button", { name: "Submit order" }).click();
+  await expect(clinician.page.getByRole("group", { name: "Allergy conflict" })).toBeVisible();
+  await expect(clinician.page.getByText(/amoxicillin/i).first()).toBeVisible();
+  const prescribe = clinician.page.getByRole("button", { name: "Prescribe despite allergy" });
+  await expect(prescribe).toBeDisabled();
+  await clinician.page.getByLabel("Reason to prescribe despite the allergy").fill("Childhood rash only; no alternative available");
+  await prescribe.click();
+  await expect.poll(async () => {
+    const orders = await clinician.api<{ orders: Array<{ medicineName?: string; allergyOverrideReason?: string | null; patientId: string }> }>("GET", "/medication-orders");
+    return orders.orders.some((row) => row.patientId === patient.patientId);
+  }).toBe(true);
+  await clinician.close();
+});
+
+test("Journey P — appointment: book, check in at reception, wait on the clinician worklist, visit completes the appointment", async ({ browser }) => {
+  const reception = await session(browser, "reception@medveris.local");
+  const patient = await newPatient(reception, "Booked");
+  const reason = `Journey P booked review ${Date.now().toString().slice(-6)}`;
+  await reception.page.goto("/appointments");
+  await reception.page.getByRole("button", { name: "New appointment" }).click();
+  await reception.page.getByLabel("Search patient").fill(patient.familyName);
+  const picker = reception.page.locator("select#patient-picker");
+  await expect(picker.locator(`option[value="${patient.patientId}"]`)).toBeAttached();
+  await picker.selectOption(patient.patientId);
+  await reception.page.getByLabel("Reason").fill(reason);
+  await reception.page.getByRole("button", { name: "Schedule appointment" }).click();
+  await expect(reception.page.getByText("Appointment scheduled.")).toBeVisible();
+  const row = reception.page.getByRole("row").filter({ hasText: reason });
+  await expect(row.getByText("scheduled", { exact: true })).toBeVisible();
+  await row.getByRole("button", { name: "Check in" }).click();
+  await expect(reception.page.getByText(/checked in and waiting for the clinician/)).toBeVisible();
+  await expect(row.getByText("arrived", { exact: true })).toBeVisible();
+  await expect(row.getByRole("button", { name: "Check in" })).toHaveCount(0);
+  await reception.close();
+
+  const clinician = await session(browser, "clinician@medveris.local");
+  await openNavItem(clinician.page, "Clinical worklist");
+  const waiting = clinician.page.getByRole("row").filter({ hasText: reason });
+  await expect(waiting).toBeVisible();
+  const worklist = await clinician.api<{ encounters: Array<{ id: string; reason: string; version: number }> }>("GET", "/encounters/worklist");
+  const visit = worklist.encounters.find((entry) => entry.reason === reason)!;
+  await clinician.api("POST", `/encounters/${visit.id}/transitions`, { state: "in-progress", expectedVersion: visit.version }, 200);
+  await clinician.api("POST", `/encounters/${visit.id}/transitions`, { state: "completed", expectedVersion: visit.version + 1 }, 200);
+  await clinician.close();
+
+  const desk = await session(browser, "reception@medveris.local");
+  const list = await desk.api<{ appointments: Array<{ reason: string; status: string }> }>("GET", "/appointments?scope=all&status=all");
+  expect(list.appointments.find((entry) => entry.reason === reason)?.status).toBe("completed");
+  await desk.close();
+});
