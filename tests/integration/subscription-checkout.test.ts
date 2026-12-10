@@ -4,7 +4,7 @@ import { createSql } from "@medveris/db";
 import { packageAmountUgx } from "@medveris/domain";
 import { reconcileStuckCheckouts, type BillingCycleResult } from "../../apps/jobs/src/billing.js";
 import { FxUnavailableError } from "../../apps/api/src/integrations/fx.js";
-import { KAMPALA_TENANT, createHarness, type Session } from "./support.js";
+import { KAMPALA_TENANT, createHarness, type Session, snapshotSeededSubscription } from "./support.js";
 
 const keys = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const yoPublicKey = keys.publicKey.export({ type: "spki", format: "pem" }).toString();
@@ -55,7 +55,10 @@ const h = createHarness("subscription-checkout", {
 let admin: Session;
 let operator: Session;
 
+let restoreSubscription: () => Promise<void> = async () => undefined;
+
 beforeAll(async () => {
+  restoreSubscription = await snapshotSeededSubscription(h.sql);
   admin = await h.login("admin@medveris.local");
   operator = await h.login("reviewer@medveris.local");
   // A previous interrupted run can leave an unresolved prompt, which correctly blocks a new one.
@@ -71,6 +74,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  await restoreSubscription();
   await h.sql.end({ timeout: 5 });
 });
 

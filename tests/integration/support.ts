@@ -196,3 +196,42 @@ export function uniqueFacilityName(label: string): string {
   const word = (a: number, b: number) => String.fromCharCode(65 + (a % 26)) + String.fromCharCode(97 + (b % 26));
   return `${word(bytes[0]!, bytes[1]!)} ${word(bytes[2]!, bytes[3]!)} ${label}`;
 }
+
+/**
+ * Restores the seeded facility's subscription after a test file that pays for one.
+ *
+ * Checkout tests settle real package payments against the shared seeded workspace (KAMPALA_TENANT),
+ * which moves it from its seeded trial onto a paid package. Packages carry real staff-seat limits
+ * (Lite 4, Standard 10, Pro 30), and the seeded workspace holds more staff than that, so without a
+ * restore every later file that adds staff to it would be refused with staff_capacity_reached.
+ * Call in beforeAll; await the returned function in afterAll.
+ */
+export async function snapshotSeededSubscription(sql: ReturnType<typeof createSql>, tenantId = KAMPALA_TENANT): Promise<() => Promise<void>> {
+  const { withContext } = await import("@medveris/db");
+  const restorable = [
+    "status", "planId", "consentId", "pendingPlanId", "pendingConsentId", "currentPeriodStart", "currentPeriodEnd",
+    "billingInterval", "billingIntervalCount", "seats", "renewalMode", "nextRenewalAt", "statusReason", "statusChangedAt",
+    "trialStartedAt", "trialEndsAt",
+  ];
+  const rows = await withContext(sql, { actorKind: "system", tenantId }, (tx) => tx`
+    select s.* from subscriptions s join tenants t on t.billing_account_id = s.billing_account_id where t.id = ${tenantId}
+  `);
+  const saved = rows.map((row) => ({ id: String(row.id), values: Object.fromEntries(restorable.filter((key) => key in row).map((key) => [key, row[key]])) }));
+  const known = new Set(saved.map((row) => row.id));
+  return async () => {
+    await withContext(sql, { actorKind: "system", tenantId }, async (tx) => {
+      for (const row of saved) {
+        const columns = Object.keys(row.values);
+        if (!columns.length) continue;
+        await tx`update subscriptions set ${tx(row.values as Record<string, any>, columns)}, version = version + 1, updated_at = now() where id = ${row.id}`;
+      }
+      // A subscription the test file created is closed, so the seeded one governs the workspace again.
+      const created = await tx`select s.id from subscriptions s join tenants t on t.billing_account_id = s.billing_account_id where t.id = ${tenantId}`;
+      for (const row of created) {
+        if (!known.has(String(row.id))) {
+          await tx`update subscriptions set status = 'cancelled', status_reason = 'Closed by the test teardown', status_changed_at = now(), version = version + 1, updated_at = now() where id = ${String(row.id)}`;
+        }
+      }
+    });
+  };
+}
