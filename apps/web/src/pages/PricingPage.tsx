@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { PACKAGES, formatUgx, seatLimitLabel } from "@medveris/domain";
 import "./PricingPage.css";
 
@@ -25,6 +25,7 @@ function MenuIcon({ open }: { open: boolean }) {
 }
 
 export function PricingPage() {
+  const [menuOpen, setMenuOpen] = useState(false);
   return (
     <div className="pricing">
       <a href="#main" className="pricing-skip">Skip to content</a>
@@ -43,7 +44,7 @@ export function PricingPage() {
       <header className="pricing-header">
         <div className="pricing-shell pricing-header-inner">
           <Logo />
-          <nav className="pricing-site-nav" aria-label="Information">
+          <nav id="pricing-nav" className={`pricing-site-nav${menuOpen ? " pricing-site-nav--open" : ""}`} aria-label="Information">
             <a href="/about">About</a>
             <a href="/directory">Provider directory</a>
             <a href="/pricing" aria-current="page">Pricing</a>
@@ -56,11 +57,12 @@ export function PricingPage() {
             <button
               type="button"
               className="pricing-menu-btn"
-              aria-expanded={false}
+              aria-expanded={menuOpen}
               aria-controls="pricing-nav"
-              aria-label="Open menu"
+              aria-label={menuOpen ? "Close menu" : "Open menu"}
+              onClick={() => setMenuOpen((open) => !open)}
             >
-              <MenuIcon open={false} />
+              <MenuIcon open={menuOpen} />
             </button>
           </div>
         </div>
