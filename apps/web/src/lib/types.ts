@@ -216,7 +216,7 @@ export interface EncounterDetail {
   };
   triage: Array<{ id: string; complaint: string; urgency: string; notes: string | null; createdAt: string }>;
   observations: Array<{ id: string; display: string; loincCode: string; valueNum: number; valueText: string | null; unitCode: string; occurredAt: string; status: string; recordedAt: string }>;
-  allergies: Array<{ id: string; state: string; substanceCoding: Coding | null; reactionCoding: Coding | null; severity: string; note: string | null; recordedAt: string }>;
+  allergies: Array<{ id: string; state: string; substanceCoding: Coding | null; reactionCoding: Coding | null; severity: string; note: string | null; recordedAt: string; status?: string | null; statusReason?: string | null }>;
   conditions: Array<{ id: string; display: string; snomedCode: string; clinicalStatus: string; onsetDate: string | null; note: string | null; recordedAt: string }>;
   entries: Array<{
     id: string;

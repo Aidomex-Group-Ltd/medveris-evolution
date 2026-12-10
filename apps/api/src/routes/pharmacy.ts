@@ -16,6 +16,7 @@ import { writeAudit, writeOutbox } from "../lib/audit.js";
 import { idempotencyKey, uniqueViolation } from "../lib/idempotency.js";
 import { ConflictError, ForbiddenError, ValidationError } from "../lib/errors.js";
 import { facilityDispensingPolicy } from "../lib/facility-policy.js";
+import { checkAllergies, medicineLabel } from "../services/allergy-check.js";
 import type { AppEnv } from "../types.js";
 import { CLINICAL_REGISTER_DISPENSE_ROLES } from "@medveris/authz";
 import { isClinicalRegisterDispenseActor, notifyActivity } from "../lib/activity-notifications.js";
@@ -93,17 +94,29 @@ pharmacyRoutes.post("/medication-orders", async (c) => {
       select id, patient_id from encounters where id = ${body.encounterId} and tenant_id = ${auth.activeTenant!.id}
     `, "Encounter not found");
     if (String(encounter.patientId) !== body.patientId) throw new ValidationError("Encounter does not belong to the selected patient");
-    const medicine = await tx`select 1 from medicines where id = ${body.medicineId} and tenant_id = ${auth.activeTenant!.id}`;
-    if (!medicine[0]) throw new ValidationError("The selected medicine does not exist");
+    const medicine = await medicineLabel(tx, auth.activeTenant!.id, body.medicineId);
+    if (!medicine) throw new ValidationError("The selected medicine does not exist");
+    const allergy = await checkAllergies(tx, {
+      tenantId: auth.activeTenant!.id, patientId: body.patientId, medicine, overrideReason: body.allergyOverrideReason,
+    });
     await tx`
-      insert into medication_orders (id, tenant_id, patient_id, encounter_id, medicine_id, dose_text, route, frequency, duration_days, ordered_by)
+      insert into medication_orders (id, tenant_id, patient_id, encounter_id, medicine_id, dose_text, route, frequency, duration_days, ordered_by,
+        allergy_override_reason, allergy_override_by, allergy_override_at, allergy_conflicts)
       values (${id}, ${auth.activeTenant!.id}, ${body.patientId}, ${body.encounterId}, ${body.medicineId},
-        ${body.doseText}, ${body.route}, ${body.frequency}, ${body.durationDays ?? null}, ${auth.user.id})
+        ${body.doseText}, ${body.route}, ${body.frequency}, ${body.durationDays ?? null}, ${auth.user.id},
+        ${allergy.overrideReason}, ${allergy.overrideReason ? auth.user.id : null}, ${allergy.overrideReason ? new Date() : null},
+        ${allergy.conflicts.length ? tx.json(allergy.conflicts as never) : null})
     `;
     await writeAudit(tx, c.get("deps").config, requestAudit(c, "medication.order.create", {
       subjectPatientId: body.patientId, resourceType: "MedicationOrder", resourceId: id,
       metadata: { medicineId: body.medicineId, status: "pending-review" },
     }));
+    if (allergy.overrideReason) {
+      await writeAudit(tx, c.get("deps").config, requestAudit(c, "medication.order.allergy_override", {
+        subjectPatientId: body.patientId, resourceType: "MedicationOrder", resourceId: id,
+        metadata: { medicine, reason: allergy.overrideReason, conflicts: allergy.conflicts.map((conflict) => conflict.allergy) },
+      }));
+    }
   });
   return c.json({ ok: true, order: { id } }, 201);
 });
@@ -234,10 +247,16 @@ pharmacyRoutes.post("/dispenses", async (c) => {
   try {
     await withStaffActor(c, async (tx) => {
       const order = await requireRows(await tx`
-        select id, patient_id, medicine_id, status from medication_orders
+        select id, patient_id, medicine_id, status, allergy_override_reason from medication_orders
          where id = ${body.orderId} and tenant_id = ${auth.activeTenant!.id} for update
       `, "Medication order not found");
       if (!["approved", "active"].includes(String(order.status))) throw new ConflictError("Only approved medication orders can be dispensed");
+      // An allergy recorded after the order was written still stops the dispense, unless the
+      // prescriber already documented an override for this order.
+      if (!order.allergyOverrideReason) {
+        const medicine = await medicineLabel(tx, auth.activeTenant!.id, String(order.medicineId));
+        await checkAllergies(tx, { tenantId: auth.activeTenant!.id, patientId: String(order.patientId), medicine, stage: "supply" });
+      }
       const lot = await requireRows(await tx`
         select id, medicine_id, quantity, expires_on from stock_lots
          where id = ${body.lotId} and tenant_id = ${auth.activeTenant!.id} for update

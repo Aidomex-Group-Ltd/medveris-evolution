@@ -18,7 +18,7 @@ import type { ActorContext } from "@medveris/authz";
 import { sha256Hex } from "@medveris/auth";
 import type { Tx } from "@medveris/db";
 import { isClinicalRegisterDispenseActor, notifyActivity } from "../lib/activity-notifications.js";
-import { canTransitionAppointment, canTransitionEncounter, localMedicalRecordNumber, randomPatientPublicId, type AppointmentStatus, type EncounterState } from "@medveris/domain";
+import { canTransitionAppointment, canTransitionEncounter, computeBmi, implausibleVital, localMedicalRecordNumber, randomPatientPublicId, suggestPriority, triagePriorityRank, type AppointmentStatus, type EncounterState } from "@medveris/domain";
 import { requireStaff, withStaffActor } from "../auth/middleware.js";
 import { auditMeta, ensureMatch, parseJson, parseQuery, requestMeta } from "../lib/http.js";
 import { writeAudit, writeOutbox } from "../lib/audit.js";
@@ -767,7 +767,7 @@ receptionRoutes.get("/encounters/:id", async (c) => {
     const [triage, observations, allergies, conditions, entries, followUps, referrals] = await Promise.all([
       tx`select * from triage_records where encounter_id = ${id} and tenant_id = ${auth.activeTenant!.id} order by created_at desc`,
       tx`select id, display, loinc_code, value_num, value_text, unit_code, occurred_at, status, recorded_at from observations where encounter_id = ${id} and tenant_id = ${auth.activeTenant!.id} order by occurred_at desc`,
-      tx`select id, state, substance_coding, reaction_coding, severity, note, recorded_at from allergies where encounter_id = ${id} and tenant_id = ${auth.activeTenant!.id} order by recorded_at desc`,
+      tx`select id, state, substance_coding, reaction_coding, severity, note, recorded_at, status, status_reason from allergies where encounter_id = ${id} and tenant_id = ${auth.activeTenant!.id} order by recorded_at desc`,
       tx`select id, display, snomed_code, clinical_status, onset_date, note, recorded_at from conditions where encounter_id = ${id} and tenant_id = ${auth.activeTenant!.id} order by recorded_at desc`,
       tx`select ce.id, ce.status, ce.current_version, ce.note_type, ce.archived_at, ce.void_reason,
              v.title, v.version as latest_version, v.author_id, u.display_name as author_name, v.occurred_at, v.recorded_at, v.signed_at, v.change_note, v.content,
@@ -849,6 +849,16 @@ receptionRoutes.post("/encounters/:id/triage", async (c) => {
   const body = await parseJson(c, triageSchema);
   const a = actor(c);
   if (!a.roles.some((r) => ["nurse", "clinician"].includes(r))) throw new ForbiddenError("Nursing or clinician role required");
+  const vitals = body.vitals ? Object.fromEntries(Object.entries(body.vitals).filter(([, value]) => value !== null && value !== undefined)) : null;
+  if (vitals) {
+    const problem = implausibleVital(vitals);
+    if (problem) throw new ValidationError(problem.error, { field: problem.field });
+  }
+  const bmi = vitals ? computeBmi(vitals.weightKg, vitals.heightCm) : null;
+  // Advisory only: the triaging professional's urgency is the decision. A lower urgency than the
+  // danger-sign screen suggests is recorded in the audit trail.
+  const suggestion = vitals && Object.keys(vitals).length ? suggestPriority(vitals) : null;
+  const underTriaged = suggestion ? triagePriorityRank(body.urgency) > triagePriorityRank(suggestion.priority === "very_urgent" ? "emergency" : suggestion.priority) : false;
   await withStaffActor(c, async (tx) => {
     const encounters = await tx`select id, state, version, patient_id from encounters where id = ${id} and tenant_id = ${auth.activeTenant!.id} for update`;
     if (!encounters[0]) throw new NotFoundError("Encounter not found");
@@ -886,12 +896,19 @@ receptionRoutes.post("/encounters/:id/triage", async (c) => {
       });
     }
     await tx`
-      insert into triage_records (id, tenant_id, encounter_id, patient_id, complaint, urgency, notes, nurse_user_id)
+      insert into triage_records (id, tenant_id, encounter_id, patient_id, complaint, urgency, notes, nurse_user_id,
+        vitals, bmi, suggested_priority, suggestion_reasons)
       values (${crypto.randomUUID()}, ${auth.activeTenant!.id}, ${id}, ${encounters[0].patientId}, ${body.complaint},
-        ${body.urgency}, ${body.notes || null}, ${auth.user.id})
+        ${body.urgency}, ${body.notes || null}, ${auth.user.id},
+        ${vitals ? tx.json(vitals as never) : null}, ${bmi}, ${suggestion?.priority ?? null},
+        ${suggestion ? tx.json(suggestion.reasons as never) : null})
     `;
     await tx`update encounters set state = 'triaged', version = version + 1, updated_at = now() where id = ${id}`;
-    await tx`update queue_entries set status = 'in-triage', updated_at = now() where encounter_id = ${id} and status not in ('completed','cancelled')`;
+    // The triaged urgency orders the waiting queue (emergency first), replacing the check-in default.
+    await tx`
+      update queue_entries set status = 'in-triage', priority = ${body.urgency}, updated_at = now()
+       where encounter_id = ${id} and status not in ('completed','cancelled')
+    `;
     await writeAudit(tx, deps.config, {
       tenantId: auth.activeTenant!.id,
       actorKind: "staff",
@@ -902,7 +919,7 @@ receptionRoutes.post("/encounters/:id/triage", async (c) => {
       resourceType: "Encounter",
       resourceId: id,
       ...auditMeta(c),
-      metadata: { urgency: body.urgency, allergyState: body.allergyState },
+      metadata: { urgency: body.urgency, allergyState: body.allergyState, suggestedPriority: suggestion?.priority ?? null, underTriaged, bmi },
     });
     await writeOutbox(tx, {
       tenantId: auth.activeTenant!.id,
@@ -912,7 +929,7 @@ receptionRoutes.post("/encounters/:id/triage", async (c) => {
       payload: { encounterId: id, urgency: body.urgency },
     });
   });
-  return c.json({ ok: true });
+  return c.json({ ok: true, triage: { urgency: body.urgency, bmi, suggestion, underTriaged } });
 });
 
 receptionRoutes.post("/encounters/:id/triage/complete", async (c) => {

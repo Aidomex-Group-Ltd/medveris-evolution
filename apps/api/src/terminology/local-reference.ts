@@ -54,8 +54,8 @@ const concepts: TerminologyConcept[] = [
   c(SNOMED_SYSTEM, SNOMED_LOCAL_VERSION, "105590001", "Substance", ["Substance"], false),
 
   // ---- Allergies and reactions ----
-  c(SNOMED_SYSTEM, SNOMED_LOCAL_VERSION, "39579001", "Anaphylaxis", ["Anaphylactic reaction"], false),
-  c(SNOMED_SYSTEM, SNOMED_LOCAL_VERSION, "126485001", "Urticaria", ["Hives"], false),
+  c(SNOMED_SYSTEM, SNOMED_LOCAL_VERSION, "39579001", "Anaphylaxis", ["Anaphylactic reaction"], true),
+  c(SNOMED_SYSTEM, SNOMED_LOCAL_VERSION, "126485001", "Urticaria", ["Hives"], true),
 
   // ---- Laboratory investigations (LOINC local reference codes) ----
   c(LOINC_SYSTEM, LOINC_LOCAL_VERSION, "8867-4", "Heart rate", ["Pulse rate"]),

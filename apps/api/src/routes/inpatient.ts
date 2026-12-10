@@ -27,6 +27,7 @@ import { ensureMatch, parseJson } from "../lib/http.js";
 import { writeAudit, writeOutbox } from "../lib/audit.js";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../lib/errors.js";
 import type { AppEnv } from "../types.js";
+import { checkAllergies, medicineLabel } from "../services/allergy-check.js";
 
 /** Prescribing roles: only they may create medication orders from the ward. */
 const PRESCRIBER_ROLES = ["clinician", "specialist_clinician"];
@@ -815,14 +816,25 @@ inpatientRoutes.post("/admissions/:id/medication-schedules", async (c) => {
   const patientId = await withStaffActor(c, async (tx) => {
     const admission = await loadActiveAdmission(tx, auth.activeTenant!.id, id, "Medication scheduling");
     if (!admission.encounterId) throw new ConflictError("The admission has no encounter to order against");
-    await requireRows(await tx`
-      select id from medicines where id = ${body.medicineId} and tenant_id = ${auth.activeTenant!.id}
-    `, "Medicine not found");
+    const medicine = await medicineLabel(tx, auth.activeTenant!.id, body.medicineId);
+    if (!medicine) throw new NotFoundError("Medicine not found");
+    const allergy = await checkAllergies(tx, {
+      tenantId: auth.activeTenant!.id, patientId: String(admission.patientId), medicine, overrideReason: body.allergyOverrideReason,
+    });
     await tx`
-      insert into medication_orders (id, tenant_id, patient_id, encounter_id, medicine_id, dose_text, route, frequency, duration_days, status, ordered_by)
+      insert into medication_orders (id, tenant_id, patient_id, encounter_id, medicine_id, dose_text, route, frequency, duration_days, status, ordered_by,
+        allergy_override_reason, allergy_override_by, allergy_override_at, allergy_conflicts)
       values (${orderId}, ${auth.activeTenant!.id}, ${admission.patientId}, ${admission.encounterId}, ${body.medicineId}, ${body.doseText},
-        ${body.route}, ${body.frequency}, ${body.durationDays ?? null}, 'pending-review', ${auth.user.id})
+        ${body.route}, ${body.frequency}, ${body.durationDays ?? null}, 'pending-review', ${auth.user.id},
+        ${allergy.overrideReason}, ${allergy.overrideReason ? auth.user.id : null}, ${allergy.overrideReason ? new Date() : null},
+        ${allergy.conflicts.length ? tx.json(allergy.conflicts as never) : null})
     `;
+    if (allergy.overrideReason) {
+      await writeAudit(tx, c.get("deps").config, requestAudit(c, "medication.order.allergy_override", {
+        subjectPatientId: String(admission.patientId), resourceType: "MedicationOrder", resourceId: orderId,
+        metadata: { medicine, reason: allergy.overrideReason, conflicts: allergy.conflicts.map((conflict) => conflict.allergy) },
+      }));
+    }
     await writeAudit(tx, c.get("deps").config, requestAudit(c, "medication.schedule.create", {
       subjectPatientId: String(admission.patientId), resourceType: "MedicationOrder", resourceId: orderId,
       metadata: { admissionId: id, medicineId: body.medicineId, route: body.route, frequency: body.frequency },

@@ -6,6 +6,7 @@ import { formatDate, formatDateTime, formatMoney } from "../lib/format";
 import { useAction } from "../lib/useAction";
 import { useQuery } from "../lib/useQuery";
 import { PatientIdentifier } from "../components/PatientIdentifier";
+import { ALLERGY_CONFLICT_MESSAGE, AllergyConflictPanel, allergyConflictsOf, type AllergyConflict } from "../components/AllergyConflictPanel";
 
 interface CatalogItem {
   id: string; itemCode: string; name: string; genericName: string | null; brandName: string | null; strength: string | null;
@@ -372,20 +373,25 @@ function IssuePrescription({
   const [notes, setNotes] = useState("");
   const [expiresOn, setExpiresOn] = useState("");
   const [items, setItems] = useState<Array<{ itemId: string; quantity: string; doseText: string; route: string; frequency: string; repeatsAllowed: string; directions: string }>>([]);
+  const [conflicts, setConflicts] = useState<AllergyConflict[] | null>(null);
+  const [overrideReason, setOverrideReason] = useState("");
   const action = useAction();
 
   function setItem(index: number, patch: Partial<(typeof items)[number]>) {
     setItems(items.map((item, position) => (position === index ? { ...item, ...patch } : item)));
+    if (patch.itemId !== undefined) { setConflicts(null); setOverrideReason(""); }
   }
 
   async function create(event: FormEvent) {
     event.preventDefault();
     if (!patientId || !items.length) return;
     await action.run("issue", async () => {
+      try {
       await api("/pharmacy/prescriptions", {
         method: "POST",
         body: {
           patientId,
+          allergyOverrideReason: conflicts ? overrideReason : null,
           reference: `${new Date().toISOString().slice(0, 10).replaceAll("-", "")}-${String(Math.floor(Math.random() * 1e6)).padStart(6, "0")}`,
           expiresOn: expiresOn || null,
           notes: notes || "",
@@ -396,7 +402,13 @@ function IssuePrescription({
           })),
         },
       });
-      setItems([]); setNotes(""); setExpiresOn(""); setReference("");
+      } catch (cause) {
+        const found = allergyConflictsOf(cause);
+        if (!found) throw cause;
+        setConflicts(found);
+        throw new Error(ALLERGY_CONFLICT_MESSAGE);
+      }
+      setItems([]); setNotes(""); setExpiresOn(""); setReference(""); setConflicts(null); setOverrideReason("");
       onCreated();
       return "Prescription issued.";
     });
@@ -407,7 +419,7 @@ function IssuePrescription({
       <form className="mv-stack" onSubmit={create}>
         <div className="mv-form-grid">
           <Field label="Find patient" htmlFor="rx-patient" hint="Name, record number or public id (2+ characters).">
-            <Input id="rx-patient" value={patientQuery} onChange={(event) => { setPatientQuery(event.target.value); setPatientId(""); }} />
+            <Input id="rx-patient" value={patientQuery} onChange={(event) => { setPatientQuery(event.target.value); setPatientId(""); setConflicts(null); setOverrideReason(""); }} />
           </Field>
           <Field label="Reference" htmlFor="rx-reference" hint="Left empty, a unique reference is generated.">
             <Input id="rx-reference" value={reference} onChange={(event) => setReference(event.target.value)} maxLength={80} placeholder="Enter reference number" />
@@ -422,7 +434,7 @@ function IssuePrescription({
               <tr key={patient.id}>
                 <td>{patient.givenName} {patient.familyName}</td>
                 <td className="mv-small mv-muted"><PatientIdentifier patient={patient} /></td>
-                <td><Button size="sm" variant={patient.id === patientId ? "secondary" : "ghost"} onClick={() => setPatientId(patient.id)}>{patient.id === patientId ? "Selected" : "Select"}</Button></td>
+                <td><Button size="sm" variant={patient.id === patientId ? "secondary" : "ghost"} onClick={() => { setPatientId(patient.id); setConflicts(null); setOverrideReason(""); }}>{patient.id === patientId ? "Selected" : "Select"}</Button></td>
               </tr>
             ))}
           </Table>
@@ -451,8 +463,9 @@ function IssuePrescription({
 
         <div className="mv-row">
           <Button type="button" size="sm" variant="secondary" onClick={() => setItems([...items, { itemId: "", quantity: "1", doseText: "", route: "oral", frequency: "", repeatsAllowed: "0", directions: "" }])}>Add product</Button>
-          <Button type="submit" disabled={action.busy !== null || !patientId || !items.length}>Issue prescription</Button>
+          <Button type="submit" disabled={action.busy !== null || !patientId || !items.length || (conflicts !== null && overrideReason.trim().length < 10)}>{conflicts ? "Issue despite allergy" : "Issue prescription"}</Button>
         </div>
+        {conflicts ? <AllergyConflictPanel id="rx-allergy-override" conflicts={conflicts} reason={overrideReason} onReasonChange={setOverrideReason} /> : null}
         <Field label="Notes for the dispenser" htmlFor="rx-notes"><Input id="rx-notes" value={notes} onChange={(event) => setNotes(event.target.value)} maxLength={2000} placeholder="Enter your notes" /></Field>
       </form>
     </Card>

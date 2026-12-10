@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import {
   allergySchema,
+  allergyStatusSchema,
   amendEntrySchema,
   conditionSchema,
   createDraftEntrySchema,
@@ -831,6 +832,41 @@ clinicalRoutes.post("/encounters/:id/allergies", async (c) => {
     return allergyId;
   });
   return c.json({ ok: true, allergyId: id }, 201);
+});
+
+// An allergy recorded in error, or one that no longer applies, is inactivated with a reason. It stays
+// on the record for audit but stops blocking prescribing and dispensing.
+clinicalRoutes.post("/allergies/:id/status", async (c) => {
+  requireStaff(c);
+  assertClinicalWrite(actor(c));
+  const auth = c.get("auth")!;
+  const deps = c.get("deps");
+  const allergyId = uuidSchema.parse(c.req.param("id"));
+  const body = await parseJson(c, allergyStatusSchema);
+  await withStaffActor(c, async (tx) => {
+    const [allergy] = await tx`
+      select id, patient_id, status from allergies where id = ${allergyId} and tenant_id = ${auth.activeTenant!.id} for update
+    `;
+    if (!allergy) throw new NotFoundError("Allergy not found");
+    if (allergy.status !== "active") throw new ConflictError("Only an active allergy can be inactivated");
+    await tx`
+      update allergies set status = ${body.status}, status_reason = ${body.reason}, status_changed_at = now(), status_changed_by = ${auth.user.id}
+       where id = ${allergyId}
+    `;
+    await writeAudit(tx, deps.config, {
+      tenantId: auth.activeTenant!.id,
+      actorKind: "staff",
+      actorUserId: auth.user.id,
+      actorRoles: auth.activeTenant!.roles,
+      action: `allergy.${body.status === "inactive" ? "inactivate" : "entered_in_error"}`,
+      subjectPatientId: String(allergy.patientId),
+      resourceType: "AllergyIntolerance",
+      resourceId: allergyId,
+      ...auditMeta(c),
+      metadata: { reason: body.reason },
+    });
+  });
+  return c.json({ ok: true });
 });
 
 clinicalRoutes.post("/encounters/:id/follow-ups", async (c) => {

@@ -292,10 +292,24 @@ export const transitionEncounterSchema = z.object({
   reason: z.string().trim().min(1).max(2000).optional(),
 });
 
+/** Structured triage vital signs; plausible ranges match the HMS triage rules. */
+export const triageVitalsSchema = z.object({
+  bpSystolic: z.number().min(40).max(300).nullable().optional(),
+  bpDiastolic: z.number().min(20).max(200).nullable().optional(),
+  temperatureC: z.number().min(25).max(45).nullable().optional(),
+  pulseBpm: z.number().min(20).max(260).nullable().optional(),
+  respiratoryRate: z.number().min(2).max(90).nullable().optional(),
+  spo2: z.number().min(40).max(100).nullable().optional(),
+  weightKg: z.number().min(0.3).max(400).nullable().optional(),
+  heightCm: z.number().min(20).max(260).nullable().optional(),
+  painScore: z.number().int().min(0).max(10).nullable().optional(),
+});
+
 export const triageSchema = z.object({
   complaint: z.string().trim().min(1).max(4000),
   urgency: z.enum(["routine", "urgent", "emergency"]),
   notes: z.string().trim().max(4000).optional().or(z.literal("")),
+  vitals: triageVitalsSchema.optional().nullable(),
   observations: z
     .array(
       z.object({
@@ -398,6 +412,11 @@ export const conditionSchema = z.object({
   clinicalStatus: z.enum(["active", "recurrence", "relapse", "inactive", "remission", "resolved"]).default("active"),
   onsetDate: z.string().date().optional().nullable(),
   note: z.string().max(4000).optional().or(z.literal("")),
+});
+
+export const allergyStatusSchema = z.object({
+  status: z.enum(["inactive", "entered-in-error"]),
+  reason: z.string().trim().min(5).max(2000),
 });
 
 export const allergySchema = z.object({
@@ -805,6 +824,8 @@ export const medicationOrderSchema = z.object({
   route: z.string().trim().min(1).max(100),
   frequency: z.string().trim().min(1).max(200),
   durationDays: z.number().int().min(1).max(365).optional().nullable(),
+  /** Required only when the medicine conflicts with a recorded allergy: why it is still prescribed. */
+  allergyOverrideReason: z.string().trim().max(2000).optional().nullable(),
 });
 
 export const medicationReviewSchema = z.object({
@@ -862,6 +883,8 @@ export const prescriptionSchema = z.object({
   expiresOn: z.string().date().nullable().optional(),
   notes: z.string().trim().max(2000).optional().or(z.literal("")),
   items: z.array(prescriptionItemSchema).min(1).max(50),
+  /** Required only when a prescribed medicine conflicts with a recorded allergy: why it is still prescribed. */
+  allergyOverrideReason: z.string().trim().max(2000).optional().nullable(),
 });
 
 export const prescriptionCancelSchema = z.object({
@@ -3237,6 +3260,8 @@ export const medicationScheduleSchema = z.object({
   scheduledTo: z.string().datetime().nullable().optional(),
   durationDays: z.number().int().min(1).max(365).optional().nullable(),
   site: z.string().trim().max(200).optional().or(z.literal("")),
+  /** Required only when the medicine conflicts with a recorded allergy: why it is still prescribed. */
+  allergyOverrideReason: z.string().trim().max(2000).optional().nullable(),
 });
 
 export const medicationAdministrationSchema = administrationSchema.extend({
