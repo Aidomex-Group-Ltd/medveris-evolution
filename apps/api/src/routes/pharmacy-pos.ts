@@ -12,13 +12,14 @@ import { ensureMatch, parseJson } from "../lib/http.js";
 import { writeAudit, writeOutbox } from "../lib/audit.js";
 import { idempotencyKey, uniqueViolation } from "../lib/idempotency.js";
 import { AppError, ConflictError, ForbiddenError, ValidationError } from "../lib/errors.js";
-import { canonicalPaymentMethod, dispensingDecision, roundToCurrency } from "@medveris/domain";
+import { allergyConflicts, canonicalPaymentMethod, dispensingDecision, roundToCurrency, validateAllergyOverride, type AllergyConflict } from "@medveris/domain";
 import type { Tx } from "@medveris/db";
 import { allocateDocumentNumber, createCanonicalInvoice, refreshCanonicalStatus, snapshotReceipt } from "../services/care-billing.js";
 import { facilityDispensingPolicy } from "../lib/facility-policy.js";
 import { assertLocationInScope } from "../lib/scope.js";
 import { postMovement } from "./inventory.js";
 import type { AppEnv } from "../types.js";
+import { activeAllergyNames, AllergyConflictError } from "../services/allergy-check.js";
 
 /** Retail pharmacy sale, prescription and reporting routes built on the departmental inventory ledger. */
 export const pharmacyPosRoutes = new Hono<AppEnv>();
@@ -301,6 +302,8 @@ pharmacyPosRoutes.post("/pharmacy/prescriptions", async (c) => {
         if (String(encounter[0].patientId) !== body.patientId) throw new ValidationError("The consultation does not belong to the selected patient");
       }
       const seen = new Set<string>();
+      const conflicts: AllergyConflict[] = [];
+      const allergies = await activeAllergyNames(tx, body.patientId);
       for (const item of body.items) {
         if (seen.has(item.itemId)) throw new ValidationError("The same product appears more than once on the prescription");
         seen.add(item.itemId);
@@ -309,14 +312,30 @@ pharmacyPosRoutes.post("/pharmacy/prescriptions", async (c) => {
            where id = ${item.itemId} and tenant_id = ${auth.activeTenant!.id} and status = 'active'
         `;
         if (!product[0]) throw new ValidationError("A prescribed product does not exist in this workspace");
+        conflicts.push(...allergyConflicts(allergies, String(product[0].name)));
       }
+      const overrideReason = body.allergyOverrideReason?.trim() || null;
+      if (conflicts.length && !overrideReason) throw new AllergyConflictError("A prescribed medicine", conflicts);
+      if (conflicts.length) {
+        const problem = validateAllergyOverride(overrideReason);
+        if (problem) throw new ValidationError(problem, { conflicts });
+      }
+      const acceptedOverride = conflicts.length ? overrideReason : null;
       const issuedOn = body.issuedOn ?? new Date().toISOString().slice(0, 10);
       if (body.expiresOn && body.expiresOn < issuedOn) throw new ValidationError("The prescription expiry cannot be before it was issued");
       await tx`
-        insert into pharmacy_prescriptions (id, tenant_id, patient_id, encounter_id, prescriber_id, reference, issued_on, expires_on, notes, created_by)
+        insert into pharmacy_prescriptions (id, tenant_id, patient_id, encounter_id, prescriber_id, reference, issued_on, expires_on, notes, created_by,
+          allergy_override_reason, allergy_override_by, allergy_override_at)
         values (${id}, ${auth.activeTenant!.id}, ${body.patientId}, ${body.encounterId ?? null}, ${auth.user.id},
-          ${body.reference}, ${issuedOn}, ${body.expiresOn ?? null}, ${body.notes || null}, ${auth.user.id})
+          ${body.reference}, ${issuedOn}, ${body.expiresOn ?? null}, ${body.notes || null}, ${auth.user.id},
+          ${acceptedOverride}, ${acceptedOverride ? auth.user.id : null}, ${acceptedOverride ? new Date() : null})
       `;
+      if (acceptedOverride) {
+        await writeAudit(tx, c.get("deps").config, requestAudit(c, "pharmacy.prescription.allergy_override", {
+          subjectPatientId: body.patientId, resourceType: "PharmacyPrescription", resourceId: id,
+          metadata: { reason: acceptedOverride, conflicts: conflicts.map((conflict) => conflict.allergy) },
+        }));
+      }
       for (const item of body.items) {
         await tx`
           insert into pharmacy_prescription_items (id, tenant_id, prescription_id, item_id, dose_text, route, frequency,
@@ -534,6 +553,18 @@ pharmacyPosRoutes.post("/pharmacy/sales", async (c) => {
             from inventory_items where id = ${line.itemId} and tenant_id = ${tenantId}
         `, "A product on this sale was not found");
         if (String(item.status) !== "active") throw new ValidationError(`${item.name} is not available for sale`);
+        // Selling to a known patient never goes into a recorded allergy. Only a prescriber can accept
+        // that risk, by documenting an override on the prescription this item is sold against.
+        if (body.patientId) {
+          const conflicts = allergyConflicts(await activeAllergyNames(tx, body.patientId), String(item.name));
+          if (conflicts.length) {
+            const onPrescription = prescription?.items.some((candidate) => candidate.itemId === line.itemId) ?? false;
+            const [override] = prescription && onPrescription
+              ? await tx`select allergy_override_reason from pharmacy_prescriptions where id = ${prescription.id} and tenant_id = ${tenantId}`
+              : [];
+            if (!override?.allergyOverrideReason) throw new AllergyConflictError(String(item.name), conflicts, "supply");
+          }
+        }
 
         let prescriptionItemId: string | null = null;
         if (Boolean(item.prescriptionOnly)) {

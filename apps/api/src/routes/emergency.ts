@@ -170,7 +170,7 @@ emergencyRoutes.get("/emergency/cases/:id", async (c) => {
       tx`select id, display, loinc_code, value_num, value_text, unit_code, occurred_at, status, recorded_at
            from observations where encounter_id = ${record.encounterId} and tenant_id = ${auth.activeTenant!.id}
           order by occurred_at desc limit 200`,
-      tx`select id, state, substance_coding, reaction_coding, severity, note, recorded_at
+      tx`select id, state, substance_coding, reaction_coding, severity, note, recorded_at, status, status_reason
            from allergies where encounter_id = ${record.encounterId} and tenant_id = ${auth.activeTenant!.id}
           order by recorded_at desc`,
       tx`select id, display, snomed_code, clinical_status, onset_date, note, recorded_at

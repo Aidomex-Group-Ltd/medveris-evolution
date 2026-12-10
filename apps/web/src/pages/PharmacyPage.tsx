@@ -7,6 +7,7 @@ import { useAction } from "../lib/useAction";
 import { useQuery } from "../lib/useQuery";
 import { EncounterPicker, MemberPicker, PatientPicker } from "../components/Pickers";
 import { PatientIdentifier } from "../components/PatientIdentifier";
+import { ALLERGY_CONFLICT_MESSAGE, AllergyConflictPanel, allergyConflictsOf, type AllergyConflict } from "../components/AllergyConflictPanel";
 import { MedicineDropdown, type MedicineSelection } from "../components/medicine-dropdown/MedicineDropdown";
 
 interface Medicine { id: string; name: string; strength: string; form: string; route: string; stockQuantity: number }
@@ -47,13 +48,28 @@ function Orders({ pharmacist, clinician, canDispense }: { pharmacist: boolean; c
   const [route, setRoute] = useState("");
   const [frequency, setFrequency] = useState("");
   const [durationDays, setDurationDays] = useState("");
+  const [conflicts, setConflicts] = useState<AllergyConflict[] | null>(null);
+  const [overrideReason, setOverrideReason] = useState("");
   const action = useAction();
+  // A different patient or medicine needs a fresh allergy check.
+  const clearConflicts = () => { setConflicts(null); setOverrideReason(""); };
 
   async function order(event: FormEvent) {
     event.preventDefault();
     await action.run("order", async () => {
-      await api("/medication-orders", { method: "POST", body: { patientId, encounterId, medicineId, doseText, route, frequency, durationDays: durationDays ? Number(durationDays) : null } });
+      try {
+        await api("/medication-orders", { method: "POST", body: {
+          patientId, encounterId, medicineId, doseText, route, frequency, durationDays: durationDays ? Number(durationDays) : null,
+          allergyOverrideReason: conflicts ? overrideReason : null,
+        } });
+      } catch (cause) {
+        const found = allergyConflictsOf(cause);
+        if (!found) throw cause;
+        setConflicts(found);
+        throw new Error(ALLERGY_CONFLICT_MESSAGE);
+      }
       setDoseText("");
+      clearConflicts();
       setShowForm(false);
       orders.reload();
       return "Medication order submitted for pharmacist review.";
@@ -69,15 +85,16 @@ function Orders({ pharmacist, clinician, canDispense }: { pharmacist: boolean; c
         <Card title="New medication order" description="Orders start as pending review and cannot be dispensed until a pharmacist approves them.">
           <form className="mv-stack" onSubmit={order}>
             <div className="mv-form-grid">
-              <PatientPicker value={patientId} onChange={(value) => { setPatientId(value); setEncounterId(""); }} />
+              <PatientPicker value={patientId} onChange={(value) => { setPatientId(value); setEncounterId(""); clearConflicts(); }} />
               <EncounterPicker value={encounterId} onChange={setEncounterId} patientId={patientId || undefined} />
-              <Field label="Medicine"><Select value={medicineId} onChange={(event) => { setMedicineId(event.target.value); const med = medicines.data?.medicines.find((row) => row.id === event.target.value); setRoute(med?.route ?? route); }} required><option value="">Select a medicine…</option>{medicines.data?.medicines.map((med) => <option key={med.id} value={med.id}>{med.name} {med.strength} ({med.form})</option>)}</Select></Field>
+              <Field label="Medicine"><Select value={medicineId} onChange={(event) => { setMedicineId(event.target.value); clearConflicts(); const med = medicines.data?.medicines.find((row) => row.id === event.target.value); setRoute(med?.route ?? route); }} required><option value="">Select a medicine…</option>{medicines.data?.medicines.map((med) => <option key={med.id} value={med.id}>{med.name} {med.strength} ({med.form})</option>)}</Select></Field>
               <Field label="Dose" htmlFor="dose-text"><Input id="dose-text" value={doseText} onChange={(event) => setDoseText(event.target.value)} required placeholder="Enter the dose" /></Field>
               <Field label="Route" htmlFor="dose-route"><Input id="dose-route" value={route} onChange={(event) => setRoute(event.target.value)} required placeholder="Enter the dose" /></Field>
               <Field label="Frequency" htmlFor="dose-frequency"><Input id="dose-frequency" value={frequency} onChange={(event) => setFrequency(event.target.value)} required placeholder="Enter the frequency" /></Field>
               <Field label="Duration (days)" htmlFor="dose-duration"><Input id="dose-duration" type="number" min={1} max={365} value={durationDays} onChange={(event) => setDurationDays(event.target.value)} placeholder="Enter the dose" /></Field>
             </div>
-            <Button type="submit" disabled={action.busy !== null || !patientId || !encounterId || !medicineId || !doseText || !route || !frequency}>{action.busy === "order" ? "Submitting…" : "Submit order"}</Button>
+            {conflicts ? <AllergyConflictPanel conflicts={conflicts} reason={overrideReason} onReasonChange={setOverrideReason} /> : null}
+            <Button type="submit" disabled={action.busy !== null || !patientId || !encounterId || !medicineId || !doseText || !route || !frequency || (conflicts !== null && overrideReason.trim().length < 10)}>{action.busy === "order" ? "Submitting…" : conflicts ? "Prescribe despite allergy" : "Submit order"}</Button>
           </form>
         </Card>
       ) : null}

@@ -10,6 +10,7 @@ import type { Coding, EncounterDetail } from "../lib/types";
 import { ClinicalNotePanel } from "../components/ClinicalNotePanel";
 import { CodingPicker } from "../components/CodingPicker";
 import { TriagePanel } from "../components/TriagePanel";
+import { AllergyItem } from "../components/AllergyItem";
 import { VisitWorkflowPanel } from "../components/VisitWorkflowPanel";
 import { PatientIdentifier } from "../components/PatientIdentifier";
 
@@ -109,7 +110,8 @@ export function EncounterPage() {
   if (!data) return <EmptyState title="Encounter not found" description="The encounter is unavailable in this facility context." />;
 
   const encounter = data.encounter;
-  const allergyText = data.allergies.length ? data.allergies.map((allergy) => allergy.state === "recorded" ? `${allergy.substanceCoding?.display ?? "Recorded substance"}${allergy.reactionCoding ? ` → ${allergy.reactionCoding.display}` : ""} (${allergy.severity})` : allergy.state === "none" ? "No known allergies" : "Allergy status unknown").join("; ") : "Not assessed";
+  const activeAllergies = data.allergies.filter((allergy) => (allergy.status ?? "active") === "active");
+  const allergyText = activeAllergies.length ? activeAllergies.map((allergy) => allergy.state === "recorded" ? `${allergy.substanceCoding?.display ?? "Recorded substance"}${allergy.reactionCoding ? ` → ${allergy.reactionCoding.display}` : ""} (${allergy.severity})` : allergy.state === "none" ? "No known allergies" : "Allergy status unknown").join("; ") : data.allergies.length ? "No active allergies" : "Not assessed";
 
   return (
     <div className="mv-stack">
@@ -184,7 +186,7 @@ export function EncounterPage() {
               {!data.conditions.length ? <p className="mv-small mv-muted">No conditions recorded.</p> : <ul className="mv-small">{data.conditions.map((condition) => <li key={condition.id}>{condition.display} — {condition.clinicalStatus} ({new Date(condition.recordedAt).toLocaleDateString()})</li>)}</ul>}
               <hr className="mv-divider" />
               <h3 style={{ marginBottom: 6 }}>Allergies</h3>
-              {!data.allergies.length ? <p className="mv-small mv-muted">Not assessed in this encounter.</p> : <ul className="mv-small">{data.allergies.map((allergy) => <li key={allergy.id}>{allergy.state === "recorded" ? `${allergy.substanceCoding?.display} (${allergy.severity})` : allergy.state}</li>)}</ul>}
+              {!data.allergies.length ? <p className="mv-small mv-muted">Not assessed in this encounter.</p> : <ul className="mv-small">{data.allergies.map((allergy) => <AllergyItem key={allergy.id} allergy={allergy} canEdit={clinical} onChanged={detail.reload} />)}</ul>}
               <hr className="mv-divider" />
               <h3 style={{ marginBottom: 6 }}>Follow-ups</h3>
               {!data.followUps.length ? <p className="mv-small mv-muted">No follow-up scheduled.</p> : <ul className="mv-small">{data.followUps.map((followUp) => <li key={followUp.id}>{followUp.dueDate}: {followUp.instructions} ({followUp.status})</li>)}</ul>}

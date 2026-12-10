@@ -211,10 +211,10 @@ meRoutes.get("/me/records", async (c) => {
        order by c.recorded_at desc limit 100
     `;
     const allergies = await tx`
-      select a.id, a.state, a.substance_coding, a.reaction_coding, a.severity, a.recorded_at, t.name as source_facility
+      select a.id, a.state, a.substance_coding, a.reaction_coding, a.severity, a.recorded_at, a.status, t.name as source_facility
         from allergies a join tenant_patient_links l on l.tenant_id = a.tenant_id and l.patient_id = a.patient_id
         join tenants t on t.id = a.tenant_id
-       where a.patient_id = ${auth.patientId} and l.release_signed_records = true
+       where a.patient_id = ${auth.patientId} and l.release_signed_records = true and a.status <> 'entered-in-error'
        order by a.recorded_at desc limit 20
     `;
     const followUps = await tx`

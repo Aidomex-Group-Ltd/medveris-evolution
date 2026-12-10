@@ -45,7 +45,7 @@ export const CLINICAL_ACTIONS: readonly MatrixEntry[] = [
     scope: "care-team",
     permission: "clinical.note.create",
     routeFile: "clinical.ts",
-    routePatterns: ["POST /encounters/:id/entries", "POST /encounters/:id/observations", "POST /encounters/:id/allergies", "POST /encounters/:id/conditions", "POST /encounters/:id/follow-ups"],
+    routePatterns: ["POST /encounters/:id/entries", "POST /encounters/:id/observations", "POST /encounters/:id/allergies", "POST /allergies/:id/status", "POST /encounters/:id/conditions", "POST /encounters/:id/follow-ups"],
     enforcement: "policy",
     tenantBound: true,
     rls: true,
