@@ -753,3 +753,4 @@ export type ClinicalRiskOutput = Awaited<ReturnType<typeof predictClinicalRisk>>
 export * from "./clearance.js";
 export * from "./accommodation.js";
 export * from "./maternity.js";
+export * from "./consent.js";

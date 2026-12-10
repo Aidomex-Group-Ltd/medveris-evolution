@@ -241,6 +241,11 @@ export const NAV_DESTINATIONS: readonly NavDestination[] = Object.freeze(
     description: "Admitted patients by early-warning score, overdue observations and handovers",
   },
   {
+    id: "clinical-consent", label: "Consent", to: "/clinical-consent", icon: "credentials", section: "inpatient", mobile: "care",
+    roles: ["clinician", "specialist_clinician", "nurse", "records", "facility_admin", "medical_director"],
+    description: "Informed consent: documents, decisions, signatures, withdrawals and emergency exceptions",
+  },
+  {
     id: "maternity", label: "Maternity", to: "/maternity", icon: "maternity", section: "inpatient", mobile: "care",
     roles: ["nurse", "clinician", "facility_admin"], modules: ["maternity"],
   },
@@ -682,7 +687,7 @@ export const DESTINATION_AREAS: Readonly<Record<string, NavAreaId>> = Object.fre
   finance: "finance", pos: "finance", "price-list": "finance", payroll: "finance",
   workspace: "administration", "provider-directory": "administration", promotions: "administration", admin: "administration",
   organizations: "administration", credentials: "administration", documents: "administration", workforce: "administration",
-  "clinical-governance": "administration", "emergency-access-review": "administration", onboarding: "administration",
+  "clinical-governance": "administration", "clinical-consent": "care", "emergency-access-review": "administration", onboarding: "administration",
   "onboarding-workflow": "administration", "catalogue-editor": "administration", subscription: "administration", security: "administration",
 });
 

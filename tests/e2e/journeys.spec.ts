@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from "./fixtures.js";
-import { finishStaffSignIn } from "./gates.js";
+import { acceptLegalIfNeeded, finishStaffSignIn } from "./gates.js";
 import { openNavItem } from "./nav.js";
 
 /**
@@ -459,4 +459,49 @@ test("Journey K — maternity care: register risks, ANC danger signs, partograph
   await expect(midwife.page.getByText("Postnatal contact recorded.")).toBeVisible();
   await expect(midwife.page.getByText("Within 24 hours: done")).toBeVisible();
   await midwife.close();
+});
+
+test("Journey L — consent: four-eyes document approval and a witnessed procedure consent", async ({ browser }) => {
+  const admin = await session(browser, "admin@medveris.local");
+  const code = `JL-${Date.now().toString().slice(-6)}`;
+  const draft = await admin.api<{ document: { id: string } }>("POST", "/consent/documents", {
+    code, categoryCode: "procedure", title: "Journey L procedure consent", sections: [{ key: "procedure", heading: "The procedure", text: "A synthetic procedure explained before the decision." }],
+  });
+  await admin.api("POST", `/consent/documents/${draft.document.id}/actions`, { action: "submit" }, 200);
+  await admin.close();
+
+  const director = await session(browser, "md@medveris.local");
+  await director.page.goto("/clinical-consent");
+  // The medical director is a newer seeded account: clear its first legal acceptance here.
+  await acceptLegalIfNeeded(director.page);
+  await director.page.getByRole("tab", { name: "Documents" }).click();
+  const documentRow = director.page.getByRole("row").filter({ hasText: code });
+  await documentRow.getByRole("button", { name: "Approve" }).click();
+  await expect(director.page.getByText("Document approved.")).toBeVisible();
+  await expect(documentRow.getByText("published")).toBeVisible();
+  await director.close();
+
+  const reception = await session(browser, "reception@medveris.local");
+  const patient = await newPatient(reception, "Consent");
+  await reception.close();
+  const clinician = await session(browser, "clinician@medveris.local");
+  await clinician.page.goto("/clinical-consent");
+  await clinician.page.getByLabel("Search patient").fill(patient.familyName);
+  const picker = clinician.page.locator("select#patient-picker");
+  await expect(picker.locator(`option[value="${patient.patientId}"]`)).toBeAttached();
+  await picker.selectOption(patient.patientId);
+  await clinician.page.getByLabel("Procedure code").fill("MED-LP");
+  await clinician.page.getByRole("button", { name: "Present", exact: true }).click();
+  await expect(clinician.page.getByText("Consent presented.", { exact: false })).toBeVisible();
+  await clinician.page.getByRole("button", { name: "Record decision" }).click();
+  await clinician.page.getByLabel("How", { exact: true }).selectOption("verbal");
+  await clinician.page.getByLabel("Witness", { exact: true }).fill("Sr. Journey Witness");
+  await clinician.page.getByLabel("Risks explained").fill("Headache, bleeding, infection");
+  await clinician.page.getByLabel("Alternatives explained (including doing nothing)").fill("Imaging only, or no procedure");
+  await clinician.page.getByLabel("I explained the information and answered the questions.").check();
+  await clinician.page.getByRole("button", { name: "Save decision" }).click();
+  await expect(clinician.page.getByRole("table", { name: "Consent records" }).getByText("active")).toBeVisible();
+  const check = await clinician.api<{ satisfied: boolean }>("GET", `/patients/${patient.patientId}/consent-check?trigger=procedure&procedureCode=MED-LP`);
+  expect(check.satisfied).toBe(true);
+  await clinician.close();
 });
