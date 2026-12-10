@@ -41,6 +41,9 @@ describe("staff join", () => {
     await consent(id);
     const joined = await h.expectOk(await h.call(clinician, `/api/v1/telehealth/sessions/${id}/join`, { method: "POST", body: "{}" }));
     expect(joined.media.joinUrl).toMatch(ROOM_URL);
+    // The public sandbox server takes no tokens: the link carries none.
+    expect(joined.media).toMatchObject({ auth: "none", role: "moderator", tokenExpiresAt: null });
+    expect(new URL(joined.media.joinUrl).searchParams.has("jwt")).toBe(false);
     const again = await h.expectOk(await h.call(clinician, `/api/v1/telehealth/sessions/${id}/join`, { method: "POST", body: "{}" }));
     expect(again.media.joinUrl.split("#")[0]).toBe(joined.media.joinUrl.split("#")[0]);
     const list = await h.expectOk(await h.call(clinician, "/api/v1/telehealth/sessions"));

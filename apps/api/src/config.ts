@@ -320,6 +320,52 @@ export interface TelemedicineConfig {
   mode: IntegrationMode;
   /** Jitsi server that hosts generated rooms. Required for live mode; sandbox defaults to the public meet.jit.si. */
   baseUrl: string | null;
+  /**
+   * Token authentication for a self-hosted Jitsi server (Prosody `authentication = "token"`).
+   * Null unless both JITSI_APP_ID and JITSI_APP_SECRET (32+ characters) are set. Live mode requires
+   * it, so only the API can admit people to rooms; tokens are never sent to the public meet.jit.si.
+   */
+  jwt: JitsiJwtConfig | null;
+  /** Human-readable reasons the token configuration is incomplete; reported by the integration registry. */
+  jwtProblems: string[];
+}
+
+export interface JitsiJwtConfig {
+  /** `iss` claim; must match the server's JWT_APP_ID / app_id. */
+  appId: string;
+  /** HS256 shared secret; must match the server's JWT_APP_SECRET / app_secret. */
+  secret: string;
+  /** `aud` claim; must be in the server's accepted audiences. */
+  audience: string;
+  /** `sub` claim: the server's XMPP domain, or "*". */
+  subject: string;
+  /** Token lifetime. Short by design: each join or rejoin asks the API for a fresh token. */
+  ttlSeconds: number;
+}
+
+export const JITSI_JWT_TTL_DEFAULT_SECONDS = 600;
+export const JITSI_JWT_TTL_MIN_SECONDS = 60;
+export const JITSI_JWT_TTL_MAX_SECONDS = 3_600;
+
+function jitsiJwtConfig(env: EnvLike): { jwt: JitsiJwtConfig | null; jwtProblems: string[] } {
+  const appId = (env.JITSI_APP_ID ?? "").trim();
+  const secret = (env.JITSI_APP_SECRET ?? "").trim();
+  const problems: string[] = [];
+  if (!appId) problems.push("JITSI_APP_ID is not set, so the API cannot sign Jitsi room tokens");
+  if (!secret) problems.push("JITSI_APP_SECRET is not set, so the API cannot sign Jitsi room tokens");
+  else if (secret.length < 32) problems.push("JITSI_APP_SECRET is shorter than 32 characters, so it is not used to sign Jitsi room tokens");
+  if (problems.length) return { jwt: null, jwtProblems: problems };
+  const ttl = Math.floor(integer(env.JITSI_JWT_TTL_SECONDS?.trim() || undefined, JITSI_JWT_TTL_DEFAULT_SECONDS));
+  return {
+    jwt: {
+      appId,
+      secret,
+      audience: (env.JITSI_JWT_AUDIENCE ?? "").trim() || "jitsi",
+      subject: (env.JITSI_JWT_SUBJECT ?? "").trim() || "*",
+      ttlSeconds: Math.max(JITSI_JWT_TTL_MIN_SECONDS, Math.min(ttl, JITSI_JWT_TTL_MAX_SECONDS)),
+    },
+    jwtProblems: [],
+  };
 }
 
 function telemedicineConfig(env: EnvLike, appEnv: string): TelemedicineConfig {
@@ -336,7 +382,7 @@ function telemedicineConfig(env: EnvLike, appEnv: string): TelemedicineConfig {
     if (parsed.protocol !== "https:" && !LOCAL_ONLY_ENVIRONMENTS.has(appEnv)) throw new Error("JITSI_BASE_URL must use HTTPS outside local development and tests");
     baseUrl = parsed.origin;
   }
-  return { mode, baseUrl };
+  return { mode, baseUrl, ...jitsiJwtConfig(env) };
 }
 
 export interface SimulatorGatewayConfig {

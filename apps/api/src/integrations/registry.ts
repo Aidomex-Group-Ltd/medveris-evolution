@@ -1,5 +1,6 @@
 import type { AppConfig, IntegrationMode } from "../config.js";
 import { AppError } from "../lib/errors.js";
+import { SANDBOX_JITSI_BASE_URL } from "@medveris/domain";
 import { dicomwebConfigProblems } from "./dicomweb.js";
 import { paymentsConfigProblems } from "./livepay.js";
 
@@ -146,14 +147,18 @@ export const INTEGRATIONS: readonly IntegrationDefinition[] = Object.freeze([
     flag: "FEATURE_TELEMEDICINE",
     baseline: "unavailable",
     baselineReason: "No media provider, consent configuration or privacy review is in place",
-    requiredConfiguration: ["media provider credentials", "room/token service"],
+    requiredConfiguration: ["JITSI_BASE_URL (self-hosted Jitsi server)", "JITSI_APP_ID and JITSI_APP_SECRET (server-signed room tokens)"],
     prerequisites: ["media adapter implementation", "consent and privacy review", "tested connection lifecycle"],
     capabilities: ["video session", "media join link"],
     effectWhileUnavailable: "Telehealth session records, consent and outcomes can be recorded; joining a media session is blocked.",
     remediation: "Select and contract a media provider, implement the adapter and pass connection-lifecycle tests.",
-    configurationProblems: (config) => config.telemedicine.baseUrl
-      ? []
-      : ["JITSI_BASE_URL is not set, so no Jitsi server hosts live telehealth rooms"],
+    // Live rooms are admitted only with a server-signed token, so the server cannot be used to create
+    // arbitrary rooms; the public meet.jit.si takes no tokens and is never a live server.
+    configurationProblems: (config) => [
+      ...(config.telemedicine.baseUrl ? [] : ["JITSI_BASE_URL is not set, so no Jitsi server hosts live telehealth rooms"]),
+      ...(config.telemedicine.baseUrl === SANDBOX_JITSI_BASE_URL ? ["JITSI_BASE_URL is the public meet.jit.si, which cannot enforce room tokens; live mode needs a self-hosted Jitsi server"] : []),
+      ...config.telemedicine.jwtProblems,
+    ],
     sandboxConfigurationProblems: () => [],
   },
   {

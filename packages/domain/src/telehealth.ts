@@ -22,16 +22,21 @@ export function isTelehealthRoomName(value: string): boolean {
   return /^MedverisConsult[0-9a-f]{32,}$/.test(value);
 }
 
-/** Join link on the configured Jitsi server (an https origin). */
-export function jitsiJoinUrl(baseUrl: string, roomName: string, options: { displayName?: string | null; subject?: string | null } = {}): string {
+/**
+ * Join link on the configured Jitsi server (an https origin). A room token, when given, goes in the
+ * `jwt` query parameter, where Jitsi reads it; it is never added for the public meet.jit.si.
+ */
+export function jitsiJoinUrl(baseUrl: string, roomName: string, options: { displayName?: string | null; subject?: string | null; jwt?: string | null } = {}): string {
   const origin = new URL(baseUrl).origin;
+  if (options.jwt && origin === SANDBOX_JITSI_BASE_URL) throw new Error("Room tokens are never sent to the public Jitsi server");
+  const query = options.jwt ? `?jwt=${encodeURIComponent(options.jwt)}` : "";
   const fragment = [
     "config.prejoinPageEnabled=true",
     "config.disableDeepLinking=false",
     options.displayName ? `userInfo.displayName=${encodeURIComponent(JSON.stringify(options.displayName.slice(0, 80)))}` : null,
     options.subject ? `config.subject=${encodeURIComponent(JSON.stringify(options.subject.slice(0, 80)))}` : null,
   ].filter(Boolean).join("&");
-  return `${origin}/${encodeURIComponent(roomName)}#${fragment}`;
+  return `${origin}/${encodeURIComponent(roomName)}${query}#${fragment}`;
 }
 
 export type TelehealthStatus = "scheduled" | "consented" | "in-progress" | "completed" | "failed" | "cancelled";
@@ -48,4 +53,17 @@ export function telehealthMayJoin(scheduledAt: string | Date, status: string, as
   if (now < at - JOIN_OPENS_BEFORE_MS) return { ok: false, code: "too_early", reason: "You can join from 15 minutes before your appointment." };
   if (now > at + JOIN_CLOSES_AFTER_MS) return { ok: false, code: "too_late", reason: "The time for this video consultation has passed." };
   return { ok: true };
+}
+
+/** Staff roles that run a consultation. */
+export const TELEHEALTH_MODERATOR_ROLES: readonly string[] = ["clinician", "nurse"];
+
+/**
+ * The participant's Jitsi role. Patients are never moderators. Staff are moderators when they are
+ * the session's assigned clinician or hold a clinical role in the facility; anyone else the staff
+ * join gate admits (for example a ward manager only) joins as an ordinary participant.
+ */
+export function telehealthMediaRole(participant: { kind: "patient" } | { kind: "staff"; isAssignedClinician: boolean; roles: readonly string[] }): "moderator" | "participant" {
+  if (participant.kind === "patient") return "participant";
+  return participant.isAssignedClinician || participant.roles.some((role) => TELEHEALTH_MODERATOR_ROLES.includes(role)) ? "moderator" : "participant";
 }
