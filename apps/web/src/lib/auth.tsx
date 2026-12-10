@@ -81,6 +81,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       generation.current += 1;
       clearCsrfToken();
+      void import("./offline-queue").then((offline) => offline.onSignOut()).catch(() => undefined);
       setState({ me: null, loading: false, error: null, signedOut: true });
     }
   }, []);
