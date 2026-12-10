@@ -755,3 +755,4 @@ export * from "./accommodation.js";
 export * from "./maternity.js";
 export * from "./consent.js";
 export * from "./procedures.js";
+export * from "./telehealth.js";

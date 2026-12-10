@@ -547,3 +547,46 @@ test("Journey M — procedures: request, central checks, documentation against t
   await director.api("POST", `/procedures/${done.id}/review`, { reason: "Assessment appropriate and well documented" }, 200);
   await director.close();
 });
+
+test("Journey N — video consultation: consent, clinician joins, patient joins the same room in the window", async ({ browser }) => {
+  // Never reach the public Jitsi server from a test: answer its pages locally.
+  const stubJitsi = async (page: Page) => page.context().route("https://meet.jit.si/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<title>Video room</title>" }));
+
+  const patientContext = await browser.newContext({ baseURL: process.env.E2E_BASE_URL ?? "http://127.0.0.1:5174" });
+  const patientPage = await patientContext.newPage();
+  await patientPage.goto("/login");
+  await patientPage.getByLabel("Email").fill("patient@medveris.local");
+  await patientPage.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await patientPage.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(patientPage).toHaveURL(/\/portal$/);
+  await acceptLegalIfNeeded(patientPage);
+  const me = await (await patientPage.request.get("/api/v1/me/patient")).json() as { patient: { id: string } };
+
+  const clinician = await session(browser, "clinician@medveris.local");
+  await stubJitsi(clinician.page);
+  const clinicianMe = await clinician.api<{ user: { id: string } }>("GET", "/me");
+  const created = await clinician.api<{ session: { id: string } }>("POST", "/telehealth/sessions", {
+    patientId: me.patient.id, clinicianUserId: clinicianMe.user.id, scheduledAt: new Date(Date.now() + 5 * 60_000).toISOString(),
+  });
+  await clinician.page.goto("/telehealth");
+  await expect(clinician.page.getByRole("heading", { name: "Video consultations" })).toBeVisible();
+  const card = clinician.page.locator(".mv-note").filter({ has: clinician.page.locator(`#consent-${created.session.id}`) }).first();
+  await expect(card.getByText("Record the patient's consent to open the video room.")).toBeVisible();
+  await card.getByRole("button", { name: "Record consent" }).click();
+  await expect(clinician.page.getByText("Consent recorded.")).toBeVisible();
+  const joinCard = clinician.page.locator(".mv-note").filter({ has: clinician.page.locator(`#outcome-${created.session.id}`) }).first();
+  const [clinicianRoom] = await Promise.all([clinician.page.context().waitForEvent("page"), joinCard.getByRole("button", { name: "Join video" }).click()]);
+  await clinicianRoom.waitForURL(/^https:\/\/meet\.jit\.si\/MedverisConsult[0-9a-f]{32}/);
+  const roomUrl = clinicianRoom.url().split("#")[0];
+
+  await stubJitsi(patientPage);
+  await patientPage.reload();
+  const video = patientPage.getByRole("listitem").filter({ has: patientPage.getByRole("button", { name: "Join video consultation" }) }).first();
+  const [patientRoom] = await Promise.all([patientContext.waitForEvent("page"), video.getByRole("button", { name: "Join video consultation" }).click()]);
+  await patientRoom.waitForURL(/^https:\/\/meet\.jit\.si\//);
+  expect(patientRoom.url().split("#")[0]).toBe(roomUrl);
+
+  await clinician.api("POST", `/telehealth/sessions/${created.session.id}/complete`, { connectionStatus: "completed", notes: "Journey N video review" }, 200);
+  await clinician.close();
+  await patientContext.close();
+});

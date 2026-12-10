@@ -6,15 +6,47 @@ import {
   uuidSchema,
 } from "@medveris/contracts";
 import { assertWardAccess } from "@medveris/authz";
-import { requireStaff, withStaffActor } from "../auth/middleware.js";
+import { jitsiJoinUrl, SANDBOX_JITSI_BASE_URL, telehealthMayJoin, telehealthRoomName } from "@medveris/domain";
+import type { Tx } from "@medveris/db";
+import { requirePatient, requireStaff, withActor, withStaffActor } from "../auth/middleware.js";
 import { requestActor, requestAudit, requireRows } from "../lib/actor.js";
 import { parseJson } from "../lib/http.js";
 import { writeAudit } from "../lib/audit.js";
-import { ConflictError, NotFoundError, ValidationError } from "../lib/errors.js";
-import { assertIntegrationAvailable, isIntegrationOperational } from "../integrations/registry.js";
+import { AppError, ConflictError, NotFoundError, ValidationError } from "../lib/errors.js";
+import { assertIntegrationAvailable, integrationStatus, isIntegrationOperational } from "../integrations/registry.js";
+import type { AppConfig } from "../config.js";
 import type { AppEnv } from "../types.js";
 
 export const telehealthRoutes = new Hono<AppEnv>();
+
+/** The Jitsi server for this deployment: the configured server, or the public one in sandbox mode. */
+function mediaBaseUrl(config: AppConfig): string {
+  // Live mode refuses to start without JITSI_BASE_URL (registry configuration problems), so the
+  // public server is only ever reached in sandbox mode.
+  return config.telemedicine.baseUrl ?? SANDBOX_JITSI_BASE_URL;
+}
+
+/** What the page shows about the media connection: whether joining works and the plain-language mode. */
+function mediaAdapter(config: AppConfig) {
+  const status = integrationStatus(config, "telemedicine");
+  return { configured: isIntegrationOperational(config, "telemedicine"), provider: "jitsi", mode: status.mode, label: status.modeLabel, reason: status.reason };
+}
+
+/** Assigns the session's room the first time it is needed; the name is the only secret in the link. */
+async function ensureRoom(tx: Tx, sessionId: string, current: string | null): Promise<string> {
+  if (current) return current;
+  const room = telehealthRoomName(crypto.getRandomValues(new Uint8Array(16)));
+  const [row] = await tx`
+    update telehealth_sessions set media_room = coalesce(media_room, ${room}), media_provider = 'jitsi' where id = ${sessionId} returning media_room
+  `;
+  return String(row!.mediaRoom);
+}
+
+class JoinRefusedError extends AppError {
+  constructor(code: string, reason: string) {
+    super(409, "telehealth_join_refused", reason, { reason: code });
+  }
+}
 
 telehealthRoutes.get("/telehealth/sessions", async (c) => {
   requireStaff(c);
@@ -26,7 +58,7 @@ telehealthRoutes.get("/telehealth/sessions", async (c) => {
       from telehealth_sessions s join patients p on p.id = s.patient_id join users u on u.id = s.clinician_user_id
      where s.tenant_id = ${auth.activeTenant!.id} order by s.scheduled_at desc limit 200
   `);
-  return c.json({ sessions: rows });
+  return c.json({ sessions: rows, adapter: mediaAdapter(c.get("deps").config) });
 });
 
 telehealthRoutes.post("/telehealth/sessions", async (c) => {
@@ -74,7 +106,7 @@ telehealthRoutes.get("/telehealth/sessions/:id", async (c) => {
        where s.id = ${id} and s.tenant_id = ${auth.activeTenant!.id}
     `, "Telehealth session not found");
     const consents = await tx`select * from telehealth_consents where session_id = ${id} order by created_at desc`;
-    return { session, consents, adapter: { configured: isIntegrationOperational(c.get("deps").config, "telemedicine"), provider: null } };
+    return { session, consents, adapter: mediaAdapter(c.get("deps").config) };
   });
   await withStaffActor(c, async (tx) => writeAudit(tx, c.get("deps").config, requestAudit(c, "telehealth.session.read", {
     subjectPatientId: String(data.session.patientId), resourceType: "TelehealthSession", resourceId: id,
@@ -90,7 +122,7 @@ telehealthRoutes.post("/telehealth/sessions/:id/consent", async (c) => {
   const body = await parseJson(c, telehealthConsentSchema);
   await withStaffActor(c, async (tx) => {
     const session = await requireRows(await tx`
-      select id, patient_id, status from telehealth_sessions where id = ${id} and tenant_id = ${auth.activeTenant!.id} for update
+      select id, patient_id, status, media_room from telehealth_sessions where id = ${id} and tenant_id = ${auth.activeTenant!.id} for update
     `, "Telehealth session not found");
     if (!["scheduled", "consented"].includes(String(session.status))) throw new ConflictError("Consent is closed for this session");
     if (!body.consent) throw new ValidationError("Telehealth cannot proceed without patient consent");
@@ -99,6 +131,8 @@ telehealthRoutes.post("/telehealth/sessions/:id/consent", async (c) => {
       values (${crypto.randomUUID()}, ${auth.activeTenant!.id}, ${id}, ${body.consent}, ${body.notes || null}, ${auth.user.id})
     `;
     await tx`update telehealth_sessions set status = 'consented', version = version + 1 where id = ${id}`;
+    // The room exists from consent onwards so the patient can join inside the window before the clinician.
+    await ensureRoom(tx, id, (session.mediaRoom as string | null) ?? null);
     await writeAudit(tx, c.get("deps").config, requestAudit(c, "telehealth.consent.record", {
       subjectPatientId: String(session.patientId), resourceType: "TelehealthSession", resourceId: id,
     }));
@@ -106,24 +140,30 @@ telehealthRoutes.post("/telehealth/sessions/:id/consent", async (c) => {
   return c.json({ ok: true });
 });
 
+/** Staff join: the clinician opens the room while the session is consented or live (and may rejoin). */
 telehealthRoutes.post("/telehealth/sessions/:id/join", async (c) => {
   requireStaff(c);
   assertWardAccess(requestActor(c));
-  assertIntegrationAvailable(c.get("deps").config, "telemedicine", "telehealth.session.join",
+  const config = c.get("deps").config;
+  assertIntegrationAvailable(config, "telemedicine", "telehealth.session.join",
     "no media session was started; session records remain available without a media link");
   const auth = c.get("auth")!;
   const id = uuidSchema.parse(c.req.param("id"));
-  await withStaffActor(c, async (tx) => {
+  const media = await withStaffActor(c, async (tx) => {
     const session = await requireRows(await tx`
-      select id, patient_id, status, started_at from telehealth_sessions where id = ${id} and tenant_id = ${auth.activeTenant!.id} for update
+      select id, patient_id, status, scheduled_at, media_room from telehealth_sessions where id = ${id} and tenant_id = ${auth.activeTenant!.id} for update
     `, "Telehealth session not found");
-    if (session.status !== "consented") throw new ConflictError("Patient consent is required before joining");
-    await tx`update telehealth_sessions set status = 'in-progress', version = version + 1, started_at = now() where id = ${id}`;
-    await writeAudit(tx, c.get("deps").config, requestAudit(c, "telehealth.session.join", {
+    const may = telehealthMayJoin(session.scheduledAt as Date, String(session.status), "staff");
+    if (!may.ok) throw new JoinRefusedError(may.code, may.reason);
+    const room = await ensureRoom(tx, id, (session.mediaRoom as string | null) ?? null);
+    const rejoin = session.status === "in-progress";
+    if (!rejoin) await tx`update telehealth_sessions set status = 'in-progress', version = version + 1, started_at = now() where id = ${id}`;
+    await writeAudit(tx, config, requestAudit(c, rejoin ? "telehealth.session.rejoin" : "telehealth.session.join", {
       subjectPatientId: String(session.patientId), resourceType: "TelehealthSession", resourceId: id,
     }));
+    return { configured: true, provider: "jitsi", mode: mediaAdapter(config).mode, joinUrl: jitsiJoinUrl(mediaBaseUrl(config), room, { displayName: auth.user.displayName ?? null, subject: "Medveris consultation" }) };
   });
-  return c.json({ ok: true, media: { configured: true } });
+  return c.json({ ok: true, media });
 });
 
 telehealthRoutes.post("/telehealth/sessions/:id/complete", async (c) => {
@@ -166,4 +206,46 @@ telehealthRoutes.get("/telehealth/sessions/:id/participants", async (c) => {
     { role: "clinician", userId: row[0].clinicianUserId, name: row[0].clinicianName },
     { role: "patient", publicId: row[0].publicId },
   ] });
+});
+
+// ---------------------------------------------------------------- patient portal
+
+/** The patient's own video consultations, with whether each can be joined now. */
+telehealthRoutes.get("/me/telehealth", async (c) => {
+  const auth = requirePatient(c);
+  const config = c.get("deps").config;
+  const rows = await withActor(c, async (tx) => tx`
+    select s.id, s.tenant_id, t.name as facility_name, s.scheduled_at, s.status
+      from telehealth_sessions s join tenants t on t.id = s.tenant_id
+     where s.patient_id = ${auth.patientId} order by s.scheduled_at desc limit 50
+  `);
+  const operational = isIntegrationOperational(config, "telemedicine");
+  return c.json({
+    available: operational,
+    sessions: rows.map((row) => {
+      const may = telehealthMayJoin(row.scheduledAt as Date, String(row.status), "patient");
+      return { id: row.id, facilityName: row.facilityName, scheduledAt: row.scheduledAt, status: row.status, canJoin: operational && may.ok, reason: may.ok ? null : may.reason };
+    }),
+  });
+});
+
+/** The patient joins their own consultation, only inside the join window, once the room exists. */
+telehealthRoutes.post("/me/telehealth/:id/join", async (c) => {
+  const auth = requirePatient(c);
+  const config = c.get("deps").config;
+  assertIntegrationAvailable(config, "telemedicine", "telehealth.session.join_self", "no media link was issued");
+  const id = uuidSchema.parse(c.req.param("id"));
+  const joinUrl = await withActor(c, async (tx) => {
+    const [session] = await tx`select id, tenant_id, status, scheduled_at, media_room from telehealth_sessions where id = ${id} and patient_id = ${auth.patientId}`;
+    if (!session) throw new NotFoundError("Video consultation not found");
+    const may = telehealthMayJoin(session.scheduledAt as Date, String(session.status), "patient");
+    if (!may.ok) throw new JoinRefusedError(may.code, may.reason);
+    if (!session.mediaRoom) throw new JoinRefusedError("no_room", "The clinic has not opened the video room yet.");
+    await writeAudit(tx, config, {
+      actorKind: "patient", actorUserId: auth.user.id, subjectPatientId: auth.patientId,
+      action: "telehealth.session.join_self", resourceType: "TelehealthSession", resourceId: id, metadata: { facilityId: String(session.tenantId) },
+    });
+    return jitsiJoinUrl(mediaBaseUrl(config), String(session.mediaRoom), { displayName: auth.user.displayName ?? null, subject: "Medveris consultation" });
+  });
+  return c.json({ ok: true, media: { provider: "jitsi", joinUrl } });
 });

@@ -6,10 +6,12 @@ import { useAction } from "../lib/useAction";
 import { useQuery } from "../lib/useQuery";
 import { MemberPicker, PatientPicker } from "../components/Pickers";
 
+interface Adapter { configured: boolean; provider: string; mode: string; label: string; reason: string }
 interface Session { id: string; patientId: string; appointmentId: string | null; clinicianUserId: string; scheduledAt: string; status: string; version: number; connectionStatus: string | null; notes: string | null; publicId: string; patientNumber?: string | null; givenName: string; familyName: string; clinicianName: string; latestConsent: boolean | null }
 
 export function TelehealthPage() {
-  const sessions = useQuery<{ sessions: Session[] }>("/telehealth/sessions");
+  const sessions = useQuery<{ sessions: Session[]; adapter: Adapter }>("/telehealth/sessions");
+  const adapter = sessions.data?.adapter ?? null;
   const [showForm, setShowForm] = useState(false);
   const [patientId, setPatientId] = useState("");
   const [clinicianId, setClinicianId] = useState("");
@@ -28,8 +30,9 @@ export function TelehealthPage() {
 
   return (
     <div className="mv-stack">
-      <PageHeader eyebrow="Telehealth" title="Remote consultation records" description="Consent and session outcomes are recorded. A media adapter is not configured in this build, so joining is unavailable." />
-      <Notice tone="warning">Telemedicine media is not configured. Session scheduling, consent and outcome records work; the external video provider is intentionally disabled.</Notice>
+      <PageHeader eyebrow="Telehealth" title="Video consultations" description="Schedule a session, record the patient's consent, then join the video room. Each session has its own private room; the patient can join from 15 minutes before the appointment." />
+      {adapter && !adapter.configured ? <Notice tone="warning">Video is not available in this environment: {adapter.reason} Scheduling, consent and outcome records still work.</Notice> : null}
+      {adapter?.configured && adapter.mode === "sandbox" ? <Notice tone="info">{adapter.label}</Notice> : null}
       {action.error ? <ErrorState message={action.error} /> : null}
       {action.message ? <Notice tone="success">{action.message}</Notice> : null}
       <div className="mv-row" style={{ justifyContent: "flex-end" }}><Button onClick={() => setShowForm((prev) => !prev)}>{showForm ? "Close form" : "Schedule session"}</Button></div>
@@ -48,7 +51,7 @@ export function TelehealthPage() {
       <Card title="Sessions">
         {sessions.loading ? <LoadingState /> : sessions.error ? <ErrorState message={sessions.error} onRetry={sessions.reload} /> : !sessions.data?.sessions.length ? <EmptyState title="No sessions" description="Schedule a telehealth session for a linked patient." /> : (
           <div className="mv-stack">
-            {sessions.data.sessions.map((session) => <SessionCard key={session.id} session={session} onDone={sessions.reload} />)}
+            {sessions.data.sessions.map((session) => <SessionCard key={session.id} session={session} mediaReady={Boolean(adapter?.configured)} onDone={sessions.reload} />)}
           </div>
         )}
       </Card>
@@ -56,7 +59,7 @@ export function TelehealthPage() {
   );
 }
 
-function SessionCard({ session, onDone }: { session: Session; onDone: () => void }) {
+function SessionCard({ session, mediaReady, onDone }: { session: Session; mediaReady: boolean; onDone: () => void }) {
   const [consent, setConsent] = useState("true");
   const [consentNotes, setConsentNotes] = useState("");
   const [outcome, setOutcome] = useState("completed");
@@ -70,6 +73,18 @@ function SessionCard({ session, onDone }: { session: Session; onDone: () => void
       onDone();
       return "Consent recorded.";
     });
+  }
+
+  async function join() {
+    // Open the tab synchronously so pop-up blockers allow it, then point it at the room.
+    const tab = window.open("", "_blank");
+    const ok = await action.run("join", async () => {
+      const result = await api<{ media: { joinUrl: string } }>(`/telehealth/sessions/${session.id}/join`, { method: "POST", body: {} });
+      if (tab) { tab.opener = null; tab.location.href = result.media.joinUrl; } else window.location.assign(result.media.joinUrl);
+      onDone();
+      return "Video room opened in a new tab.";
+    });
+    if (!ok) tab?.close();
   }
 
   async function complete(event: FormEvent) {
@@ -111,7 +126,11 @@ function SessionCard({ session, onDone }: { session: Session; onDone: () => void
           <Button size="sm" variant="secondary" type="submit" disabled={action.busy !== null}>{action.busy === "complete" ? "Closing…" : "Close session"}</Button>
         </form>
       ) : null}
-      <div className="mv-small mv-muted" style={{ marginTop: 8 }}>Join is unavailable because the telemedicine media adapter is not configured.</div>
+      {["consented", "in-progress"].includes(session.status) ? (
+        mediaReady
+          ? <div className="mv-row" style={{ marginTop: 8 }}><Button size="sm" onClick={() => void join()} disabled={action.busy !== null}>{action.busy === "join" ? "Opening…" : session.status === "in-progress" ? "Rejoin video" : "Join video"}</Button></div>
+          : <div className="mv-small mv-muted" style={{ marginTop: 8 }}>Joining is unavailable because video is not set up in this environment.</div>
+      ) : session.status === "scheduled" ? <div className="mv-small mv-muted" style={{ marginTop: 8 }}>Record the patient's consent to open the video room.</div> : null}
     </div>
   );
 }
