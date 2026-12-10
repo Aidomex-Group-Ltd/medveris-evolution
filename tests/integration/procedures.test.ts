@@ -9,6 +9,7 @@ const SIG = `data:image/png;base64,${"iVBORw0KGgo".padEnd(400, "A")}`;
 let reception: Session;
 let clinician: Session;
 let nurse: Session;
+let midwife: Session;
 let director: Session;
 let admin: Session;
 let directorId = "";
@@ -22,8 +23,9 @@ async function procedure(id: string) {
 }
 
 beforeAll(async () => {
-  [reception, clinician, nurse, director, admin] = await Promise.all([
+  [reception, clinician, nurse, director, admin, midwife] = await Promise.all([
     h.login("reception@medveris.local"), h.login("clinician@medveris.local"), h.login("nurse@medveris.local"), h.login("md@medveris.local"), h.login("admin@medveris.local"),
+    h.login("midwife@medveris.local"),
   ]);
   directorId = String((await h.expectOk(await h.call(director, "/api/v1/me"))).user.id);
   patientId = await h.registerPatient(reception);
@@ -87,7 +89,10 @@ describe("lumbar puncture: consent before starting", () => {
 });
 
 describe("approval and supervision", () => {
+  // The midwife (who holds the nurse role) is used here because content.test.ts grants the shared
+  // nurse account a temporary clinician role in the same test database.
   it("needs approval before a catheter, and a nurse cannot approve it", async () => {
+    const nurse = midwife;
     const created = await h.post(nurse, `/api/v1/patients/${patientId}/procedures`, { code: "NUR-CATH", indication: "Urinary retention" });
     const id = created.procedure.id;
     const early = await h.call(nurse, `/api/v1/procedures/${id}/transition`, { method: "POST", body: JSON.stringify({ to: "in_progress", expectedVersion: 1 }) });
@@ -95,6 +100,11 @@ describe("approval and supervision", () => {
     expect((await h.json(early)).error.details.reasons).toContain("This procedure must be approved first.");
     expect((await h.call(nurse, `/api/v1/procedures/${id}/transition`, { method: "POST", body: JSON.stringify({ to: "approved", expectedVersion: 1 }) })).status).toBe(403);
     await h.expectOk(await h.call(clinician, `/api/v1/procedures/${id}/transition`, { method: "POST", body: JSON.stringify({ to: "approved", expectedVersion: 1 }) }));
+    // A catheter is high risk, so it also needs consent before it starts.
+    const consent = await h.post(clinician, `/api/v1/patients/${patientId}/clinical-consents`, { categoryCode: "procedure", procedureCode: "NUR-CATH" });
+    await h.expectOk(await h.call(clinician, `/api/v1/clinical-consents/${consent.consent.id}/decision`, {
+      method: "POST", body: JSON.stringify({ decision: "agree", signerType: "patient", capacity: "has_capacity", method: "digital", signature: SIG, risksExplained: "Infection, discomfort", alternativesExplained: "Intermittent catheterisation", clinicianAttests: true, expectedVersion: 1 }),
+    }));
     await h.expectOk(await h.call(nurse, `/api/v1/procedures/${id}/transition`, { method: "POST", body: JSON.stringify({ to: "in_progress", expectedVersion: 2 }) }));
   });
 
