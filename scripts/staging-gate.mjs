@@ -75,6 +75,50 @@ function dicomwebRequiredSecrets(vars) {
   return vars.DICOMWEB_AUTH === "bearer" ? ["DICOMWEB_BEARER_TOKEN"] : ["DICOMWEB_USERNAME", "DICOMWEB_PASSWORD"];
 }
 
+/** @param {Record<string, unknown>} vars env vars */
+function telemedicineLive(vars) {
+  return vars?.FEATURE_TELEMEDICINE === "true" && String(vars.TELEMEDICINE_MODE ?? "live").trim() === "live";
+}
+
+/** The Jitsi room-token signing secret, needed once live telehealth is switched on. */
+export function telemedicineRequiredSecrets(/** @type {Record<string, unknown>} */ vars) {
+  return telemedicineLive(vars) ? ["JITSI_APP_SECRET"] : [];
+}
+
+/**
+ * Telehealth video rules shared by the staging and production gates. Live mode needs a self-hosted
+ * HTTPS Jitsi server with token auth (JITSI_BASE_URL, JITSI_APP_ID, secret JITSI_APP_SECRET); the
+ * public meet.jit.si cannot enforce tokens and is never a live server. The signing secret is never
+ * a plaintext var, whatever the flag says.
+ * @param {Record<string, unknown>} vars env.*.vars
+ * @param {{ allowSandbox: boolean }} options
+ * @returns {string[]}
+ */
+export function telemedicineConfigProblems(vars, { allowSandbox }) {
+  const problems = [];
+  if ("JITSI_APP_SECRET" in (vars ?? {})) problems.push("JITSI_APP_SECRET must be a Worker secret, never a plaintext var");
+  const flag = String(vars?.FEATURE_TELEMEDICINE ?? "false");
+  if (!["false", "true"].includes(flag)) problems.push("FEATURE_TELEMEDICINE must be true or false");
+  if (flag !== "true") return problems;
+  const mode = String(vars.TELEMEDICINE_MODE ?? "live").trim();
+  if (!["sandbox", "live"].includes(mode)) problems.push("FEATURE_TELEMEDICINE=true requires TELEMEDICINE_MODE=sandbox or live");
+  if (mode === "sandbox" && !allowSandbox) problems.push("TELEMEDICINE_MODE=sandbox uses public meet.jit.si rooms and is not allowed here; use live with a self-hosted Jitsi server");
+  if (mode !== "live") return problems;
+  const base = String(vars.JITSI_BASE_URL ?? "").trim();
+  let host = "";
+  try {
+    const url = new URL(base);
+    host = url.hostname;
+    if (url.protocol !== "https:") problems.push("JITSI_BASE_URL must use HTTPS");
+    if (url.username || url.password) problems.push("JITSI_BASE_URL must not embed credentials");
+  } catch {
+    problems.push("live telehealth requires JITSI_BASE_URL, the self-hosted Jitsi server's HTTPS origin");
+  }
+  if (host === "meet.jit.si") problems.push("JITSI_BASE_URL must be a self-hosted Jitsi server; the public meet.jit.si cannot enforce room tokens");
+  if (!String(vars.JITSI_APP_ID ?? "").trim()) problems.push("live telehealth requires JITSI_APP_ID, the Jitsi server's JWT app id");
+  return problems;
+}
+
 export const REQUIRED_VARS = Object.freeze({
   APP_ENV: "staging",
   APP_ORIGIN: EXPECTED.origin,
@@ -99,6 +143,7 @@ export function requiredSecrets(staging) {
     ...REQUIRED_SECRETS,
     ...(vars.EMAIL_ADAPTER === "resend" ? ["RESEND_API_KEY"] : []),
     ...dicomwebRequiredSecrets(vars),
+    ...telemedicineRequiredSecrets(vars),
     ...(Array.isArray(staging?.secrets?.required) ? staging.secrets.required : []),
   ])];
 }
@@ -220,6 +265,7 @@ export function checkStagingConfig(config) {
     problems.push(...dicomwebEndpointProblems(vars, staging));
     check(["basic", "bearer"].includes(String(vars.DICOMWEB_AUTH ?? "")), "FEATURE_DICOMWEB=true requires DICOMWEB_AUTH=basic or bearer in staging");
   }
+  problems.push(...telemedicineConfigProblems(vars, { allowSandbox: true }));
 
   check((staging.triggers?.crons ?? []).length > 0, "staging cron trigger is missing");
   const serialized = JSON.stringify(staging);

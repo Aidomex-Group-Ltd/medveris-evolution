@@ -429,3 +429,42 @@ describe("blue-green release rules", () => {
     expect(rollbackTarget(single(BLUE), [single(BLUE)]).target).toBeNull();
   });
 });
+
+describe("staging gate telehealth rules", () => {
+  it("ships the Jitsi server and app id with telehealth off and the secret out of vars", () => {
+    const vars = repoConfig().env.staging.vars;
+    expect(vars).toMatchObject({ FEATURE_TELEMEDICINE: "false", TELEMEDICINE_MODE: "live", JITSI_BASE_URL: "https://meet.medveris.online", JITSI_APP_ID: "medveris-staging" });
+    expect(vars).not.toHaveProperty("JITSI_APP_SECRET");
+    expect(checkStagingConfig(readyConfig())).toEqual([]);
+    expect(requiredSecrets(repoConfig().env.staging)).not.toContain("JITSI_APP_SECRET");
+  });
+
+  it("requires the signing secret and a self-hosted HTTPS server once live telehealth is on", () => {
+    const config = readyConfig();
+    Object.assign(config.env.staging.vars, { FEATURE_TELEMEDICINE: "true", JITSI_BASE_URL: "https://meet.jit.si", JITSI_APP_ID: "" });
+    expect(requiredSecrets(config.env.staging)).toContain("JITSI_APP_SECRET");
+    expect(checkStagingConfig(config)).toEqual(expect.arrayContaining([
+      "JITSI_BASE_URL must be a self-hosted Jitsi server; the public meet.jit.si cannot enforce room tokens",
+      "live telehealth requires JITSI_APP_ID, the Jitsi server's JWT app id",
+      "JITSI_APP_SECRET must be listed in env.staging.secrets.required",
+    ]));
+    config.env.staging.vars.JITSI_BASE_URL = "http://meet.medveris.online";
+    expect(checkStagingConfig(config)).toContain("JITSI_BASE_URL must use HTTPS");
+  });
+
+  it("passes once the secret is declared, and never accepts it as a plaintext var", () => {
+    const config = readyConfig();
+    config.env.staging.vars.FEATURE_TELEMEDICINE = "true";
+    config.env.staging.secrets.required.push("JITSI_APP_SECRET");
+    expect(checkStagingConfig(config)).toEqual([]);
+    config.env.staging.vars.JITSI_APP_SECRET = "x".repeat(64);
+    expect(checkStagingConfig(config)).toContain("JITSI_APP_SECRET must be a Worker secret, never a plaintext var");
+  });
+
+  it("allows the public sandbox server on staging", () => {
+    const config = readyConfig();
+    Object.assign(config.env.staging.vars, { FEATURE_TELEMEDICINE: "true", TELEMEDICINE_MODE: "sandbox" });
+    expect(requiredSecrets(config.env.staging)).not.toContain("JITSI_APP_SECRET");
+    expect(checkStagingConfig(config)).toEqual([]);
+  });
+});
