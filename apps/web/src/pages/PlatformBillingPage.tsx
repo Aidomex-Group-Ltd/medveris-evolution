@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, LoadingState, Notice, PageHeader, Select, Table, Textarea } from "@medveris/ui";
+import { formatMinor } from "@medveris/domain";
 import { api } from "../lib/api";
 import { formatDate, formatDateTime } from "../lib/format";
 import { useAction } from "../lib/useAction";
@@ -8,7 +9,7 @@ import { useQuery } from "../lib/useQuery";
 interface Account {
   id: string; kind: string; name: string; createdAt: string;
   subscriptionId: string | null; status: string | null; trialEndsAt: string | null; currentPeriodEnd: string | null;
-  planName: string | null; workspaces: number; openMinor: number;
+  planName: string | null; workspaces: number; openBalances: Array<{ currency: string; amountMinor: number; invoiceCount: number }>;
 }
 interface Invoice {
   id: string; number: string; kind: string; periodStart: string; periodEnd: string; totalMinor: number; status: string;
@@ -55,7 +56,7 @@ export function PlatformBillingPage() {
                   <td>{account.planName ?? "—"}{account.trialEndsAt ? <div className="mv-small mv-muted">trial ends {formatDate(account.trialEndsAt)}</div> : null}</td>
                   <td><Badge tone={statusTone(account.status)}>{account.status ?? "none"}</Badge></td>
                   <td className="mv-money">{account.workspaces}</td>
-                  <td className="mv-money">{cents(account.openMinor)}</td>
+                  <td className="mv-money">{account.openBalances.length ? account.openBalances.map((balance) => <div key={balance.currency}>{formatMinor(balance.amountMinor, balance.currency)}</div>) : "—"}</td>
                   <td><Button size="sm" onClick={() => setSelected(account)}>Open</Button></td>
                 </tr>
               ))}

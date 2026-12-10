@@ -3,15 +3,13 @@ import {
   assertIntervalCount,
   billingDurationLabel,
   billingDurationPeriod,
-  checkoutDisclosure,
+  canonicalJson,
+  canonicalPackage,
   exchangeRateIsStaleHours,
   maskMsisdn,
-  planAmountUgx,
-  planAmountUsdMinor,
-  SEAT_PRICE_USD_MINOR,
-  seatAmountUsdMinor,
-  ugxRoundingLabel,
-  usdMinorToUgx,
+  packageAmountUgx,
+  packageCheckoutDisclosure,
+  sha256Hex,
   type BillingInterval,
   type DurationPricingBasis,
 } from "@medveris/domain";
@@ -39,9 +37,15 @@ export interface CheckoutQuote {
   /** "10 days", "1 month": the duration in words, for confirmation screens. */
   durationLabel: string;
   seats: number;
+  /** The published package price is always charged in UGX; there is no USD alternative. */
+  chargeCurrency: "UGX";
+  /** Whole shillings for one interval and for the whole quoted duration. */
+  unitChargeMinor: number;
+  monthlyChargeMinor: number;
+  amountUgx: number;
+  /** Legacy USD reference retained only inside the platform ledger; never a customer price. */
   unitPriceUsdMinor: number;
   amountUsdMinor: number;
-  amountUgx: number;
   fx: SubscriptionFx;
   periodStart: Date;
   periodEnd: Date;
@@ -149,17 +153,23 @@ async function recordFxFailure(
   }
 }
 
-/** Resolves an approved plan by its public code. `professional` is the display name for `advanced`. */
+/**
+ * Resolves an approved commercial package by its public code. The canonical catalogue is the only
+ * pricing authority: the stored plan row must carry the catalogue's exact UGX price, otherwise
+ * checkout fails closed rather than charging a stale or renegotiated amount. `professional` is
+ * accepted as an input alias for Pro (`advanced`).
+ */
 async function resolveCheckoutPlan(tx: Tx, planCode: string): Promise<Record<string, unknown>> {
-  const code = planCode === "professional" ? "advanced" : planCode;
+  const pkg = canonicalPackage(planCode);
+  if (!pkg) throw new ValidationError(`${planCode} is not a Medveris commercial package. Choose Lite, Standard or Pro.`);
   const [plan] = await tx`
     select id, code, name, status, monthly_price_minor, monthly_price_ugx, contract_required
-      from subscription_plans where code = ${code} and status = 'approved' order by version desc limit 1
+      from subscription_plans where code = ${pkg.code} and status = 'approved' order by version desc limit 1
   `;
-  if (!plan) throw new ValidationError(`The ${planCode} plan is not available for checkout`);
+  if (!plan) throw new AppError(422, "plan_not_approved", `${pkg.name} is not available for checkout yet.`);
   if (plan.contractRequired) throw new AppError(422, "plan_requires_contract", `${plan.name} needs a signed agreement with Medveris and cannot be paid for here.`);
-  if (plan.monthlyPriceMinor == null || Number(plan.monthlyPriceMinor) <= 0) {
-    throw new AppError(422, "plan_not_approved", `${plan.name} does not have an approved price yet.`);
+  if (plan.monthlyPriceUgx == null || Number(plan.monthlyPriceUgx) !== pkg.monthlyPriceUgx) {
+    throw new AppError(503, "package_catalogue_inconsistent", `${pkg.name} is temporarily unavailable because its published UGX price does not match the Medveris catalogue. No payment was taken.`);
   }
   return plan as Record<string, unknown>;
 }
@@ -316,102 +326,73 @@ export async function quoteCheckout(
     throw new ConflictError("This subscription was cancelled. Contact Medveris support to restart billing before paying for a new period.");
   }
   const seats = await billingSeats(tx, billingAccountId);
-  const plan = planCode ? await resolveCheckoutPlan(tx, planCode) : null;
-  const unitAmountUsdMinor = plan
-    ? planAmountUsdMinor(Number(plan.monthlyPriceMinor), interval)
-    : seatAmountUsdMinor(seats);
-  const amountUsdMinor = unitAmountUsdMinor * count;
-  if (amountUsdMinor <= 0) throw new AppError(422, "plan_not_approved", "This plan does not have a payable price.");
-  const planId = plan ? String(plan.id) : null;
-
-  // An administrator-configured local price is an explicit price decision and takes precedence
-  // over automatic conversion. It is only used while active and inside its effective window.
-  const local = planId ? await planLocalPrice(tx, planId, interval, "UGX", now) : null;
-  // A package's published fixed monthly UGX price is used ahead of automatic conversion. It is
-  // derived for shorter/longer intervals with the same calendar convention as the USD reference.
-  const publishedUgx = plan?.monthlyPriceUgx == null ? null : Number(plan.monthlyPriceUgx);
-  const publishedUnitUgx = publishedUgx == null ? null : planAmountUgx(publishedUgx, interval);
-  let fx: SubscriptionFx;
-  let amountUgx: number;
-  let pricingSource: string;
-  let roundingLabel: string;
-  let unitAmountUgx: number | null = null;
-  let localPriceId: string | null = null;
-  if (local) {
-    unitAmountUgx = local.localPriceMinor;
-    amountUgx = local.localPriceMinor * count;
-    localPriceId = local.id;
-    fx = {
-      base: "USD", quote: "UGX",
-      rate: Number((amountUgx / (amountUsdMinor / 100)).toPrecision(12)),
-      source: "plan-local-price", providerTimestamp: local.effectiveFrom, recordedAt: now, fallback: true,
-    };
-    pricingSource = "plan-local-price";
-    roundingLabel = "set by the administrator";
-    fxLog("info", FX_EVENT, {
-      correlationId: ctx.correlationId ?? null, billingAccountId, planId, base: "USD", quote: "UGX",
-      outcome: "plan_local_price", localPriceId: local.id,
-    });
-  } else if (publishedUnitUgx != null) {
-    unitAmountUgx = publishedUnitUgx;
-    amountUgx = publishedUnitUgx * count;
-    fx = {
-      base: "USD", quote: "UGX",
-      rate: Number((amountUgx / (amountUsdMinor / 100)).toPrecision(12)),
-      source: "plan-published-price", providerTimestamp: now, recordedAt: now, fallback: true,
-    };
-    pricingSource = "plan-published-price";
-    roundingLabel = "set by the Medveris package price";
-    fxLog("info", FX_EVENT, {
-      correlationId: ctx.correlationId ?? null, billingAccountId, planId, base: "USD", quote: "UGX",
-      outcome: "plan_published_price",
-    });
-  } else {
-    fx = await subscriptionExchangeRate(tx, config, deps, now, { ...ctx, billingAccountId, planId });
-    amountUgx = usdMinorToUgx(amountUsdMinor, fx.rate, config.subscription.rounding);
-    pricingSource = fx.source;
-    roundingLabel = ugxRoundingLabel(config.subscription.rounding);
+  if (!planCode) {
+    throw new AppError(422, "package_required", "Choose Medveris Lite, Standard or Pro to see the UGX price. Medveris sells only those three commercial packages.");
+  }
+  const plan = await resolveCheckoutPlan(tx, planCode);
+  const pkg = canonicalPackage(planCode)!;
+  // The canonical catalogue is the only pricing authority. Integer whole-shilling arithmetic only.
+  const unitAmountUgx = packageAmountUgx(pkg.code, interval, 1);
+  const amountUgx = unitAmountUgx * count;
+  if (!Number.isSafeInteger(amountUgx) || amountUgx <= 0) {
+    throw new AppError(422, "plan_not_approved", `${pkg.name} does not have a payable UGX price.`);
   }
 
+  // The checkout ledger's legacy USD columns must stay populated for historical schema reasons,
+  // but they are an internal reference only and are never disclosed or used to price the sale.
+  const referenceMonthly = plan.monthlyPriceMinor == null ? null : Number(plan.monthlyPriceMinor);
+  const intervalScale = unitAmountUgx / pkg.monthlyPriceUgx;
+  const unitAmountUsdMinor = referenceMonthly != null && referenceMonthly > 0
+    ? Math.max(1, Math.round(referenceMonthly * intervalScale))
+    : Math.max(1, Math.round(unitAmountUgx / 100));
+  const amountUsdMinor = unitAmountUsdMinor * count;
+  const fx: SubscriptionFx = {
+    base: "USD", quote: "UGX",
+    rate: Number((amountUgx / (amountUsdMinor / 100)).toPrecision(12)),
+    source: "plan-published-price", providerTimestamp: now, recordedAt: now, fallback: false,
+  };
+  const planId = String(plan.id);
+  const pricingSource = "plan-published-price";
+  const roundingLabel = "published fixed Medveris package price";
+  fxLog("info", FX_EVENT, {
+    correlationId: ctx.correlationId ?? null, billingAccountId, planId, base: "USD", quote: "UGX",
+    outcome: "plan_published_price", packageCode: pkg.code, amountUgx,
+  });
+
   if (amountUgx < config.subscription.minUgx) {
-    throw new AppError(422, "amount_below_minimum", `The UGX amount for ${plan ? String(plan.name) : `${seats} user${seats === 1 ? "" : "s"}`} is below the UGX ${config.subscription.minUgx.toLocaleString("en-UG")} minimum for a mobile-money collection. Choose a longer duration.`, {
-      seats, count, amountUsdMinor, amountUgx, minUgx: config.subscription.minUgx, rate: fx.rate,
+    throw new AppError(422, "amount_below_minimum", `The UGX amount for ${pkg.name} is below the UGX ${config.subscription.minUgx.toLocaleString("en-UG")} minimum for a mobile-money collection. Choose a longer duration.`, {
+      seats, count, amountUgx, minUgx: config.subscription.minUgx,
     });
   }
   const paidUntil = subscription.currentPeriodEnd ? new Date(subscription.currentPeriodEnd as Date) : null;
   const start = paidUntil && paidUntil > now && ["active", "past_due", "restricted"].includes(String(subscription.status)) ? paidUntil : now;
   const period = billingDurationPeriod(start, interval, count);
-  const disclosure = checkoutDisclosure({
+  const disclosure = packageCheckoutDisclosure({
     product: config.subscription.productDescription,
-    seats,
+    planName: pkg.name,
     interval,
+    count,
+    unitAmountUgx,
     amountUgx,
-    amountUsdMinor,
     periodStart: period.start,
     periodEnd: period.end,
-    rate: fx.rate,
-    rateSource: fx.source,
-    rateTimestamp: fx.providerTimestamp,
     minUgx: config.subscription.minUgx,
-    planName: plan ? String(plan.name) : null,
-    roundingLabel,
-    count,
-    unitAmountUsdMinor,
-    unitAmountUgx,
   });
   const pricingBasis: DurationPricingBasis = {
     rule: "unit-rate-times-count", interval, count, unitAmountUsdMinor,
-    unitAmountUgx, localPriceId, seats,
+    unitAmountUgx, localPriceId: null, seats,
   };
   return {
-    interval, count, durationLabel: billingDurationLabel(interval, count), seats, unitPriceUsdMinor: plan ? unitAmountUsdMinor : SEAT_PRICE_USD_MINOR, amountUsdMinor, amountUgx, fx,
+    interval, count, durationLabel: billingDurationLabel(interval, count), seats,
+    chargeCurrency: "UGX", unitChargeMinor: unitAmountUgx, monthlyChargeMinor: pkg.monthlyPriceUgx,
+    unitPriceUsdMinor: unitAmountUsdMinor, amountUsdMinor, amountUgx, fx,
     periodStart: period.start, periodEnd: period.end, nextRenewalAt: period.end,
     renewalMode: "manual", product: config.subscription.productDescription, disclosure, minUgx: config.subscription.minUgx,
-    plan: plan ? {
-      id: String(plan.id), code: String(plan.code), name: String(plan.name),
-      monthlyPriceMinor: Number(plan.monthlyPriceMinor),
-      monthlyPriceUgx: plan.monthlyPriceUgx == null ? null : Number(plan.monthlyPriceUgx),
-    } : null,
+    plan: {
+      id: String(plan.id), code: String(plan.code), name: pkg.name,
+      monthlyPriceMinor: referenceMonthly ?? 0,
+      monthlyPriceUgx: pkg.monthlyPriceUgx,
+    },
     pricingSource, roundingLabel, pricingBasis,
   };
 }
@@ -558,9 +539,34 @@ export async function applyCheckoutEvidence(tx: Tx, config: AppConfig, checkoutI
       const subscription = checkout.subscriptionId ? await tx`select * from subscriptions where id = ${checkout.subscriptionId} for update` : [];
       if (!subscription[0]) throw new ConflictError("The subscription for this checkout no longer exists; the payment needs operator reconciliation.");
       if (String(subscription[0].status) === "cancelled") throw new ConflictError("The subscription was cancelled before this payment was confirmed; the payment needs operator reconciliation.");
+      // A paid package only applies with a recorded consent to that plan version at that price. The
+      // customer consented to the locked disclosure when the checkout was created, so confirmation
+      // records it here, in the amount and currency actually charged (UGX).
+      const targetPlanId = checkout.planId ? String(checkout.planId) : null;
+      let consentId = subscription[0].consentId ? String(subscription[0].consentId) : null;
+      if (targetPlanId && targetPlanId !== String(subscription[0].planId)) {
+        const [targetPlan] = await tx`select id, code, name, version, monthly_price_minor, monthly_price_ugx from subscription_plans where id = ${targetPlanId}`;
+        const pkg = canonicalPackage(targetPlan?.code == null ? null : String(targetPlan.code));
+        if (!targetPlan || !pkg || targetPlan.monthlyPriceUgx == null || Number(targetPlan.monthlyPriceUgx) !== pkg.monthlyPriceUgx) {
+          throw new ConflictError("The package price changed before this payment was confirmed; the payment needs operator reconciliation.");
+        }
+        const disclosure = String(checkout.disclosure);
+        const digest = await sha256Hex(canonicalJson({
+          checkoutId, planId: targetPlanId, planVersion: Number(targetPlan.version),
+          monthlyPriceUgx: pkg.monthlyPriceUgx, amountUgx: amount, disclosure,
+        }));
+        consentId = crypto.randomUUID();
+        await tx`
+          insert into subscription_consents (id, billing_account_id, subscription_id, plan_id, change, monthly_price_minor, proration_minor, currency,
+            charge_currency, charge_amount_minor, charge_proration_minor, effective_at, disclosure, disclosure_digest, accepted_by)
+          values (${consentId}, ${String(checkout.billingAccountId)}, ${String(checkout.subscriptionId)}, ${targetPlanId}, 'start',
+            ${Number(targetPlan.monthlyPriceMinor)}, 0, 'USD', 'UGX', ${pkg.monthlyPriceUgx}, 0, ${new Date()}, ${disclosure}, ${digest}, ${String(checkout.initiatedBy)})
+        `;
+      }
       await tx`
         update subscriptions set status = 'active',
-          plan_id = coalesce(${checkout.planId ? String(checkout.planId) : null}, plan_id),
+          plan_id = coalesce(${targetPlanId}, plan_id),
+          consent_id = coalesce(${consentId}, consent_id),
           current_period_start = ${checkout.periodStart}, current_period_end = ${checkout.periodEnd},
           billing_interval = ${checkout.interval}, billing_interval_count = ${paidCount}, seats = ${Number(checkout.seats)}, renewal_mode = 'manual',
           next_renewal_at = ${checkout.periodEnd}, status_reason = ${`Paid for ${paidDuration} with ${provider === "LivePay" ? "LivePay" : "Yo!"} mobile money`},
@@ -570,7 +576,7 @@ export async function applyCheckoutEvidence(tx: Tx, config: AppConfig, checkoutI
       await recordSubscriptionEvent(tx, {
         subscriptionId: String(checkout.subscriptionId), billingAccountId: String(checkout.billingAccountId), event: "checkout-paid",
         fromStatus: String(subscription[0].status) as never, toStatus: "active",
-        detail: { checkoutId, interval: String(checkout.interval), count: paidCount, seats: Number(checkout.seats), planId: checkout.planId ? String(checkout.planId) : null, pricingSource: String(checkout.pricingSource), amountUgx: amount, amountUsdMinor: Number(checkout.amountUsdMinor), rate: Number(checkout.fxRate), periodEnd: new Date(checkout.periodEnd as Date).toISOString(), renewalMode: "manual", provider: String(checkout.provider) },
+        detail: { checkoutId, interval: String(checkout.interval), count: paidCount, seats: Number(checkout.seats), planId: targetPlanId, pricingSource: String(checkout.pricingSource), chargeCurrency: "UGX", amountUgx: amount, periodEnd: new Date(checkout.periodEnd as Date).toISOString(), renewalMode: "manual", provider: String(checkout.provider) },
         actorKind: actor.kind === "system" ? "system" : "staff", actorUserId: actor.userId,
       });
       await notifyAccount(tx, {

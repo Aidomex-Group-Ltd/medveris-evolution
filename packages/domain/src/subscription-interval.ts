@@ -1,6 +1,6 @@
 import { DomainError } from "./errors.js";
 import { addMonths, type BillingPeriod } from "./billing.js";
-import { PACKAGES, type PackageCode } from "./packages.js";
+import { PACKAGES, canonicalPackage, type PackageCode } from "./packages.js";
 
 /**
  * Self-service subscription periods. A seat is one active user on the billing account's workspaces,
@@ -233,6 +233,18 @@ export function planAmountUgx(monthlyPriceUgx: number, interval: BillingInterval
   }
 }
 
+/**
+ * The whole-shilling amount one interval of a commercial package costs, priced only from the
+ * canonical catalogue. The monthly amount comes from `packages.ts`; persisted plan rows and
+ * exchange rates never determine a package price.
+ */
+export function packageAmountUgx(code: string, interval: BillingInterval, count = 1): number {
+  assertIntervalCount(interval, count);
+  const pkg = canonicalPackage(code);
+  if (!pkg) throw new DomainError(`${code} is not a Medveris commercial package`);
+  return planAmountUgx(pkg.monthlyPriceUgx, interval) * count;
+}
+
 export type UgxRoundingMode = "up" | "nearest";
 
 /** How a converted UGX amount is rounded before it is disclosed and collected. */
@@ -300,6 +312,37 @@ export const SUBSCRIPTION_RENEWAL_MODE = "manual" as const;
  * The exact terms shown before the payment prompt. The amount, interval, period, renewal date and
  * cancellation behaviour are all stated; nothing renews without a new prompt.
  */
+/**
+ * The customer-facing terms for a commercial package. Unlike `checkoutDisclosure` it never mentions
+ * a USD amount, an exchange rate or a converted result: the published UGX package price is the price.
+ */
+export function packageCheckoutDisclosure(input: {
+  product: string;
+  planName: string;
+  interval: BillingInterval;
+  count?: number;
+  unitAmountUgx: number;
+  amountUgx: number;
+  periodStart: Date;
+  periodEnd: Date;
+  minUgx: number;
+}): string {
+  const label = BILLING_INTERVAL_LABELS[input.interval];
+  const count = input.count ?? 1;
+  const duration = count === 1 ? `one ${label.singular}` : billingDurationLabel(input.interval, count);
+  const unitLine = count > 1
+    ? ` That is UGX ${input.unitAmountUgx.toLocaleString("en-UG")} ${label.per} × ${count}.`
+    : "";
+  return [
+    `${input.planName} package for ${duration}.`,
+    `You will be prompted to pay UGX ${input.amountUgx.toLocaleString("en-UG")} for ${duration}, the published fixed Medveris package price.${unitLine}`,
+    `The paid period runs ${input.periodStart.toISOString().slice(0, 10)} to ${input.periodEnd.toISOString().slice(0, 10)} and ends on that date.`,
+    "Renewal is manual: we never charge your phone automatically. We remind you before the period ends and you approve a new payment prompt when you are ready.",
+    "You can stop at any time by not paying the next period; access continues to the end of the paid period and clinical records are never deleted. A pending prompt can be cancelled before it is approved.",
+    `The minimum we collect is UGX ${input.minUgx.toLocaleString("en-UG")}.`,
+  ].join(" ");
+}
+
 export function checkoutDisclosure(input: {
   product: string;
   seats: number;

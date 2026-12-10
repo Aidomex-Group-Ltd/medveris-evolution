@@ -113,7 +113,7 @@ describe("trial and subscription lifecycle", () => {
     const quoted = await h.post(owner, "/api/v1/billing/subscription/quote", { planId: advancedPlanId }, 200);
     approvedPlanId = quoted.quote.plan.id;
     expect(quoted.quote).toMatchObject({ change: "start", effective: "trial-end", firstChargeMinor: 2000, prorationMinor: 0, plan: { code: "advanced", monthlyPriceMinor: 2000 } });
-    expect(quoted.quote.disclosure).toContain("Professional");
+    expect(quoted.quote.disclosure).toContain("Medveris Pro");
 
     const plans = await get(operator, "/api/v1/platform/billing/plans");
     expect(plans.plans.filter((plan: any) => plan.code === "advanced").map((plan: any) => plan.status)).toContain("approved");

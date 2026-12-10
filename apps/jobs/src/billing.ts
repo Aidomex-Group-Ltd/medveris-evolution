@@ -5,6 +5,7 @@ import {
   PAST_DUE_GRACE_DAYS,
   TIER_EVALUATION_WINDOW_DAYS,
   TIER_MINIMUM_MEASURED_DAYS,
+  canonicalPackage,
   crossedThresholds,
   formatMinor,
   monthlyPeriod,
@@ -217,10 +218,14 @@ export async function issueSubscriptionInvoice(tx: Tx, input: {
 
 /** The plan line for one monthly period: the plan's monthly price once, whatever the month's length. */
 export async function planPeriodLine(tx: Tx, planId: string, period: BillingPeriod): Promise<InvoiceLineInput & { chargeCurrency: SubscriptionChargeCurrency }> {
-  const [plan] = await tx`select name, monthly_price_minor, monthly_price_ugx from subscription_plans where id = ${planId}`;
+  const [plan] = await tx`select code, name, monthly_price_minor, monthly_price_ugx from subscription_plans where id = ${planId}`;
   const price = Number(plan!.monthlyPriceMinor);
-  // A published package price is the charge; the USD reference is kept for historical reporting.
-  const publishedUgx = plan!.monthlyPriceUgx == null ? null : Number(plan!.monthlyPriceUgx);
+  // A commercial package is always charged at the canonical catalogue's UGX price regardless of the
+  // persisted reference or an administrator local price. The USD reference columns are kept for
+  // historical reporting only. Non-package plans (legacy enterprise contracts) retain their reference.
+  const pkg = canonicalPackage(plan!.code == null ? null : String(plan!.code));
+  const publishedUgx = pkg?.monthlyPriceUgx
+    ?? (plan!.monthlyPriceUgx == null ? null : Number(plan!.monthlyPriceUgx));
   return {
     kind: "plan", description: `${plan!.name} plan, ${period.start.toISOString().slice(0, 10)} to ${period.end.toISOString().slice(0, 10)}`,
     planId, quantity: 1, unitAmountMinor: price, amountMinor: price,

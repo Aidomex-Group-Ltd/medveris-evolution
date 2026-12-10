@@ -1,4 +1,5 @@
 import type { PlanCode } from "./billing.js";
+import { DomainError } from "./errors.js";
 
 /**
  * The three commercial Medveris packages. This is the single source of truth for the package names,
@@ -148,6 +149,67 @@ export const PACKAGES: readonly PackageDefinition[] = Object.freeze([
 export const PACKAGE_BY_CODE: Readonly<Record<PackageCode, PackageDefinition>> = Object.freeze(
   Object.fromEntries(PACKAGES.map((entry) => [entry.code, entry])) as Record<PackageCode, PackageDefinition>,
 );
+
+/** The three codes that identify a commercial Medveris package. */
+export const COMMERCIAL_PACKAGE_CODES = ["basic", "standard", "advanced"] as const;
+export type CommercialPackageCode = (typeof COMMERCIAL_PACKAGE_CODES)[number];
+
+export function isCommercialPackageCode(code: string | null | undefined): code is CommercialPackageCode {
+  return code === "basic" || code === "standard" || code === "advanced";
+}
+
+/**
+ * Resolves any accepted spelling of a commercial package to its canonical definition. `professional`
+ * is retained as an input alias for the former display name of the Pro package; `trial`, `enterprise`
+ * and unknown codes are not commercial packages and resolve to null.
+ */
+export function canonicalPackage(code: string | null | undefined): PackageDefinition | null {
+  if (!code) return null;
+  if (code === "professional") return PACKAGE_BY_CODE.advanced;
+  return isCommercialPackageCode(code) ? PACKAGE_BY_CODE[code] : null;
+}
+
+/** The fixed monthly UGX price of a commercial package. Unknown codes fail closed. */
+export function publishedPackagePriceUgx(code: string | null | undefined): number {
+  const pkg = canonicalPackage(code);
+  if (!pkg) throw new DomainError(`${code ?? "This plan"} is not a Medveris commercial package`);
+  return pkg.monthlyPriceUgx;
+}
+
+/** A stored plan row as far as the commercial catalogue is concerned. */
+export interface PersistedPackageRow {
+  code: string;
+  name?: string | null;
+  monthlyPriceUgx: number | null;
+}
+
+/**
+ * Differences between the canonical catalogue and the persisted approved plan rows. Checkout, plan
+ * changes and renewals use this to fail safely instead of charging from a stale or missing price.
+ * Every commercial package must have exactly one approved row carrying its canonical price and name.
+ */
+export function packageCatalogueIssues(rows: readonly PersistedPackageRow[]): string[] {
+  const issues: string[] = [];
+  for (const pkg of PACKAGES) {
+    const matches = rows.filter((row) => canonicalPackage(row.code)?.code === pkg.code);
+    if (matches.length === 0) {
+      issues.push(`${pkg.name} (${pkg.code}) has no approved plan row`);
+      continue;
+    }
+    if (matches.length > 1) {
+      issues.push(`${pkg.name} (${pkg.code}) has ${matches.length} approved plan rows`);
+    }
+    for (const row of matches) {
+      if (row.monthlyPriceUgx !== pkg.monthlyPriceUgx) {
+        issues.push(`${pkg.name} (${pkg.code}) stores ${row.monthlyPriceUgx ?? "no price"} but the catalogue price is ${pkg.monthlyPriceUgx} UGX`);
+      }
+      if (row.name != null && row.name !== pkg.name) {
+        issues.push(`${pkg.name} (${pkg.code}) is published as "${row.name}"`);
+      }
+    }
+  }
+  return issues;
+}
 
 /** Public display names for every stored plan code, including the free trial. */
 export const PLAN_DISPLAY_NAMES: Readonly<Record<PlanCode, string>> = Object.freeze({

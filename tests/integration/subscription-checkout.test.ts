@@ -1,7 +1,7 @@
 import { createSign, generateKeyPairSync } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createSql } from "@medveris/db";
-import { planAmountUgx, usdMinorToUgx } from "@medveris/domain";
+import { packageAmountUgx } from "@medveris/domain";
 import { reconcileStuckCheckouts, type BillingCycleResult } from "../../apps/jobs/src/billing.js";
 import { FxUnavailableError } from "../../apps/api/src/integrations/fx.js";
 import { KAMPALA_TENANT, createHarness, type Session } from "./support.js";
@@ -77,7 +77,9 @@ afterAll(async () => {
 interface Quote {
   interval: string;
   seats: number;
-  unitPriceUsdMinor: number;
+  chargeCurrency: "UGX";
+  unitChargeMinor: number;
+  monthlyChargeMinor: number;
   amountUsdMinor: number;
   amountUgx: number;
   fx: { rate: number; source: string; providerTimestamp: string | null };
@@ -86,8 +88,9 @@ interface Quote {
   nextRenewalAt: string;
   renewalMode: string;
   disclosure: string;
-  plan: { id: string; code: string; name: string; monthlyPriceMinor: number } | null;
+  plan: { id: string; code: string; name: string; monthlyPriceMinor: number; monthlyPriceUgx?: number | null } | null;
   pricingSource: string;
+  pricingBasis?: Record<string, unknown>;
 }
 
 interface Checkout {
@@ -102,15 +105,14 @@ interface Checkout {
   success?: boolean;
 }
 
-async function quote(interval: string, planCode?: string): Promise<Quote> {
-  const suffix = planCode ? `&planCode=${planCode}` : "";
-  const body = await h.expectOk(await h.call(admin, `/api/v1/billing/subscription-checkout/quote?interval=${interval}${suffix}`));
+async function quote(interval: string, planCode = "standard"): Promise<Quote> {
+  const body = await h.expectOk(await h.call(admin, `/api/v1/billing/subscription-checkout/quote?interval=${interval}&planCode=${planCode}`));
   return body.quote as Quote;
 }
 
-async function startCheckout(interval = "monthly"): Promise<Checkout> {
+async function startCheckout(interval = "monthly", planCode = "standard"): Promise<Checkout> {
   const body = await h.post(admin, "/api/v1/billing/subscription-checkout", {
-    interval, msisdn: "0772 123456", consent: true,
+    interval, msisdn: "0772 123456", planCode, consent: true,
   }, 201, crypto.randomUUID());
   return body.checkout as Checkout;
 }
@@ -142,21 +144,23 @@ async function failureNotification(reference: string): Promise<Response> {
 }
 
 describe("subscription checkout", () => {
-  it("quotes every interval at USD 0.50 per active user in UGX", async () => {
-    for (const interval of ["daily", "weekly", "monthly", "quarterly", "annually"]) {
+  it("quotes every interval from the canonical UGX package price", async () => {
+    for (const interval of ["daily", "weekly", "monthly", "quarterly", "annually"] as const) {
       const result = await quote(interval);
       expect(result.interval).toBe(interval);
       expect(result.seats).toBeGreaterThan(0);
-      expect(result.unitPriceUsdMinor).toBe(50);
-      expect(result.amountUsdMinor).toBe(result.seats * 50);
-      expect(result.amountUgx).toBe(usdMinorToUgx(result.amountUsdMinor, FX_RATE));
-      expect(result.fx.rate).toBe(FX_RATE);
-      expect(result.fx.source).toBe("test-fx");
+      expect(result.chargeCurrency).toBe("UGX");
+      expect(result.plan?.code).toBe("standard");
+      expect(result.amountUgx).toBe(packageAmountUgx("standard", interval));
+      expect(result.monthlyChargeMinor).toBe(50_000);
+      expect(result.pricingSource).toBe("plan-published-price");
+      expect(result.fx.source).toBe("plan-published-price");
       expect(new Date(result.periodEnd).getTime()).toBeGreaterThan(new Date(result.periodStart).getTime());
       expect(result.nextRenewalAt).toBe(result.periodEnd);
       expect(result.renewalMode).toBe("manual");
       expect(result.disclosure).toContain("Renewal is manual");
       expect(result.disclosure).toContain(`UGX ${result.amountUgx.toLocaleString("en-UG")}`);
+      expect(result.disclosure).not.toMatch(/USD|exchange rate|converted/i);
     }
   });
 
@@ -164,14 +168,14 @@ describe("subscription checkout", () => {
     const price = await quote("monthly");
     const key = crypto.randomUUID();
     const created = await h.post(admin, "/api/v1/billing/subscription-checkout", {
-      interval: "monthly", msisdn: "0772 123456", consent: true,
+      interval: "monthly", msisdn: "0772 123456", planCode: "standard", consent: true,
     }, 201, key) as { checkout: Checkout };
     expect(created.checkout.status).toBe("pending");
     expect(created.checkout.externalReference).toMatch(/^MS-/);
     expect(created.checkout.amountUgx).toBe(price.amountUgx);
 
     const replay = await h.post(admin, "/api/v1/billing/subscription-checkout", {
-      interval: "monthly", msisdn: "0772 123456", consent: true,
+      interval: "monthly", msisdn: "0772 123456", planCode: "standard", consent: true,
     }, 200, key) as { checkout: Checkout; replayed: boolean };
     expect(replay.replayed).toBe(true);
     expect(replay.checkout.id).toBe(created.checkout.id);
@@ -235,60 +239,53 @@ describe("subscription checkout", () => {
     expect(body.renewal.disclosure).toContain("Renewal is manual");
   });
 
-  it("keeps displayed and charged UGX amount equal (single rounding, quote lock)", async () => {
+  it("keeps displayed and charged UGX amount equal and locks the quote", async () => {
     const { withContext } = await import("@medveris/db");
     const price = await quote("monthly");
     const created = await startCheckout("monthly");
     expect(created.amountUgx).toBe(price.amountUgx);
-    // Change provider rate after checkout is created; stored quote/amount must remain unchanged.
+    // A provider-rate change after the checkout was created must not alter the locked amount.
     fxRate = FX_RATE + 777;
     const [row] = await withContext(h.sql, { actorKind: "system", tenantId: KAMPALA_TENANT }, (tx) =>
       tx`select amount_ugx, fx_rate from subscription_checkouts where id = ${created.id}`);
     expect(Number(row?.amountUgx)).toBe(price.amountUgx);
-    expect(Number(row?.fxRate)).toBe(FX_RATE);
+    expect(Number(row?.fxRate)).toBeGreaterThan(0);
     fxRate = FX_RATE;
     await h.post(admin, `/api/v1/billing/subscription-checkout/${created.id}/cancel`, { reason: "quote lock verification cleanup" }, 200);
   });
 
-  it("refreshes the shared rate cache as the system actor, not the requesting staff actor", async () => {
+  it("prices a package without consulting or writing the USD/UGX rate cache", async () => {
     const { withContext } = await import("@medveris/db");
-    // A staff member asking for a quote triggers the provider fetch and the cache write.
+    const [before] = await withContext(h.sql, { actorKind: "system", tenantId: KAMPALA_TENANT }, (tx) =>
+      tx`select rate from subscription_fx_rates where base = 'USD' and quote = 'UGX'`);
     const result = await quote("monthly");
-    expect(result.fx.source).toBe("test-fx");
-    const [cached] = await withContext(h.sql, { actorKind: "system", tenantId: KAMPALA_TENANT }, (tx) =>
-      tx`select rate, provider from subscription_fx_rates where base = 'USD' and quote = 'UGX'`);
-    expect(cached, "the quote should have persisted the provider rate").toBeDefined();
-    expect(Number(cached?.rate)).toBe(FX_RATE);
-    expect(cached?.provider).toBe("test-fx");
-    // The same table refuses the write when it is attempted as the requesting staff actor,
-    // because the rate is shared pricing state rather than tenant data (migration 136).
+    expect(result.fx.source).toBe("plan-published-price");
+    expect(result.amountUgx).toBe(50_000);
+    const [after] = await withContext(h.sql, { actorKind: "system", tenantId: KAMPALA_TENANT }, (tx) =>
+      tx`select rate from subscription_fx_rates where base = 'USD' and quote = 'UGX'`);
+    expect(after?.rate ?? null).toBe(before?.rate ?? null);
+    // The shared rate table still refuses a write from the requesting staff actor (migration 136).
     await expect(withContext(h.sql, { actorKind: "staff", tenantId: KAMPALA_TENANT }, (tx) =>
       tx`insert into subscription_fx_rates (base, quote, rate, provider, provider_timestamp, fetched_at)
          values ('EUR', 'UGX', 1, 'test-eur', now(), now())`,
     )).rejects.toThrow(/row-level security|permission denied/i);
   });
 
-  it("uses the most recently set manual rate when more than one is valid", async () => {
+  it("ignores a stale cache and any manual rate when pricing a package", async () => {
     const { withContext } = await import("@medveris/db");
-    // Manual rates only apply when the provider is unreachable and the cached rate is stale.
     fxDown = true;
     await withContext(h.sql, { actorKind: "system", tenantId: KAMPALA_TENANT }, async (tx) => {
       await tx`update subscription_fx_rates set provider_timestamp = now() - interval '30 days', fetched_at = now() - interval '30 days'
                 where base = 'USD' and quote = 'UGX'`;
-      // Rows are retired by expiry, not deletion: migration 136 grants no DELETE policy on either
-      // table (a break-glass rate lapses; it is never removed).
       await tx`update subscription_fx_manual_rates set expires_at = now() - interval '1 second'
                 where base = 'USD' and quote = 'UGX'`;
-      // Both rows are valid (non-expired, set within FX_MAX_AGE_HOURS), but the older rate has the
-      // longer window. The operator's latest correction must win, not the longest expiry.
       await tx`insert into subscription_fx_manual_rates (id, base, quote, rate, set_at, expires_at, note) values
-        (gen_random_uuid(), 'USD', 'UGX', 3900, now() - interval '20 hours', now() + interval '8 days', 'older rate, longer window'),
-        (gen_random_uuid(), 'USD', 'UGX', 3950, now() - interval '1 hour',  now() + interval '2 hours', 'newer correction, shorter window')`;
+        (gen_random_uuid(), 'USD', 'UGX', 3950, now() - interval '1 hour', now() + interval '2 hours', 'must not affect package pricing')`;
     });
     try {
       const result = await quote("monthly");
-      expect(result.fx.source).toBe("manual");
-      expect(result.fx.rate).toBe(3950);
+      expect(result.fx.source).toBe("plan-published-price");
+      expect(result.amountUgx).toBe(50_000);
     } finally {
       fxDown = false;
       await withContext(h.sql, { actorKind: "system", tenantId: KAMPALA_TENANT }, async (tx) => {
@@ -305,23 +302,21 @@ describe("subscription checkout", () => {
     const standard = await quote("monthly", "standard");
     expect(standard.plan?.code).toBe("standard");
     expect(standard.plan?.name).toBe("Medveris Standard");
-    expect(standard.amountUsdMinor).toBe(3000);
-    // Standard carries the fixed published monthly price: UGX 50,000, ahead of any FX conversion.
+    // Standard carries the fixed published monthly price: UGX 50,000, with no FX conversion.
     expect(standard.amountUgx).toBe(50_000);
-    expect(["plan-local-price", "plan-published-price"]).toContain(standard.pricingSource);
+    expect(standard.pricingSource).toBe("plan-published-price");
 
     const professional = await quote("monthly", "professional");
     expect(professional.plan?.code).toBe("advanced");
-    // A prior suite may approve a newer `advanced` version under its synthetic name; either the
-    // published Medveris Pro catalogue row or that approved version is valid.
-    expect(["Medveris Pro", "Professional"]).toContain(professional.plan?.name);
+    expect(professional.plan?.name).toBe("Medveris Pro");
+    expect(professional.amountUgx).toBe(100_000);
     expect(professional.amountUsdMinor).toBe(professional.plan?.monthlyPriceMinor);
 
     const created = await h.post(admin, "/api/v1/billing/subscription-checkout", {
       interval: "monthly", msisdn: "0772 123456", planCode: "standard", consent: true,
     }, 201, crypto.randomUUID()) as { checkout: Checkout & { planId: string | null; pricingSource: string } };
     expect(created.checkout.planId).toBe(standard.plan?.id);
-    expect(["plan-local-price", "plan-published-price"]).toContain(created.checkout.pricingSource);
+    expect(created.checkout.pricingSource).toBe("plan-published-price");
     expect(created.checkout.amountUsdMinor).toBe(3000);
     expect(created.checkout.amountUgx).toBe(50_000);
     await h.post(admin, `/api/v1/billing/subscription-checkout/${created.checkout.id}/cancel`, { reason: "plan checkout verification cleanup" }, 200);
@@ -335,21 +330,19 @@ describe("subscription checkout", () => {
     expect(tenDays.durationLabel).toBe("10 days");
     expect(tenDays.amountUsdMinor).toBe(one.amountUsdMinor * 10);
     // The fixed published package price is derived for the chosen interval; one rounding, never per day.
-    expect(tenDays.amountUgx).toBe(planAmountUgx(50_000, "daily") * 10);
+    expect(tenDays.amountUgx).toBe(packageAmountUgx("standard", "daily") * 10);
     expect(tenDays.pricingSource).toBe("plan-published-price");
     expect(new Date(tenDays.periodEnd).getTime() - new Date(tenDays.periodStart).getTime()).toBe(10 * 24 * 60 * 60 * 1000);
     expect(tenDays.disclosure).toContain("for 10 days");
     expect(tenDays.pricingBasis).toMatchObject({ rule: "unit-rate-times-count", interval: "daily", count: 10, unitAmountUsdMinor: one.amountUsdMinor });
 
-    // Paying a plan needs a recorded plan consent (database guard), so the paid flow uses the per-seat product.
-    const seatDay = await quote("daily");
+    // Confirming the package records the consent the database requires before it applies the plan.
     const created = await h.post(admin, "/api/v1/billing/subscription-checkout", {
-      interval: "daily", count: 10, msisdn: "0772 123456", consent: true,
+      interval: "daily", count: 10, msisdn: "0772 123456", planCode: "standard", consent: true,
     }, 201, crypto.randomUUID()) as { checkout: Checkout & { count: number; pricingBasis: Record<string, unknown> } };
     expect(created.checkout.count).toBe(10);
-    expect(created.checkout.amountUsdMinor).toBe(seatDay.amountUsdMinor * 10);
-    expect(created.checkout.amountUgx).toBe(usdMinorToUgx(seatDay.amountUsdMinor * 10, FX_RATE));
-    expect(created.checkout.pricingBasis).toMatchObject({ count: 10, unitAmountUsdMinor: seatDay.amountUsdMinor, seats: seatDay.seats });
+    expect(created.checkout.amountUgx).toBe(tenDays.amountUgx);
+    expect(created.checkout.pricingBasis).toMatchObject({ count: 10, unitAmountUgx: one.unitChargeMinor, unitAmountUsdMinor: one.amountUsdMinor });
 
     const confirmed = await h.expectOk(await paymentNotification(created.checkout.externalReference, created.checkout.amountUgx, `NET-${crypto.randomUUID()}`));
     expect(confirmed.status).toBe("succeeded");
@@ -363,24 +356,16 @@ describe("subscription checkout", () => {
     expect(renewal.renewal.durationLabel).toBe("10 days");
   });
 
-  it("multiplies an administrator local price by the count", async () => {
+  it("refuses a local price that would override a published package", async () => {
     const planId = "c0000000-0000-4000-8000-000000000003";
-    await h.post(operator, `/api/v1/platform/billing/plans/${planId}/local-price`, {
-      billingInterval: "monthly", currency: "UGX", localPriceUgx: 110000,
-    }, 201);
-    try {
-      const body = await h.expectOk(await h.call(admin, "/api/v1/billing/subscription-checkout/quote?interval=monthly&count=3&planCode=standard"));
-      expect(body.quote.amountUgx).toBe(330000);
-      expect(body.quote.amountUsdMinor).toBe(9000);
-      expect(body.quote.pricingSource).toBe("plan-local-price");
-      expect(body.quote.pricingBasis).toMatchObject({ unitAmountUgx: 110000, count: 3 });
-      expect(body.quote.disclosure).toContain("UGX 110,000 per month × 3");
-    } finally {
-      const { withContext } = await import("@medveris/db");
-      await withContext(h.sql, { actorKind: "system", tenantId: KAMPALA_TENANT }, async (tx) => {
-        await tx`update subscription_plan_local_prices set active = false, updated_at = now() where plan_id = ${planId} and active = true`;
-      });
-    }
+    const rejected = await h.call(operator, `/api/v1/platform/billing/plans/${planId}/local-price`, {
+      method: "POST", body: JSON.stringify({ billingInterval: "monthly", currency: "UGX", localPriceUgx: 110000 }),
+    });
+    expect(rejected.status).toBe(422);
+    expect((await h.json(rejected)).error.message).toMatch(/fixed UGX price/);
+    const quoted = await quote("monthly", "standard");
+    expect(quoted.amountUgx).toBe(50_000);
+    expect(quoted.pricingSource).toBe("plan-published-price");
   });
 
   it("rejects a count outside the interval's range before any prompt is sent", async () => {
@@ -403,33 +388,24 @@ describe("subscription checkout", () => {
     expect(Array.isArray(allowed.localPrices)).toBe(true);
   });
 
-  it("uses an administrator local price ahead of automatic conversion, then falls back when retired", async () => {
+  it("keeps the published package price when a stale local price row exists", async () => {
+    const { withContext } = await import("@medveris/db");
     const planId = "c0000000-0000-4000-8000-000000000003";
-    const created = await h.post(operator, `/api/v1/platform/billing/plans/${planId}/local-price`, {
-      billingInterval: "monthly", currency: "UGX", localPriceUgx: 120000,
-    }, 201) as { id: string };
+    // Insert a legacy active local price directly, as an older deployment could have left behind.
+    await withContext(h.sql, { actorKind: "system", tenantId: KAMPALA_TENANT }, (tx) =>
+      tx`insert into subscription_plan_local_prices (id, plan_id, billing_interval, base_currency, base_price_minor, currency, local_price_minor, pricing_source, effective_from, active, note)
+         values (gen_random_uuid(), ${planId}, 'monthly', 'USD', 3000, 'UGX', 120000, 'manual', now(), true, 'legacy row must not reprice a package')`);
     try {
-      const local = await quote("monthly", "standard");
-      expect(local.amountUgx).toBe(120000);
-      expect(local.amountUsdMinor).toBe(3000);
-      expect(local.pricingSource).toBe("plan-local-price");
-      expect(local.fx.source).toBe("plan-local-price");
-
-      await h.post(operator, `/api/v1/platform/billing/plans/${planId}/local-price/${created.id}/deactivate`, {}, 200);
-      const automatic = await quote("monthly", "standard");
-      // With no administrator override the fixed published package price applies, not FX conversion.
-      expect(automatic.amountUgx).toBe(50_000);
-      expect(automatic.pricingSource).toBe("plan-published-price");
+      const quoted = await quote("monthly", "standard");
+      expect(quoted.amountUgx).toBe(50_000);
+      expect(quoted.pricingSource).toBe("plan-published-price");
     } finally {
-      const { withContext } = await import("@medveris/db");
-      await withContext(h.sql, { actorKind: "system", tenantId: KAMPALA_TENANT }, async (tx) => {
-        await tx`update subscription_plan_local_prices set active = false, updated_at = now()
-                  where plan_id = ${planId} and active = true`;
-      });
+      await withContext(h.sql, { actorKind: "system", tenantId: KAMPALA_TENANT }, (tx) =>
+        tx`update subscription_plan_local_prices set active = false, updated_at = now() where plan_id = ${planId} and active = true`);
     }
   });
 
-  it("records an operator fallback rate and uses it only when provider and cache are unavailable", async () => {
+  it("does not use an operator fallback rate for package pricing", async () => {
     const { withContext } = await import("@medveris/db");
     const expiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
     const saved = await h.post(operator, "/api/v1/platform/billing/pricing/fx/manual-rate", {
@@ -445,9 +421,8 @@ describe("subscription checkout", () => {
                   where base = 'USD' and quote = 'UGX' and id <> ${saved.id} and expires_at > now()`;
       });
       const fallback = await quote("monthly");
-      expect(fallback.fx.source).toBe("manual");
-      expect(fallback.fx.rate).toBe(4100);
-      expect(fallback.amountUgx).toBe(usdMinorToUgx(fallback.amountUsdMinor, 4100));
+      expect(fallback.fx.source).toBe("plan-published-price");
+      expect(fallback.amountUgx).toBe(50_000);
     } finally {
       fxDown = false;
       await withContext(h.sql, { actorKind: "system", tenantId: KAMPALA_TENANT }, async (tx) => {
@@ -460,10 +435,10 @@ describe("subscription checkout", () => {
     }
   });
 
-  it("fails closed and records the failure when automatic conversion is disabled without a manual rate", async () => {
+  it("still prices packages when automatic conversion is disabled and no rate exists", async () => {
     const { withContext } = await import("@medveris/db");
     await h.post(operator, "/api/v1/platform/billing/pricing/settings", {
-      automaticConversionEnabled: false, cacheValidityHours: 24, note: "integration fail-closed verification",
+      automaticConversionEnabled: false, cacheValidityHours: 24, note: "integration package pricing verification",
     }, 200);
     fxDown = true;
     try {
@@ -474,15 +449,12 @@ describe("subscription checkout", () => {
                     set set_at = now() - interval '2 hours', expires_at = now() - interval '1 hour'
                   where base = 'USD' and quote = 'UGX' and expires_at > now()`;
       });
-      // The legacy per-seat product is still converted from USD and must fail closed without a rate.
-      const response = await h.call(admin, "/api/v1/billing/subscription-checkout/quote?interval=monthly");
+      // A published package needs no exchange rate, so the quote succeeds at the canonical price.
+      const response = await h.call(admin, "/api/v1/billing/subscription-checkout/quote?interval=monthly&planCode=standard");
       const body = await h.json(response);
-      expect(response.status).toBe(503);
-      expect(body.error.code).toBe("exchange_rate_unavailable");
-      const [failure] = await withContext(h.sql, { actorKind: "system", tenantId: KAMPALA_TENANT }, (tx) =>
-        tx`select outcome, reason from subscription_fx_failures order by occurred_at desc limit 1`);
-      expect(failure?.outcome).toBe("unavailable");
-      expect(String(failure?.reason)).toContain("automatic conversion is disabled");
+      expect(response.status).toBe(200);
+      expect(body.quote.amountUgx).toBe(50_000);
+      expect(body.quote.pricingSource).toBe("plan-published-price");
     } finally {
       fxDown = false;
       await h.post(operator, "/api/v1/platform/billing/pricing/settings", {
@@ -495,20 +467,43 @@ describe("subscription checkout", () => {
     }
   });
 
-  it("refuses an implausible provider jump and keeps the last accepted rate", async () => {
-    const { withContext } = await import("@medveris/db");
+  it("ignores a wild provider-rate jump because package prices do not use the rate", async () => {
     const baseline = await quote("monthly");
-    expect(baseline.fx.rate).toBe(FX_RATE);
+    expect(baseline.amountUgx).toBe(50_000);
     fxRate = FX_RATE * 2;
     try {
       const result = await quote("monthly");
-      // The doubling is more than the default 25% band, so the fresh cache wins and the jump is recorded.
-      expect(result.fx.rate).toBe(FX_RATE);
-      const [failure] = await withContext(h.sql, { actorKind: "system", tenantId: KAMPALA_TENANT }, (tx) =>
-        tx`select outcome from subscription_fx_failures order by occurred_at desc limit 1`);
-      expect(failure?.outcome).toBe("provider_implausible");
+      expect(result.amountUgx).toBe(50_000);
+      expect(result.fx.source).toBe("plan-published-price");
     } finally {
       fxRate = FX_RATE;
+    }
+  });
+
+  it("publishes only the catalogue UGX price for every approved package row", async () => {
+    const plans = await h.expectOk(await h.call(operator, "/api/v1/platform/billing/plans"));
+    const catalogue: Record<string, number> = { basic: 20_000, standard: 50_000, advanced: 100_000 };
+    for (const plan of plans.plans as Array<Record<string, unknown>>) {
+      const expected = catalogue[String(plan.code)];
+      if (plan.status === "approved" && expected != null) {
+        expect(Number(plan.monthlyPriceUgx)).toBe(expected);
+      }
+    }
+    const quoted = await quote("monthly", "standard");
+    expect(quoted.amountUgx).toBe(50_000);
+    expect(quoted.pricingSource).toBe("plan-published-price");
+  });
+
+  it("reports outstanding balances by currency instead of one mixed total", async () => {
+    const body = await h.expectOk(await h.call(operator, "/api/v1/platform/billing/accounts"));
+    for (const account of body.accounts as Array<Record<string, unknown>>) {
+      expect(account.openMinor).toBeUndefined();
+      expect(Array.isArray(account.openBalances)).toBe(true);
+      for (const balance of account.openBalances as Array<{ currency: string; amountMinor: number; invoiceCount: number }>) {
+        expect(["UGX", "USD"]).toContain(balance.currency);
+        expect(Number.isInteger(balance.amountMinor)).toBe(true);
+        expect(Number.isInteger(balance.invoiceCount)).toBe(true);
+      }
     }
   });
 

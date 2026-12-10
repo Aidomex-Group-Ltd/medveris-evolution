@@ -4,6 +4,7 @@ import { setLocalContext, withContext, type Tx } from "@medveris/db";
 import {
   accessModeFor,
   canonicalJson,
+  canonicalPackage,
   formatMinor,
   monthlyPeriod,
   normalizeTrialEmail,
@@ -220,7 +221,7 @@ export type PlanChange = "start" | "upgrade" | "downgrade";
 
 export interface PlanQuote {
   change: PlanChange;
-  plan: { id: string; code: string; version: number; name: string; monthlyPriceMinor: number; monthlyPriceUgx: number | null; currency: "USD" };
+  plan: { id: string; code: string; version: number; name: string; monthlyPriceMinor: number; monthlyPriceUgx: number | null; currency: "UGX" };
   effective: "trial-end" | "now" | "period-end";
   effectiveAt: string | null;
   /** The currency and recurring amount the customer is actually charged. */
@@ -244,10 +245,19 @@ export async function quotePlanChange(tx: Tx, subscription: SubscriptionRow, pla
   const [plan] = await tx`select id, code, version, name, status, monthly_price_minor, monthly_price_ugx, max_monthly_charge_minor, usage_overages, contract_required from subscription_plans where id = ${planId}`;
   if (!plan) throw new ValidationError("Plan not found");
   if (plan.code === "trial") throw new ValidationError("The free trial cannot be chosen as a plan");
-  if (plan.status !== "approved" || plan.monthlyPriceMinor == null) {
-    throw new AppError(422, "plan_not_approved", `${plan.name} pricing has not been approved yet, so it cannot be chosen. Contact Medveris for an agreed price.`);
+  const pkg = canonicalPackage(String(plan.code));
+  if (!pkg) {
+    throw new AppError(422, "package_required", `${plan.name} is not a Medveris commercial package. Choose Lite, Standard or Pro.`);
   }
-  if (plan.contractRequired) throw new AppError(422, "plan_requires_contract", `${plan.name} needs a signed agreement with Medveris; it cannot be started here.`);
+  if (plan.status !== "approved") {
+    throw new AppError(422, "plan_not_approved", `${plan.name} pricing has not been approved yet, so it cannot be chosen.`);
+  }
+  // The canonical catalogue is the single source of a package price. A persisted row that disagrees
+  // with it is never used to quote a customer: the change fails closed instead.
+  if (plan.monthlyPriceUgx == null || Number(plan.monthlyPriceUgx) !== pkg.monthlyPriceUgx) {
+    throw new AppError(503, "package_catalogue_inconsistent", `${pkg.name} is temporarily unavailable because its published UGX price does not match the Medveris catalogue. No terms were changed.`);
+  }
+  if (plan.contractRequired) throw new AppError(422, "plan_requires_contract", `${pkg.name} needs a signed agreement with Medveris; it cannot be started here.`);
   // Account limits are part of the package: a plan cannot be chosen while the billing account has more
   // active staff than that plan allows. No record is deleted; the administrator removes or reassigns
   // staff first, then the change is quoted again.
@@ -260,30 +270,26 @@ export async function quotePlanChange(tx: Tx, subscription: SubscriptionRow, pla
        where t.billing_account_id = ${subscription.billingAccountId} and m.status = 'active'`;
     const activeSeats = Number(seatCount?.seats ?? 0);
     if (activeSeats > seatLimit) {
-      throw new ConflictError(`${plan.name} allows ${seatLimit} active staff account${seatLimit === 1 ? "" : "s"}, but this account has ${activeSeats}. Remove or reassign staff before choosing this plan; no records are deleted by this change.`);
+      throw new ConflictError(`${pkg.name} allows ${seatLimit} active staff account${seatLimit === 1 ? "" : "s"}, but this account has ${activeSeats}. Remove or reassign staff before choosing this plan; no records are deleted by this change.`);
     }
   }
   if (["past_due", "restricted"].includes(subscription.status)) {
     throw new ConflictError("Settle the overdue invoice before changing plans");
   }
   if (subscription.status === "suspended") throw new ConflictError("This subscription is suspended; contact Medveris support");
-    const price = Number(plan.monthlyPriceMinor);
+  // The legacy USD reference remains in the plan row and on the consent for historical reconciliation;
+  // it never determines what the customer is charged.
+  const price = plan.monthlyPriceMinor == null ? Math.round(pkg.monthlyPriceUgx / 100) : Number(plan.monthlyPriceMinor);
   const [current] = await tx`select code, monthly_price_minor, monthly_price_ugx from subscription_plans where id = ${subscription.planId}`;
   const currentPrice = current?.code === "trial" ? 0 : Number(current?.monthlyPriceMinor ?? 0);
-  // The published package price is the charge. A platform-operator local price (audited) may override
-  // it; otherwise the plan's fixed UGX price applies. Only a plan without any UGX price falls back to
-  // the internal USD reference, which is never used as a customer-facing package amount.
-  const [localPrice] = await tx`
-    select local_price_minor from subscription_plan_local_prices
-     where plan_id = ${plan.id} and billing_interval = 'monthly' and currency = 'UGX' and active = true
-       and effective_from <= ${now} and (effective_to is null or effective_to > ${now})
-     order by effective_from desc limit 1`;
-  const monthlyPriceUgx = localPrice?.localPriceMinor != null
-    ? Number(localPrice.localPriceMinor)
-    : plan.monthlyPriceUgx == null ? null : Number(plan.monthlyPriceUgx);
-  const currentMonthlyUgx = current?.monthlyPriceUgx == null ? null : Number(current.monthlyPriceUgx);
-  const chargeCurrency: SubscriptionChargeCurrency = monthlyPriceUgx == null ? "USD" : "UGX";
-  const chargeMonthly = monthlyPriceUgx ?? price;
+  // The charge always comes from the canonical catalogue. Administrator local prices and the plan's
+  // USD reference are not consulted for a commercial package.
+  const monthlyPriceUgx = pkg.monthlyPriceUgx;
+  const currentPkg = current ? canonicalPackage(String(current.code)) : null;
+  const currentMonthlyUgx = currentPkg?.monthlyPriceUgx
+    ?? (current?.monthlyPriceUgx == null ? null : Number(current.monthlyPriceUgx));
+  const chargeCurrency: SubscriptionChargeCurrency = "UGX";
+  const chargeMonthly = monthlyPriceUgx;
   const chargeCurrentMonthly = current?.code === "trial" ? 0 : currentMonthlyUgx ?? currentPrice;
   let change: PlanChange;
   let effective: PlanQuote["effective"];
@@ -297,8 +303,8 @@ export async function quotePlanChange(tx: Tx, subscription: SubscriptionRow, pla
   } else if (subscription.status === "trial_expired" || subscription.status === "cancelled" || current?.code === "trial") {
     change = "start"; effective = "now"; effectiveAt = null;
   } else {
-    if (plan.id === subscription.planId) throw new ConflictError(`You are already on the ${plan.name} plan`);
-    if (subscription.pendingPlanId === plan.id) throw new ConflictError(`${plan.name} is already scheduled`);
+    if (plan.id === subscription.planId) throw new ConflictError(`You are already on the ${pkg.name} plan`);
+    if (subscription.pendingPlanId === plan.id) throw new ConflictError(`${pkg.name} is already scheduled`);
     if (!subscription.currentPeriodStart || !subscription.currentPeriodEnd) throw new ConflictError("This subscription has no current billing period");
     if (price > currentPrice) {
       change = "upgrade"; effective = "now"; effectiveAt = null;
@@ -315,9 +321,9 @@ export async function quotePlanChange(tx: Tx, subscription: SubscriptionRow, pla
     ? `when your free trial ends on ${effectiveAt!.toISOString().slice(0, 10)}; nothing is charged during the trial`
     : effective === "period-end" ? `at the start of your next billing period on ${effectiveAt!.toISOString().slice(0, 10)}; your current plan continues until then` : "as soon as you confirm";
   const parts = [
-    `You are choosing the ${plan.name} plan at ${monthly} per month, billed monthly in advance, starting ${when}.`,
+    `You are choosing the ${pkg.name} plan at ${monthly} per month, billed monthly in advance, starting ${when}.`,
     change === "upgrade" ? `For the rest of the current period you will be charged ${formatMinor(chargeProrationMinor, chargeCurrency)}: the price difference for the unused part of the period. Later months are ${monthly}.` : null,
-    plan.code === "basic" ? `${plan.name} is a fixed monthly price with no usage charges; it is never charged per day on top of the monthly price. If your use outgrows it we will tell you and suggest another plan, but never charge more without your agreement. ` : null,
+    plan.code === "basic" ? `${pkg.name} is a fixed monthly price with no usage charges; it is never charged per day on top of the monthly price. If your use outgrows it we will tell you and suggest another plan, but never charge more without your agreement. ` : null,
     plan.usageOverages ? "Measured use above the plan allowances is charged at the approved rates shown with the plan." : null,
     "You can cancel at any time; cancellation takes effect at the end of the month already paid. A payment problem never deletes patient records or clinical history. There is no onboarding fee.",
   ].filter(Boolean);
@@ -330,7 +336,7 @@ export async function quotePlanChange(tx: Tx, subscription: SubscriptionRow, pla
   return {
     change, effective, effectiveAt: effectiveAt?.toISOString() ?? null, firstChargeMinor, prorationMinor, disclosure, disclosureDigest,
     chargeCurrency, monthlyChargeMinor: chargeMonthly, chargeFirstChargeMinor, chargeProrationMinor,
-    plan: { id: String(plan.id), code: String(plan.code), version: Number(plan.version), name: String(plan.name), monthlyPriceMinor: price, monthlyPriceUgx, currency: "USD" },
+    plan: { id: String(plan.id), code: String(plan.code), version: Number(plan.version), name: pkg.name, monthlyPriceMinor: price, monthlyPriceUgx, currency: "UGX" },
   };
 }
 
@@ -380,8 +386,10 @@ export async function acceptPlanChange(tx: Tx, subscription: SubscriptionRow, qu
   const [old] = await tx`select code, monthly_price_minor, monthly_price_ugx from subscription_plans where id = ${target.planId}`;
   const prorationMinor = prorateUpgradeMinor({ oldMonthlyMinor: Number(old?.monthlyPriceMinor ?? 0), newMonthlyMinor: quote.plan.monthlyPriceMinor, period, at: now });
   if (prorationMinor > quote.prorationMinor) throw new ConflictError("The quoted amount has changed; review the terms again");
+  const oldChargeMonthly = canonicalPackage(old ? String(old.code) : null)?.monthlyPriceUgx
+    ?? (old?.monthlyPriceUgx == null ? old?.monthlyPriceMinor : old.monthlyPriceUgx) ?? 0;
   const chargeProrationMinor = prorateUpgradeMinor({
-    oldMonthlyMinor: Number(old?.monthlyPriceUgx ?? old?.monthlyPriceMinor ?? 0),
+    oldMonthlyMinor: Number(oldChargeMonthly),
     newMonthlyMinor: quote.monthlyChargeMinor, period, at: now,
   });
   if (chargeProrationMinor > quote.chargeProrationMinor) throw new ConflictError("The quoted amount has changed; review the terms again");

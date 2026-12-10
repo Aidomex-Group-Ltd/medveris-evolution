@@ -10,6 +10,9 @@ const CHECK_PATH = /\/api\/v1\/billing\/subscription-checkout\/checkout-1\/check
 const quote = {
   interval: "monthly",
   seats: 1,
+  chargeCurrency: "UGX",
+  unitChargeMinor: 50000,
+  monthlyChargeMinor: 50000,
   unitPriceUsdMinor: 3000,
   amountUsdMinor: 3000,
   amountUgx: 120000,
@@ -29,9 +32,9 @@ const quote = {
   product: "Medveris workspace access",
   disclosure: "You will be prompted to pay UGX 120,000 for one month. Renewal is manual.",
   minUgx: 500,
-  plan: { id: "plan-standard", code: "standard", name: "Standard", monthlyPriceMinor: 3000 },
-  pricingSource: "fx",
-  roundingLabel: "rounded up to the nearest UGX 100",
+  plan: { id: "plan-standard", code: "standard", name: "Medveris Standard", monthlyPriceMinor: 3000 },
+  pricingSource: "plan-published-price",
+  roundingLabel: "published fixed Medveris package price",
 };
 
 function checkout(status: string) {

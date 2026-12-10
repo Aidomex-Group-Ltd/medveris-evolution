@@ -388,7 +388,8 @@ subscriptionCheckoutRoutes.get("/billing/subscription-renewal", async (c) => {
     const scope = await billingScope(c, tx);
     assertBillingView(scope);
     const [subscription] = await tx`
-      select s.billing_interval, s.billing_interval_count, s.seats, s.next_renewal_at, s.current_period_end, s.status, s.renewal_mode
+      select s.billing_interval, s.billing_interval_count, s.seats, s.next_renewal_at, s.current_period_end, s.status, s.renewal_mode,
+             (select p.code from subscription_plans p where p.id = coalesce(s.pending_plan_id, s.plan_id)) as plan_code
         from subscriptions s where s.billing_account_id = ${scope.billingAccountId}
        order by (s.status <> 'cancelled') desc, s.created_at desc limit 1
     `;
@@ -399,8 +400,11 @@ subscriptionCheckoutRoutes.get("/billing/subscription-renewal", async (c) => {
   const interval = subscription.billingInterval ? String(subscription.billingInterval) : null;
   // Quote the duration last paid for, so a customer who bought 10 days is not silently quoted one.
   const count = Number(subscription.billingIntervalCount ?? 1);
-  const amount = interval
-    ? await withStaffActor(c, (tx) => quoteCheckout(tx, deps.config, deps, data.scope.billingAccountId, interval as never, new Date(), {}, null, count))
+  const planCode = subscription.planCode ? String(subscription.planCode) : null;
+  // Renewal is quoted from the same canonical UGX package price as the first payment. A trial has no
+  // commercial package yet, so there is no renewal amount to quote.
+  const amount = interval && planCode && planCode !== "trial"
+    ? await withStaffActor(c, (tx) => quoteCheckout(tx, deps.config, deps, data.scope.billingAccountId, interval as never, new Date(), {}, planCode, count))
     : null;
   return c.json({
     renewal: {

@@ -39,7 +39,7 @@ interface Overview {
   subscription: {
     status: string; label: string; accessMode: string; id: string; version: number; plan: Plan;
     trialStartedAt: string | null; trialEndsAt: string | null; currentPeriodStart: string | null; currentPeriodEnd: string | null;
-    cancelAtPeriodEnd: boolean; pendingPlan: { id: string; name: string; monthlyPriceMinor: number } | null;
+    cancelAtPeriodEnd: boolean; pendingPlan: { id: string; name: string; monthlyPriceMinor: number; monthlyPriceUgx?: number | null } | null;
   };
   enforcement: string;
   usage: {
@@ -130,7 +130,9 @@ function Manageable({ overviewRefresh }: { overviewRefresh: () => void }) {
   }
   const data = overview.data;
   const subscription = data.subscription;
-  const choosable = data.plans.filter((plan) => plan.code !== "trial" && plan.status === "approved" && plan.monthlyPriceMinor != null && !plan.contractRequired && plan.id !== subscription.plan.id);
+  const choosable = data.plans.filter((plan) => plan.code !== "trial" && plan.status === "approved" && (plan.monthlyPriceUgx != null || plan.monthlyPriceMinor != null) && !plan.contractRequired && plan.id !== subscription.plan.id);
+  const currentPackage = PACKAGE_BY_CODE[subscription.plan.code as PackageCode];
+  const monthlyPackagePrice = currentPackage ? formatUgx(currentPackage.monthlyPriceUgx) : null;
   const receipts = data.receipts ?? [];
 
   async function getQuote() {
@@ -204,11 +206,11 @@ function Manageable({ overviewRefresh }: { overviewRefresh: () => void }) {
             <span className="mv-small mv-muted">{packagePrice((subscription.plan as Plan).monthlyPriceUgx, subscription.plan.monthlyPriceMinor, subscription.plan.currency)} / month</span>
           </div>
           {subscription.trialEndsAt ? <p className="mv-small mv-muted">Trial ends {formatDate(subscription.trialEndsAt)}</p> : null}
-          {subscription.pendingPlan ? <Notice tone="info">Starts {subscription.pendingPlan.name} ({cents(subscription.pendingPlan.monthlyPriceMinor)} / month) when the current period ends.</Notice> : null}
+          {subscription.pendingPlan ? <Notice tone="info">Starts {subscription.pendingPlan.name} ({packagePrice(subscription.pendingPlan.monthlyPriceUgx, subscription.pendingPlan.monthlyPriceMinor)} / month) when the current period ends.</Notice> : null}
         </Card>
         <Card title="This period" description={subscription.currentPeriodStart ? `${formatDate(subscription.currentPeriodStart)} – ${formatDate(subscription.currentPeriodEnd)}` : "No current period"}>
-          <p className="mv-metric">{data.usage.projectedChargeMinor == null ? "—" : cents(data.usage.projectedChargeMinor)}</p>
-          <p className="mv-small mv-muted">{subscription.status === "trialing" ? "Trial use is measured but never charged." : "Projected charge, including measured use."}</p>
+          <p className="mv-metric">{monthlyPackagePrice ?? (data.usage.projectedChargeMinor == null ? "—" : cents(data.usage.projectedChargeMinor))}</p>
+          <p className="mv-small mv-muted">{subscription.status === "trialing" ? "Trial use is measured but never charged." : currentPackage ? "Published package price per month." : "Projected charge, including measured use."}</p>
           {data.recommendation ? <p className="mv-small">Suggested: <strong>{data.recommendation.recommendedName}</strong>{data.recommendation.estimatedMonthlyMinor != null ? ` at ${cents(data.recommendation.estimatedMonthlyMinor)}` : ""}. {data.recommendation.explanation}</p> : null}
         </Card>
         <Card title="Account">

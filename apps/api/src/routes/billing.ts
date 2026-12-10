@@ -17,6 +17,7 @@ import {
 import type { Tx } from "@medveris/db";
 import {
   accessModeFor,
+  canonicalPackage,
   estimatePlan,
   formatMinor,
   parseMajorInCurrency,
@@ -127,7 +128,7 @@ billingRoutes.get("/billing/overview", async (c) => {
     const subscription = await currentSubscription(tx, scope.billingAccountId);
     if (!subscription) throw new NotFoundError("This account has no subscription");
     const [plan] = await tx`select * from subscription_plans where id = ${subscription.planId}`;
-    const [pendingPlan] = subscription.pendingPlanId ? await tx`select id, name, monthly_price_minor from subscription_plans where id = ${subscription.pendingPlanId}` : [];
+    const [pendingPlan] = subscription.pendingPlanId ? await tx`select id, code, name, monthly_price_minor, monthly_price_ugx from subscription_plans where id = ${subscription.pendingPlanId}` : [];
     const periodStart = usagePeriodStart(subscription, new Date());
     const usage = await periodUsage(tx, scope.billingAccountId, periodStart);
     const byWorkspace = await tx`
@@ -175,7 +176,11 @@ billingRoutes.get("/billing/overview", async (c) => {
       trialStartedAt: data.subscription.trialStartedAt, trialEndsAt: data.subscription.trialEndsAt,
       currentPeriodStart: data.subscription.currentPeriodStart, currentPeriodEnd: data.subscription.currentPeriodEnd,
       cancelAtPeriodEnd: data.subscription.cancelAtPeriodEnd,
-      pendingPlan: data.pendingPlan ? { id: data.pendingPlan.id, name: data.pendingPlan.name, monthlyPriceMinor: Number(data.pendingPlan.monthlyPriceMinor) } : null,
+      pendingPlan: data.pendingPlan ? {
+        id: data.pendingPlan.id, name: data.pendingPlan.name, monthlyPriceMinor: Number(data.pendingPlan.monthlyPriceMinor),
+        monthlyPriceUgx: canonicalPackage(data.pendingPlan.code == null ? null : String(data.pendingPlan.code))?.monthlyPriceUgx
+          ?? (data.pendingPlan.monthlyPriceUgx == null ? null : Number(data.pendingPlan.monthlyPriceUgx)),
+      } : null,
     },
     enforcement: c.get("deps").config.billing.enforcement,
     usage: {
@@ -348,13 +353,17 @@ billingRoutes.get("/platform/billing/accounts", async (c) => {
   const rows = await withPlatformActor(c, async (tx) => tx`
     select a.id, a.kind, a.name, a.created_at, s.id as subscription_id, s.status, s.trial_ends_at, s.current_period_end, p.name as plan_name,
            (select count(*)::int from tenants t where t.billing_account_id = a.id) as workspaces,
-           (select coalesce(sum(i.total_minor), 0) from subscription_invoices i where i.billing_account_id = a.id and i.status = 'open') as open_minor
+           (select coalesce(jsonb_agg(jsonb_build_object('currency', b.charge_currency, 'amountMinor', b.amount, 'invoiceCount', b.invoice_count)), '[]'::jsonb)
+              from (select charge_currency, sum(charge_amount_minor) as amount, count(*)::int as invoice_count
+                      from subscription_invoices where billing_account_id = a.id and status = 'open'
+                     group by charge_currency) b) as open_balances
       from billing_accounts a
       left join lateral (select * from subscriptions s where s.billing_account_id = a.id order by (s.status <> 'cancelled') desc, s.created_at desc limit 1) s on true
       left join subscription_plans p on p.id = s.plan_id
      ${status ? tx`where s.status = ${status}` : tx``}
      order by a.created_at desc limit 200`);
-  return c.json({ accounts: rows.map((row) => ({ ...row, openMinor: Number(row.openMinor) })) });
+  // Outstanding money is reported per currency. UGX and USD amounts are never added together.
+  return c.json({ accounts: rows.map((row) => ({ ...row, openBalances: row.openBalances ?? [] })) });
 });
 
 billingRoutes.get("/platform/billing/accounts/:id/invoices", async (c) => {
@@ -565,9 +574,9 @@ billingRoutes.post("/platform/billing/plans", async (c) => {
     await withPlatformActor(c, async (tx) => {
       const [latest] = await tx`select coalesce(max(version), 0) as version from subscription_plans where code = ${body.code}`;
       await tx`
-        insert into subscription_plans (id, code, version, name, description, status, monthly_price_minor, daily_reference_minor, max_monthly_charge_minor,
+        insert into subscription_plans (id, code, version, name, description, status, monthly_price_minor, monthly_price_ugx, daily_reference_minor, max_monthly_charge_minor,
           usage_overages, features, contract_required, created_by)
-        values (${id}, ${body.code}, ${Number(latest!.version) + 1}, ${body.name}, ${body.description}, 'draft', ${monthly}, null, ${cap},
+        values (${id}, ${body.code}, ${Number(latest!.version) + 1}, ${body.name}, ${body.description}, 'draft', ${monthly}, ${canonicalPackage(body.code)?.monthlyPriceUgx ?? null}, null, ${cap},
           ${body.usageOverages}, ${body.features}, ${body.contractRequired}, ${auth.user.id})`;
       for (const rule of body.rules) {
         await tx`
@@ -594,6 +603,12 @@ billingRoutes.post("/platform/billing/plans/:id/approve", async (c) => {
     const plan = await requireRows(await tx`select * from subscription_plans where id = ${id} for update`, "Plan not found");
     if (plan.status !== "draft") throw new ConflictError("Only a draft plan can be approved");
     if (plan.monthlyPriceMinor == null) throw new ValidationError("Set a monthly price before approving");
+    // A commercial package always carries the catalogue's exact UGX price. Approval cannot publish
+    // a competing amount that would become a second pricing authority.
+    const pkg = canonicalPackage(String(plan.code));
+    if (pkg) {
+      await tx`update subscription_plans set monthly_price_ugx = ${pkg.monthlyPriceUgx} where id = ${id}`;
+    }
     await tx`update subscription_plans set status = 'retired' where code = ${plan.code} and status = 'approved'`;
     await tx`
       update subscription_plans set status = 'approved', approved_by = ${auth.user.id}, approved_at = now(), approval_reference = ${body.approvalReference},
@@ -704,8 +719,11 @@ billingRoutes.post("/platform/billing/plans/:id/local-price", async (c) => {
   const body = await parseJson(c, subscriptionPlanLocalPriceSchema);
   const id = crypto.randomUUID();
   await withPlatformActor(c, async (tx) => {
-    const plan = await requireRows(await tx`select id, name, monthly_price_minor from subscription_plans where id = ${planId}`, "Plan not found");
-    if (plan.monthlyPriceMinor == null) throw new ValidationError("Set the plan's USD price before configuring a local price");
+    const plan = await requireRows(await tx`select id, code, name, monthly_price_minor from subscription_plans where id = ${planId}`, "Plan not found");
+    if (canonicalPackage(String(plan.code))) {
+      throw new ValidationError(`${plan.name} is a published Medveris package and has one fixed UGX price; a local price cannot override it.`);
+    }
+    if (plan.monthlyPriceMinor == null) throw new ValidationError("Set the plan's reference price before configuring a local price");
     const basePriceMinor = planAmountUsdMinor(Number(plan.monthlyPriceMinor), body.billingInterval);
     const effectiveFrom = body.effectiveFrom ? new Date(body.effectiveFrom) : new Date();
     const effectiveTo = body.effectiveTo ? new Date(body.effectiveTo) : null;

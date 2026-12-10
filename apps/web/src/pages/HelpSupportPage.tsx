@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { Card, PageHeader } from "@medveris/ui";
+import { PACKAGES, formatUgx, seatLimitLabel } from "@medveris/domain";
 import { PublicSiteLayout } from "../components/PublicSiteLayout";
 import { COMPANY } from "../content/company";
 
@@ -32,7 +33,7 @@ export function HelpSupportPage() {
 
         <div id="pricing-details">
           <h2>Pricing details</h2>
-          <p className="mv-small mv-muted">The three tiers are shown on the <Link to="/pricing">Pricing</Link> page. The full details are below. Prices are fixed tiers set in USD per month; the exact active price for an account is set on its subscription plan in the billing console.</p>
+          <p className="mv-small mv-muted">The three packages are shown on the <Link to="/pricing">Pricing</Link> page and below. Each has one fixed monthly price in Uganda Shillings (UGX); there is no USD package price or exchange-rate conversion.</p>
         </div>
 
         <div className="mv-grid mv-grid--2">
@@ -47,9 +48,9 @@ export function HelpSupportPage() {
           </Card>
           <Card title="The three packages at a glance">
             <ul className="mv-small">
-              <li><strong>Medveris Lite — UGX 20,000/month</strong> — small clinics and medical centres, up to 4 user accounts, 10 GB storage.</li>
-              <li><strong>Medveris Standard — UGX 50,000/month</strong> — growing clinics and health centres, up to 10 user accounts, 50 GB storage.</li>
-              <li><strong>Medveris Pro — UGX 100,000/month</strong> — larger facilities and hospitals, up to 30 user accounts, 200 GB storage.</li>
+              {PACKAGES.map((pkg) => (
+                <li key={pkg.code}><strong>{pkg.name} — {formatUgx(pkg.monthlyPriceUgx)}/month</strong> — {pkg.targetMarket.toLowerCase()}, up to {seatLimitLabel(pkg.seatLimit)}, {pkg.storageGb} GB storage.</li>
+              ))}
               <li>Every new account starts with a free 14-day trial. There is no onboarding fee, and nothing is charged during the trial.</li>
             </ul>
           </Card>
@@ -75,7 +76,7 @@ export function HelpSupportPage() {
         </div>
 
         <Card title="Illustrative prices">
-          <p className="mv-small mv-muted">The public prices show the published tier structure. The exact active price for an account is set on its subscription plan, managed by platform operators in the billing console. Staff see their live plan, usage and invoices in the subscription screen.</p>
+          <p className="mv-small mv-muted">The public prices are the published package prices. Staff see their live package, usage and invoices in the subscription screen. Packages are charged only in UGX at the fixed monthly amount.</p>
         </Card>
       </div>
     </PublicSiteLayout>
