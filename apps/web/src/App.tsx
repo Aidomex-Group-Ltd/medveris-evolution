@@ -78,6 +78,7 @@ const WorkforcePage = lazyPage(() => import("./pages/WorkforcePage"), "Workforce
 const ClinicalGovernancePage = lazyPage(() => import("./pages/ClinicalGovernancePage"), "ClinicalGovernancePage");
 const ConsentCentrePage = lazyPage(() => import("./pages/ConsentCentrePage"), "ConsentCentrePage");
 const ProceduresPage = lazyPage(() => import("./pages/ProceduresPage"), "ProceduresPage");
+const OfflinePage = lazyPage(() => import("./pages/OfflinePage"), "OfflinePage");
 const PayrollPage = lazyPage(() => import("./pages/PayrollPage"), "PayrollPage");
 const DocumentsPage = lazyPage(() => import("./pages/DocumentsPage"), "DocumentsPage");
 const MaternityPage = lazyPage(() => import("./pages/MaternityPage"), "MaternityPage");
@@ -265,6 +266,7 @@ export function App() {
         <Route path="platform-integrations" element={<ProtectedRoute platform><PlatformIntegrationsPage /></ProtectedRoute>} />
         <Route path="reviewer" element={<ProtectedRoute platform><ReviewerPage /></ProtectedRoute>} />
         <Route path="security" element={<ProtectedRoute><SecurityPage /></ProtectedRoute>} />
+        <Route path="offline" element={<ProtectedRoute staff><OfflinePage /></ProtectedRoute>} />
         <Route path="notifications" element={<ProtectedRoute><NotificationsPage /></ProtectedRoute>} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>

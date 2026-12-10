@@ -17,3 +17,10 @@ createRoot(root).render(
     </BrowserRouter>
   </StrictMode>,
 );
+
+// Offline operation: keep the application shell available without a connection (production builds only).
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => undefined);
+  });
+}

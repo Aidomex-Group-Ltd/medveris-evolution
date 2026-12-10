@@ -436,6 +436,11 @@ export const NAV_DESTINATIONS: readonly NavDestination[] = Object.freeze(
     id: "security", label: "Session security", to: "/security", icon: "security", section: "administration", mobile: "more",
     staffOnly: true,
   },
+  {
+    id: "offline", label: "Offline work", to: "/offline", icon: "security", section: "administration", mobile: "more",
+    staffOnly: true,
+    description: "Prepare this device for offline work, upload queued work, and manage facility devices",
+  },
 
   // Medveris Intelligence ------------------------------------------------------
   {
@@ -693,7 +698,7 @@ export const DESTINATION_AREAS: Readonly<Record<string, NavAreaId>> = Object.fre
   workspace: "administration", "provider-directory": "administration", promotions: "administration", admin: "administration",
   organizations: "administration", credentials: "administration", documents: "administration", workforce: "administration",
   "clinical-governance": "administration", "clinical-consent": "care", procedures: "care", "emergency-access-review": "administration", onboarding: "administration",
-  "onboarding-workflow": "administration", "catalogue-editor": "administration", subscription: "administration", security: "administration",
+  "onboarding-workflow": "administration", "catalogue-editor": "administration", subscription: "administration", security: "administration", offline: "administration",
 });
 
 export function areaForDestination(item: NavDestination): NavAreaId {

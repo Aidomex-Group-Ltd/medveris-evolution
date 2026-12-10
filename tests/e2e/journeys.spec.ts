@@ -682,3 +682,33 @@ test("Journey P — appointment: book, check in at reception, wait on the clinic
   expect(list.appointments.find((entry) => entry.reason === reason)?.status).toBe("completed");
   await desk.close();
 });
+
+test("Journey Q — offline: prepare the device, register a walk-in with no connection, upload it once on reconnect", async ({ browser }) => {
+  const reception = await session(browser, "reception@medveris.local");
+  const familyName = `Offline${Date.now().toString().slice(-8)}`;
+  await reception.page.goto("/offline");
+  await expect(reception.page.getByText(/^Device dev_/)).toBeVisible();
+  await reception.page.getByRole("button", { name: "Prepare this device" }).click();
+  await expect(reception.page.getByText(/ready for offline work until/)).toBeVisible();
+
+  await reception.page.context().setOffline(true);
+  await expect(reception.page.getByText("Offline", { exact: true })).toBeVisible();
+  await reception.page.getByLabel("Given name").fill("Queued");
+  await reception.page.getByLabel("Family name").fill(familyName);
+  await reception.page.getByLabel("Date of birth").fill("1994-04-04");
+  await reception.page.getByLabel("Reason for visit").fill("Offline walk-in fever");
+  await reception.page.getByRole("button", { name: "Queue registration" }).click();
+  await expect(reception.page.getByText(/is queued and will be registered/)).toBeVisible();
+  const queued = reception.page.getByRole("row").filter({ hasText: `Register Queued ${familyName}` });
+  await expect(queued.getByText("pending", { exact: true })).toBeVisible();
+
+  // Reconnecting uploads the queue: the registration first, then the visit that refers to it.
+  await reception.page.context().setOffline(false);
+  await expect(queued.getByText("synced", { exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(reception.page.getByRole("row").filter({ hasText: `Walk-in visit for Queued ${familyName}` }).getByText("synced", { exact: true })).toBeVisible({ timeout: 20_000 });
+  const found = await reception.api<{ patients: Array<{ familyName: string }> }>("GET", `/patients/search?q=${familyName}`);
+  expect(found.patients.filter((row) => row.familyName === familyName)).toHaveLength(1);
+  const log = await reception.api<{ operations: Array<{ opType: string; status: string }> }>("GET", "/offline/sync-log");
+  expect(log.operations.filter((row) => row.status === "applied").map((row) => row.opType)).toEqual(expect.arrayContaining(["patient.register", "encounter.walkin"]));
+  await reception.close();
+});

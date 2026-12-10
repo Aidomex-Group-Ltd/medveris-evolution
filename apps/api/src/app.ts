@@ -26,6 +26,7 @@ import { fhirRoutes } from "./fhir/router.js";
 import { terminologyRoutes } from "./terminology/router.js";
 import { inpatientRoutes } from "./routes/inpatient.js";
 import { clinicalConsentRoutes } from "./routes/clinical-consent.js";
+import { createOfflineRoutes } from "./routes/offline.js";
 import { procedureRoutes } from "./routes/procedures.js";
 import { financeClearanceRoutes } from "./routes/finance-clearance.js";
 import { accommodationRoutes } from "./routes/accommodation.js";
@@ -223,6 +224,12 @@ export function createApp(deps: AppBaseDeps): Hono<AppEnv> {
   app.route("/api/v1", credentialRoutes);
   app.route("/api/v1", inpatientRoutes);
   app.route("/api/v1", clinicalConsentRoutes);
+  // Offline sync replays each queued operation through this same app (every middleware and check).
+  app.route("/api/v1", createOfflineRoutes((request, c) => {
+    let executionCtx: Parameters<typeof app.fetch>[2];
+    try { executionCtx = c.executionCtx; } catch { executionCtx = undefined; }
+    return Promise.resolve(app.fetch(request, c.env, executionCtx));
+  }));
   app.route("/api/v1", procedureRoutes);
   app.route("/api/v1", financeClearanceRoutes);
   app.route("/api/v1", accommodationRoutes);

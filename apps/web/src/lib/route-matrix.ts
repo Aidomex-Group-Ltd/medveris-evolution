@@ -42,7 +42,7 @@ export const ROUTE_MATRIX: readonly RouteMatrixEntry[] = Object.freeze([
   kept("documents", "administration"), kept("workforce", "administration"), kept("clinical-governance", "administration"), kept("clinical-consent", "care"), kept("procedures", "care"),
   kept("emergency-access-review", "administration"), kept("onboarding", "administration"), kept("onboarding-workflow", "administration"),
   kept("catalogue-editor", "administration"), kept("admin", "administration"), kept("provider-directory", "administration"),
-  kept("promotions", "administration"), kept("subscription", "administration"), kept("security", "administration"),
+  kept("promotions", "administration"), kept("subscription", "administration"), kept("security", "administration"), kept("offline", "administration"),
   kept("notifications", "administration"),
   { path: "drugshop", area: null, disposition: "drugshop" },
   { path: "drugshop/price-lists", area: null, disposition: "drugshop" },
