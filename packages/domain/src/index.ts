@@ -754,3 +754,4 @@ export * from "./clearance.js";
 export * from "./accommodation.js";
 export * from "./maternity.js";
 export * from "./consent.js";
+export * from "./procedures.js";

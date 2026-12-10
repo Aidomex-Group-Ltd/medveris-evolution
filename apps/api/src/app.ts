@@ -26,6 +26,7 @@ import { fhirRoutes } from "./fhir/router.js";
 import { terminologyRoutes } from "./terminology/router.js";
 import { inpatientRoutes } from "./routes/inpatient.js";
 import { clinicalConsentRoutes } from "./routes/clinical-consent.js";
+import { procedureRoutes } from "./routes/procedures.js";
 import { financeClearanceRoutes } from "./routes/finance-clearance.js";
 import { accommodationRoutes } from "./routes/accommodation.js";
 import { nursingRoutes } from "./routes/nursing.js";
@@ -222,6 +223,7 @@ export function createApp(deps: AppBaseDeps): Hono<AppEnv> {
   app.route("/api/v1", credentialRoutes);
   app.route("/api/v1", inpatientRoutes);
   app.route("/api/v1", clinicalConsentRoutes);
+  app.route("/api/v1", procedureRoutes);
   app.route("/api/v1", financeClearanceRoutes);
   app.route("/api/v1", accommodationRoutes);
   app.route("/api/v1", nursingRoutes);
