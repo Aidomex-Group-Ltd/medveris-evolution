@@ -246,6 +246,11 @@ export const NAV_DESTINATIONS: readonly NavDestination[] = Object.freeze(
     description: "Informed consent: documents, decisions, signatures, withdrawals and emergency exceptions",
   },
   {
+    id: "procedures", label: "Procedures", to: "/procedures", icon: "inpatient", section: "inpatient", mobile: "care",
+    roles: ["clinician", "specialist_clinician", "nurse", "facility_admin", "medical_director"],
+    description: "Procedure requests, safety checks, documentation, countersigning and the procedures catalogue",
+  },
+  {
     id: "maternity", label: "Maternity", to: "/maternity", icon: "maternity", section: "inpatient", mobile: "care",
     roles: ["nurse", "clinician", "facility_admin"], modules: ["maternity"],
   },
@@ -687,7 +692,7 @@ export const DESTINATION_AREAS: Readonly<Record<string, NavAreaId>> = Object.fre
   finance: "finance", pos: "finance", "price-list": "finance", payroll: "finance",
   workspace: "administration", "provider-directory": "administration", promotions: "administration", admin: "administration",
   organizations: "administration", credentials: "administration", documents: "administration", workforce: "administration",
-  "clinical-governance": "administration", "clinical-consent": "care", "emergency-access-review": "administration", onboarding: "administration",
+  "clinical-governance": "administration", "clinical-consent": "care", procedures: "care", "emergency-access-review": "administration", onboarding: "administration",
   "onboarding-workflow": "administration", "catalogue-editor": "administration", subscription: "administration", security: "administration",
 });
 

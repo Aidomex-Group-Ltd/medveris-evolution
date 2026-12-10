@@ -505,3 +505,45 @@ test("Journey L — consent: four-eyes document approval and a witnessed procedu
   expect(check.satisfied).toBe(true);
   await clinician.close();
 });
+
+test("Journey M — procedures: request, central checks, documentation against the procedure form, review", async ({ browser }) => {
+  const admin = await session(browser, "admin@medveris.local");
+  await admin.api("POST", "/procedures/catalog/standard", {});
+  await admin.close();
+  const reception = await session(browser, "reception@medveris.local");
+  const patient = await newPatient(reception, "Procedure");
+  await reception.close();
+
+  const clinician = await session(browser, "clinician@medveris.local");
+  await clinician.page.goto("/procedures");
+  await clinician.page.getByLabel("Search patient").fill(patient.familyName);
+  const picker = clinician.page.locator("select#patient-picker");
+  await expect(picker.locator(`option[value="${patient.patientId}"]`)).toBeAttached();
+  await picker.selectOption(patient.patientId);
+  await clinician.page.getByLabel("Procedure", { exact: true }).selectOption("CLN-ASM");
+  await clinician.page.getByLabel("Indication").fill("Journey M abdominal pain");
+  await clinician.page.getByRole("button", { name: "Request" }).click();
+  await expect(clinician.page.getByText("Procedure requested.")).toBeVisible();
+  await clinician.page.getByRole("row").filter({ hasText: "Journey M abdominal pain" }).getByRole("button", { name: "Open" }).click();
+  await clinician.page.getByRole("button", { name: "Start" }).click();
+  await expect(clinician.page.getByText("Procedure in progress.")).toBeVisible();
+  for (const label of ["Patient identity confirmed with two identifiers", "Allergies checked", "Procedure explained and the patient agrees"]) {
+    await clinician.page.getByLabel(label).check();
+  }
+  await clinician.page.getByLabel("Presenting complaint *").fill("Right lower quadrant pain");
+  await clinician.page.getByLabel("Examination findings *").fill("Guarding, rebound tenderness");
+  await clinician.page.getByLabel("Impression *").fill("Suspected appendicitis");
+  await clinician.page.getByLabel("Outcome *").selectOption("Completed as planned");
+  await clinician.page.getByLabel("Complications *").selectOption("None");
+  await clinician.page.getByRole("button", { name: "Complete procedure" }).click();
+  await expect(clinician.page.getByText("Procedure completed.")).toBeVisible();
+  await expect(clinician.page.getByText(/Impression: Suspected appendicitis/)).toBeVisible();
+  const list = await clinician.api<{ procedures: Array<{ id: string; status: string; indication: string }> }>("GET", `/patients/${patient.patientId}/procedures`);
+  const done = list.procedures.find((row) => row.indication === "Journey M abdominal pain")!;
+  expect(done.status).toBe("completed");
+  await clinician.close();
+
+  const director = await session(browser, "md@medveris.local");
+  await director.api("POST", `/procedures/${done.id}/review`, { reason: "Assessment appropriate and well documented" }, 200);
+  await director.close();
+});

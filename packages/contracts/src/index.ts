@@ -3808,3 +3808,51 @@ export const consentExceptionReviewSchema = z.object({
   outcome: z.enum(["appropriate", "concerns"]),
   note: z.string().trim().min(5).max(2000),
 });
+// ---------------------------------------------------------------- procedures (WS6)
+const procedureRoleSchema = z.enum(["nurse", "midwife", "clinician", "specialist_clinician", "medical_director"]);
+const procedureFormFieldSchema = z.object({
+  key: z.string().trim().max(40).optional(), label: z.string().trim().min(1).max(120),
+  type: z.enum(["text", "textarea", "number", "select", "boolean", "datetime"]).default("text"),
+  required: z.boolean().optional(), options: z.array(z.string().trim().min(1).max(80)).max(40).optional(),
+  unit: z.string().trim().max(20).optional(), min: z.number().optional(), max: z.number().optional(),
+});
+
+export const procedureCatalogUpdateSchema = z.object({
+  name: z.string().trim().min(3).max(160).optional(),
+  eligibleRoles: z.array(procedureRoleSchema).min(1).max(5).optional(),
+  requiresApproval: z.boolean().optional(),
+  requiresOrder: z.boolean().optional(),
+  requiresConsent: z.boolean().optional(),
+  supervision: z.enum(["none", "indirect", "direct"]).optional(),
+  riskClass: z.enum(["low", "moderate", "high"]).optional(),
+  privilegeCode: z.string().trim().min(2).max(60).optional().nullable(),
+  form: z.object({ checks: z.array(z.object({ key: z.string().trim().max(40).optional(), label: z.string().trim().min(1).max(200) })).max(20), fields: z.array(procedureFormFieldSchema).max(60) }).optional(),
+  reason: z.string().trim().min(5).max(1000),
+  expectedVersion: z.number().int().min(1),
+});
+
+export const procedureReasonSchema = z.object({ reason: z.string().trim().min(5).max(1000) });
+
+export const procedureRequestSchema = z.object({
+  code: z.string().trim().regex(/^[A-Z]{2,5}-[A-Z0-9]{1,10}$/),
+  indication: z.string().trim().min(3).max(2000),
+  admissionId: uuidSchema.optional().nullable(),
+  encounterId: uuidSchema.optional().nullable(),
+  scheduledFor: z.string().datetime().optional().nullable(),
+});
+
+export const procedureTransitionSchema = z.object({
+  to: z.enum(["approved", "scheduled", "in_progress", "cancelled", "deferred"]),
+  reason: z.string().trim().max(1000).optional().or(z.literal("")),
+  supervisorId: uuidSchema.optional().nullable(),
+  scheduledFor: z.string().datetime().optional().nullable(),
+  expectedVersion: z.number().int().min(1),
+});
+
+export const procedureDocumentationSchema = z.object({
+  mode: z.enum(["draft", "final"]),
+  checks: z.record(z.string(), z.boolean()).default({}),
+  values: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])).default({}),
+  expectedVersion: z.number().int().min(1),
+});
+
