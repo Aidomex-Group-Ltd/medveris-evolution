@@ -49,7 +49,7 @@ export function TelehealthPage() {
         </Card>
       ) : null}
       <Card title="Sessions">
-        {sessions.loading ? <LoadingState /> : sessions.error ? <ErrorState message={sessions.error} onRetry={sessions.reload} /> : !sessions.data?.sessions.length ? <EmptyState title="No sessions" description="Schedule a telehealth session for a linked patient." /> : (
+        {sessions.loading && !sessions.data ? <LoadingState /> : sessions.error && !sessions.data ? <ErrorState message={sessions.error} onRetry={sessions.reload} /> : !sessions.data?.sessions.length ? <EmptyState title="No sessions" description="Schedule a telehealth session for a linked patient." /> : (
           <div className="mv-stack">
             {sessions.data.sessions.map((session) => <SessionCard key={session.id} session={session} mediaReady={Boolean(adapter?.configured)} onDone={sessions.reload} />)}
           </div>
