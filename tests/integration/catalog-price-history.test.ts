@@ -29,7 +29,7 @@ beforeAll(async () => {
       values ('MVR-UG-2026.11.0', false, 'Synthetic test version')
       on conflict (version) do nothing
     `;
-    // Keep whichever version is current (the seeded global list, migration 197); only fill a gap.
+    // Keep whichever version is current (the seeded global list, migration 200); only fill a gap.
     await tx`
       update catalog_version set is_current = true
        where version = 'MVR-UG-2026.11.0' and not exists (select 1 from catalog_version where is_current)
@@ -43,7 +43,7 @@ beforeAll(async () => {
         ARRAY[]::text[], ${adminA})
     `;
   });
-  // Facility catalogue rows are written by an active facility_admin or finance member (migration 196).
+  // Facility catalogue rows are written by an active facility_admin or finance member (migration 199).
   await withContext(migrationSql, { tenantId: facilityA, actorKind: "system", roles: ["facility_admin"] }, async (tx) => tx`
     insert into memberships (id, tenant_id, user_id, roles, status)
     values (${crypto.randomUUID()}, ${facilityA}, ${adminA}, ${["facility_admin"]}, 'active')

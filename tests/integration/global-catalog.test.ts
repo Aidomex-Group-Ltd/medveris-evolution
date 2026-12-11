@@ -24,7 +24,7 @@ afterAll(async () => {
 // ---------- setup: create 2 brand-new tenants ----------
 beforeAll(async () => {
   // The migration runner role is the catalog owner and can insert tenants directly. Since migration
-  // 196 a new tenant gets no catalogue copy: it reads the GLOBAL rows through v_effective_catalog.
+  // 199 a new tenant gets no catalogue copy: it reads the GLOBAL rows through v_effective_catalog.
   await migrationSql.begin(async (tx) => {
     await tx`
       insert into catalog_version (version, is_current, notes)
@@ -52,7 +52,7 @@ beforeAll(async () => {
         ARRAY[]::text[], ${admin})
     `;
   });
-  // Facility rows may only be written by an active facility_admin or finance member (migration 196).
+  // Facility rows may only be written by an active facility_admin or finance member (migration 199).
   for (const tenantId of [tenantNewA, tenantNewB]) {
     await withContext(migrationSql, { tenantId, actorKind: "system", roles: ["facility_admin"] }, async (tx) => tx`
       insert into memberships (id, tenant_id, user_id, roles, status)
@@ -69,7 +69,7 @@ describe("global default catalog (MVR-UG-2026.11.0)", () => {
     expect(rows).toHaveLength(1);
   });
 
-  it("does not copy the catalogue into a newly-created tenant (migration 196)", async () => {
+  it("does not copy the catalogue into a newly-created tenant (migration 199)", async () => {
     // facility_catalog_state columns: facility_id, source_version_id, cloned_at, published_at, published_by
     const stateA = await migrationSql`
       select facility_id, source_version_id, cloned_at
@@ -217,7 +217,7 @@ describe("global default catalog (MVR-UG-2026.11.0)", () => {
   });
 
   it("explicit cloning preserves its own FACILITY edits (clone copies GLOBAL, does not overwrite FACILITY)", async () => {
-    // Adoption is explicit since migration 196: clone_global_catalog copies GLOBAL rows into the facility
+    // Adoption is explicit since migration 199: clone_global_catalog copies GLOBAL rows into the facility
     // and must skip FACILITY rows the facility already has.
     await migrationSql`select clone_global_catalog(${tenantNewA})`;
     // The synthetic FACILITY override we inserted earlier must still be present.

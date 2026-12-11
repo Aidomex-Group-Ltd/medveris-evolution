@@ -3,7 +3,7 @@ import { createSql, withContext } from "@medveris/db";
 import { createHarness, KAMPALA_TENANT, type Session } from "./support.js";
 
 /**
- * Global catalogue as every tenant's price fallback, with tenant-only overrides (migration 196).
+ * Global catalogue as every tenant's price fallback, with tenant-only overrides (migration 199).
  *
  * Kampala and Entebbe are two tenants; admin@medveris.local is facility_admin in both, so one
  * account drives each side. Test items are synthetic GLOBAL rows with unique codes, written by the
@@ -18,9 +18,9 @@ const migrationSql = createSql(migrationUrl, { max: 1 });
 const h = createHarness("catalog-tenant-prices");
 
 const suffix = crypto.randomUUID().slice(0, 8).toUpperCase();
-const overridden = `T196-OVR-${suffix}`;
-const untouched = `T196-GLB-${suffix}`;
-const freeItem = `T196-FREE-${suffix}`;
+const overridden = `T199-OVR-${suffix}`;
+const untouched = `T199-GLB-${suffix}`;
+const freeItem = `T199-FREE-${suffix}`;
 const GLOBAL_PRICE = 5000;
 
 let kampalaAdmin: Session;
@@ -79,7 +79,7 @@ describe("global fallback", () => {
   });
 });
 
-describe("seeded global price list (migration 197)", () => {
+describe("seeded global price list (migration 200)", () => {
   it("fills the medicine picker and the catalogue search for every tenant", async () => {
     for (const session of [kampalaPharmacist, entebbeAdmin]) {
       const picker = await h.expectOk(await h.call(session, "/api/v1/global-medicines/search?q=Paracetamol"));

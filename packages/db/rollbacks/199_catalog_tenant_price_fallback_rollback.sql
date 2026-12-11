@@ -1,5 +1,5 @@
--- Rollback for migration 196. Restores 152's write policies and clone-on-insert trigger.
--- FACILITY catalog rows written after 196 are kept; they remain valid under the old policies.
+-- Rollback for migration 199. Restores 152's write policies and clone-on-insert trigger.
+-- FACILITY catalog rows written after 199 are kept; they remain valid under the old policies.
 BEGIN;
 
 DROP VIEW IF EXISTS v_effective_catalog_price;

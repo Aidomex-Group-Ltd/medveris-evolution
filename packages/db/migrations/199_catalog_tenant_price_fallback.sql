@@ -1,4 +1,4 @@
--- Migration 196: global catalogue as every tenant's price fallback, with tenant-only overrides.
+-- Migration 199: global catalogue as every tenant's price fallback, with tenant-only overrides.
 --
 -- A. Stop copying the global catalogue into each new tenant. Migration 152 cloned every GLOBAL
 --    catalog_item into FACILITY rows on tenant insert, which froze a tenant's copy at sign-up (later
@@ -13,7 +13,7 @@
 --    override ('facility') or the global default ('global').
 --
 -- Forward plan: trigger drop, policy replacement and one view; no table or data changes.
--- Rollback: packages/db/rollbacks/196_catalog_tenant_price_fallback_rollback.sql
+-- Rollback: packages/db/rollbacks/199_catalog_tenant_price_fallback_rollback.sql
 
 BEGIN;
 

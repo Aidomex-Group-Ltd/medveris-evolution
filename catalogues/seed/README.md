@@ -4,7 +4,7 @@ The global catalogue every facility falls back to. A facility's own price (set i
 
 | File | What it is |
 |---|---|
-| `medveris_global_price_list.csv` | One row per unique item; the input to migration 197 |
+| `medveris_global_price_list.csv` | One row per unique item; the input to migration 200 |
 | `Medveris_Global_Master_Price_List.xlsx` | The same rows as a master price list workbook: summary tab, one tab per department, consolidated master tab |
 | `build_report.txt` | Dropped duplicates and rows with no level of care, from the last build |
 | `medveris_global_brands.csv` | NDA brand records, only present once an NDA register extract has been supplied |
@@ -33,4 +33,4 @@ python3 -m venv /tmp/pricelist-venv && /tmp/pricelist-venv/bin/pip install pdfpl
 python3 scripts/generate_global_price_seed_migration.py --out packages/db/migrations/<next>_global_price_list_seed.sql
 ```
 
-A rebuild after migration 197 has shipped goes into a **new** migration number. The seed migration upserts GLOBAL rows by code and never touches facility prices.
+A rebuild after migration 200 has shipped goes into a **new** migration number. The seed migration upserts GLOBAL rows by code and never touches facility prices.

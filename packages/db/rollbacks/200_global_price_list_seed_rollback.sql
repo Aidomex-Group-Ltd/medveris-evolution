@@ -1,4 +1,4 @@
--- Rollback for migration 197: removes the seeded GLOBAL catalogue rows and their master_prices mirror.
+-- Rollback for migration 200: removes the seeded GLOBAL catalogue rows and their master_prices mirror.
 -- Tenant (FACILITY) rows that re-price a seeded code are kept; they keep working as tenant-only items.
 -- Price-list lines that reference a removed master code keep their own name and price.
 BEGIN;

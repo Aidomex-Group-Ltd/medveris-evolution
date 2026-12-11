@@ -10,7 +10,7 @@ Sources (copies under catalogues/sources/):
     Human Medicines" PDF. Adds brand and NDA registration records to matching medicines.
 
 Outputs (catalogues/seed/):
-  * medveris_global_price_list.csv: one row per unique item, the input for migration 197
+  * medveris_global_price_list.csv: one row per unique item, the input for migration 200
   * Medveris_Global_Master_Price_List.xlsx: the same rows laid out like a facility master price
     list (summary tab, one tab per department, consolidated master tab)
   * medveris_global_brands.csv: NDA brand records (only when --nda-json is given)

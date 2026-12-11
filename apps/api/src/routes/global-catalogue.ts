@@ -283,7 +283,7 @@ globalCatalogueRoutes.patch("/global-catalogue/items/:id", async (c) => {
 /**
  * Global catalogue browse, search and tenant prices.
  *
- * These routes read `v_effective_catalog_price` (migration 196): one row per item code, holding the
+ * These routes read `v_effective_catalog_price` (migration 199): one row per item code, holding the
  * global default unless the calling tenant has its own price. The price source is reported on every
  * row: `price_list` (the tenant's published price list), `facility` (the tenant's own catalogue
  * price) or `global` (the shared default). GLOBAL rows are read-only reference data for every
