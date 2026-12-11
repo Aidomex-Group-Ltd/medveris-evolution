@@ -244,7 +244,7 @@ export function DrugshopDashboardPage() {
           )}
         </Card>
 
-        <Card title="Facility price lists" description="This shop's own prices. A published list is what staff charge.">
+        <Card title="Products & Price Lists" description="This shop's own prices. The Drugshop POS sells from the list the operator chooses at checkout.">
           {data?.priceLists.length ? (
             <Table head={["List", "Status", "Items", "Effective"]}>
               {data.priceLists.map((list) => (

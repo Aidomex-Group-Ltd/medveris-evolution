@@ -975,10 +975,16 @@ export const prescriptionCancelSchema = z.object({
 export const pharmacySaleLineSchema = z.object({
   itemId: uuidSchema,
   quantity: z.number().positive().max(100000),
+  /** A price that differs from the chosen price list is an override: it needs an authorized role and a reason. */
   unitPrice: z.number().min(0).max(1_000_000_000).optional(),
+  priceOverrideReason: z.string().trim().min(5).max(500).optional(),
   discount: z.number().min(0).max(1_000_000_000).default(0),
   prescriptionItemId: uuidSchema.nullable().optional(),
 });
+
+/** Where a Drugshop POS takes its selling prices from: the item's own price, the global catalogue, or a published facility price list. */
+export const POS_PRICE_BASES = ["item", "global", "list"] as const;
+export const ELECTRONIC_PAYMENT_METHODS = ["mobile-money", "bank-transfer", "card"] as const;
 
 export const pharmacySaleSchema = z.object({
   locationId: uuidSchema,
@@ -989,7 +995,32 @@ export const pharmacySaleSchema = z.object({
   discount: z.number().min(0).max(1_000_000_000).default(0),
   paymentMethod: z.enum(["cash", "mobile-money", "bank-transfer", "card", "manual"]),
   paymentReference: z.string().trim().max(200).optional().or(z.literal("")),
+  /** Price source for the whole sale. Omitted keeps the legacy behaviour: the item's own selling price. */
+  priceBasis: z.enum(POS_PRICE_BASES).optional(),
+  priceListId: uuidSchema.nullable().optional(),
+  /** Cash handed over by the customer. Required for cash sales from the Drugshop POS; change is computed by the server. */
+  amountTendered: z.number().min(0).max(1_000_000_000).optional(),
+  /** The operator's confirmation that an electronic payment was received with the given reference. */
+  paymentConfirmed: z.boolean().optional(),
   lines: z.array(pharmacySaleLineSchema).min(1).max(100),
+}).superRefine((value, ctx) => {
+  if (value.priceBasis === "list" && !value.priceListId) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["priceListId"], message: "Choose the price list" });
+  }
+  if (value.priceListId && value.priceBasis !== "list") {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["priceBasis"], message: "A price list id needs priceBasis 'list'" });
+  }
+});
+
+export const pharmacySaleReturnSchema = z.object({
+  reason: z.string().trim().min(5).max(1000),
+  refundMethod: z.enum(["cash", "mobile-money", "bank-transfer", "card", "manual", "none"]),
+  refundReference: z.string().trim().max(200).optional().or(z.literal("")),
+  lines: z.array(z.object({
+    saleLineId: uuidSchema,
+    quantity: z.number().positive().max(100000),
+    condition: z.enum(["resaleable", "damaged", "expired"]),
+  })).min(1).max(100),
 });
 
 export const pharmacySaleVoidSchema = z.object({
@@ -2419,6 +2450,7 @@ export const inventoryItemSchema = z.object({
   strength: z.string().trim().max(120).optional().or(z.literal("")),
   form: z.string().trim().max(120).optional().or(z.literal("")),
   sellingPrice: z.number().min(0).max(1000000000).default(0),
+  catalogueCode: z.string().trim().max(50).optional().or(z.literal("")),
   taxRate: z.number().min(0).max(100).default(0),
   prescriptionOnly: z.boolean().default(false),
   /** Lawful dispensing classification; `unverified` (the default) permits no Drugshop dispensing. */
@@ -2442,6 +2474,8 @@ export const inventoryItemUpdateSchema = z.object({
   strength: z.string().trim().max(120).optional().or(z.literal("")),
   form: z.string().trim().max(120).optional().or(z.literal("")),
   sellingPrice: z.number().min(0).max(1000000000).optional(),
+  /** Price-catalogue code; an empty string removes the link. */
+  catalogueCode: z.string().trim().max(50).optional().or(z.literal("")),
   taxRate: z.number().min(0).max(100).optional(),
   prescriptionOnly: z.boolean().optional(),
   dispensingScope: z.enum(["otc","prescription-only","pharmacy-only","not-dispensable","unverified"]).optional(),

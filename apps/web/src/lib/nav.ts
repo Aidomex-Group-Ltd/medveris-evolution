@@ -498,8 +498,8 @@ export const NAV_DESTINATIONS: readonly NavDestination[] = Object.freeze(
  */
 export const DRUGSHOP_SECTIONS: readonly NavSection[] = Object.freeze([
   { id: "dashboard", label: "Dashboard", icon: "dashboard", group: null },
-  { id: "pharmacy", label: "Sales & dispensing", icon: "pharmacy", group: "operations" },
-  { id: "facility", label: "Stock & suppliers", icon: "facility", group: "operations" },
+  { id: "pharmacy", label: "Drugshop Sales", icon: "pharmacy", group: "operations" },
+  { id: "facility", label: "Stock", icon: "facility", group: "operations" },
   { id: "administration", label: "Management", icon: "administration", group: "management" },
   { id: "intelligence", label: "Reports", icon: "intelligence", group: "intelligence" },
 ]);
@@ -510,12 +510,12 @@ export const DRUGSHOP_DESTINATIONS: readonly NavDestination[] = Object.freeze([
     description: "Licence status, stock alerts, today's sales and the active price list", quickAction: true,
   },
   {
-    id: "drugshop-sales", label: "Sales and dispensing", to: "/pharmacy-pos", icon: "store", section: "pharmacy", mobile: "care",
-    roles: ["pharmacist", "finance", "facility_admin", "owner"],
-    description: "Sell permitted stock and record the payment", quickAction: true,
+    id: "drugshop-sales", label: "Drugshop POS", to: "/pharmacy-pos", icon: "store", section: "pharmacy", mobile: "care",
+    roles: ["pharmacist", "finance", "facility_admin", "owner", "auditor"],
+    description: "Checkout: sell permitted stock, take payment and issue the receipt", quickAction: true,
   },
   {
-    id: "drugshop-inventory", label: "Inventory", to: "/inventory", icon: "inventory", section: "facility", mobile: "care",
+    id: "drugshop-inventory", label: "Stock", to: "/inventory", icon: "inventory", section: "facility", mobile: "care",
     roles: INVENTORY_ROLES, modules: ["inventory"],
     description: "Stock levels, batches and expiries", quickAction: true,
   },
@@ -525,7 +525,7 @@ export const DRUGSHOP_DESTINATIONS: readonly NavDestination[] = Object.freeze([
     description: "Purchase orders and goods received",
   },
   {
-    id: "drugshop-price-lists", label: "Facility price lists", to: "/price-lists", icon: "price-list", section: "facility", mobile: "more",
+    id: "drugshop-price-lists", label: "Products & Price Lists", to: "/price-lists", icon: "price-list", section: "facility", mobile: "more",
     roles: ["finance", "facility_admin"],
     description: "This shop's own prices, approval and publication",
   },
@@ -535,7 +535,7 @@ export const DRUGSHOP_DESTINATIONS: readonly NavDestination[] = Object.freeze([
     description: "People the shop serves",
   },
   {
-    id: "drugshop-reports", label: "Reports", to: "/reports", icon: "reports", section: "intelligence", mobile: "analytics",
+    id: "drugshop-reports", label: "Drugshop Reports", to: "/reports", icon: "reports", section: "intelligence", mobile: "analytics",
     description: "Sales, stock and daily activity", quickAction: true,
   },
   {

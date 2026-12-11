@@ -120,7 +120,7 @@ test("pos checkout sells FEFO stock, blocks expired lots and enforces prescripti
   // Quantity beyond availability is rejected and produces no partial stock change.
   const overSale = await pharmacist.page.request.fetch("/api/v1/pharmacy/sales", {
     method: "POST",
-    data: { locationId, currency: "UGX", paymentMethod: "cash", lines: [{ itemId: rxItemId, quantity: 500, discount: 0 }] },
+    data: { locationId, currency: "UGX", paymentMethod: "cash", amountTendered: 1_000_000, lines: [{ itemId: rxItemId, quantity: 500, discount: 0 }] },
     headers: { "x-medveris-csrf": (await (await pharmacist.page.request.get("/api/v1/me")).json()).csrfToken, "idempotency-key": `over-rx-${stamp}` },
   });
   expect([400, 409, 422]).toContain(overSale.status());
@@ -128,14 +128,20 @@ test("pos checkout sells FEFO stock, blocks expired lots and enforces prescripti
   // The FEFO checkout itself is driven through the UI.
   await pharmacist.page.goto("/pharmacy-pos");
   await expect(pharmacist.page.getByRole("heading", { name: "Pharmacy point of sale" })).toBeVisible();
-  await pharmacist.page.getByLabel("Selling location").selectOption({ label: `Pharmacy counter e2e ${stamp}` });
-  const catalogueTable = pharmacist.page.getByRole("table", { name: "Retail catalogue" });
-
-  const otcRow = catalogueTable.getByRole("row", { name: new RegExp(otcName) });
-  await otcRow.getByLabel(/Quantity of /).fill("20");
-  await expect(pharmacist.page.getByRole("button", { name: "Complete sale" })).toBeEnabled();
-  await pharmacist.page.getByRole("button", { name: "Complete sale" }).click();
-  await expect(pharmacist.page.getByText(/Receipt SALE-/)).toBeVisible();
+  const pos = pharmacist.page;
+  const addProduct = async (name: string) => {
+    await pos.getByLabel("Find product").fill(name);
+    await pos.getByRole("option", { name: new RegExp(name) }).click();
+  };
+  const completeSale = pos.getByRole("button", { name: "Complete Sale & Issue Receipt" });
+  await pos.getByLabel("Counter", { exact: true }).selectOption({ label: `Pharmacy counter e2e ${stamp}` });
+  await addProduct(otcName);
+  await pos.getByLabel(`Quantity of ${otcName}`).fill("20");
+  await pos.getByLabel("Cash received").fill("10000");
+  await expect(completeSale).toBeEnabled();
+  await completeSale.click();
+  await expect(pos.getByRole("dialog").getByText(/^Receipt SALE-/)).toBeVisible();
+  await pos.getByRole("dialog").getByRole("button", { name: "New sale" }).click();
 
   // FEFO: the sooner-expiry lot (20) must be drained first, then the later lot supplies the remaining 0 of 20.
   const lots = await pharmacist.api<{ lots: Array<{ lotNumber: string; available: number }> }>(
@@ -149,11 +155,12 @@ test("pos checkout sells FEFO stock, blocks expired lots and enforces prescripti
   // Prescription-only product cannot check out without a linked prescription.
   const afterUiSale = await pharmacist.api<{ items: Array<{ id: string }> }>("GET", `/pharmacy/pos/catalog?locationId=${locationId}`);
   expect(afterUiSale.items.length).toBeGreaterThan(0);
-  await pharmacist.page.reload();
-  await pharmacist.page.getByLabel("Selling location").selectOption({ label: `Pharmacy counter e2e ${stamp}` });
-  const rxRow = catalogueTable.getByRole("row", { name: new RegExp(rxName) });
-  await rxRow.getByLabel(/Quantity of /).fill("2");
-  await expect(pharmacist.page.getByRole("button", { name: "Complete sale" })).toBeDisabled();
+  await pos.reload();
+  await addProduct(rxName);
+  await pos.getByLabel(`Quantity of ${rxName}`).fill("2");
+  await pos.getByLabel("Cash received").fill("10000");
+  await expect(completeSale).toBeDisabled();
+  await expect(pos.getByText("Link a valid prescription for the prescription-only products")).toBeVisible();
 
   // Link a valid prescription and complete the sale.
   const reception = await session(browser, "reception@medveris.local");
@@ -179,18 +186,15 @@ test("pos checkout sells FEFO stock, blocks expired lots and enforces prescripti
   expect([400, 409]).toContain(overRx.status());
 
   // Search the patient in the checkout patient finder, select the prescription and complete the sale in the UI.
-  await pharmacist.page.locator("#pos-patient").fill(`Checkout${stamp}`);
-  const patientRow = pharmacist.page.getByRole("table", { name: "Matching patients" })
-    .locator("tbody tr")
-    .filter({ hasText: `Pos Checkout${stamp}` });
-  await expect(patientRow).toBeVisible();
-  await patientRow.getByRole("button", { name: "Select" }).click();
-  await expect(pharmacist.page.getByLabel("Prescription")).toBeVisible();
-  await pharmacist.page.getByLabel("Prescription").selectOption({ index: 1 });
-  await rxRow.getByLabel(/Quantity of /).fill("5");
-  await expect(pharmacist.page.getByRole("button", { name: "Complete sale" })).toBeEnabled();
-  await pharmacist.page.getByRole("button", { name: "Complete sale" }).click();
-  await expect(pharmacist.page.getByText(/Receipt SALE-/).last()).toBeVisible();
+  await pos.locator("#pos-patient").fill(`Checkout${stamp}`);
+  await pos.getByRole("option", { name: new RegExp(`Pos Checkout${stamp}`) }).click();
+  await expect(pos.getByLabel("Prescription", { exact: true })).toBeVisible();
+  await pos.getByLabel("Prescription", { exact: true }).selectOption({ index: 1 });
+  await pos.getByLabel(`Quantity of ${rxName}`).fill("5");
+  await expect(completeSale).toBeEnabled();
+  await completeSale.click();
+  await expect(pos.getByRole("dialog").getByText(/^Receipt SALE-/)).toBeVisible();
+  await pos.getByRole("dialog").getByRole("button", { name: "New sale" }).click();
 
   // The sale list shows both sales with their data; the voided attempt never appears as completed twice.
   await pharmacist.page.getByRole("tab", { name: "Sales" }).click();
