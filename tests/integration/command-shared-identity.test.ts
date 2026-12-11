@@ -55,10 +55,12 @@ async function asSystem<T>(fn: (tx: any) => Promise<T>): Promise<T> {
   if (!url) throw new Error("MIGRATION_DATABASE_URL is required");
   const admin = createSql(url, { max: 1 });
   try {
-    return await admin.begin(async (tx) => {
+    let result!: T;
+    await admin.begin(async (tx) => {
       await tx`select set_config('app.actor_kind', 'system', true)`;
-      return fn(tx);
+      result = await fn(tx);
     });
+    return result;
   } finally {
     await admin.end();
   }
