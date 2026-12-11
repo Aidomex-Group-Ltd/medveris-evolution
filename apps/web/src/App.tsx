@@ -221,7 +221,7 @@ export function App() {
         <Route path="radiology/reports/:id" element={<ProtectedRoute roles={["nurse", "clinician", "radiology", "radiographer", "radiologist"]}><RadiologyReportPage /></ProtectedRoute>} />
         <Route path="diagnostics/orders/:id" element={<ProtectedRoute roles={["nurse", "clinician", "laboratory", "lab_validator", "radiology", "radiographer", "radiologist"]}><OrderDetailPage /></ProtectedRoute>} />
         <Route path="pharmacy" element={<ProtectedRoute roles={["nurse", "midwife", "clinician", "specialist_clinician", "pharmacist", "facility_admin"]} excludeExperience={["drugshop"]}><PharmacyPage /></ProtectedRoute>} />
-        <Route path="pharmacy-pos" element={<ProtectedRoute roles={["pharmacist", "finance", "facility_admin", "owner", "clinician", "specialist_clinician"]}><PharmacyPosPage /></ProtectedRoute>} />
+        <Route path="pharmacy-pos" element={<ProtectedRoute roles={["pharmacist", "finance", "facility_admin", "owner", "auditor", "clinician", "specialist_clinician"]}><PharmacyPosPage /></ProtectedRoute>} />
         <Route path="finance" element={<ProtectedRoute roles={["finance", "facility_admin"]}><FinancePage /></ProtectedRoute>} />
         <Route path="finance/invoices/:id" element={<ProtectedRoute roles={["finance", "facility_admin"]}><InvoiceDetailPage /></ProtectedRoute>} />
         <Route path="finance/receipts/:paymentId" element={<ProtectedRoute roles={CASHIER_ROLES}><ReceiptPage /></ProtectedRoute>} />

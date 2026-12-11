@@ -171,7 +171,7 @@ describe("pharmacy POS produces canonical invoices (DEC-10 A)", () => {
 
   it("creates one paid invoice with a receipt snapshot, and voiding the sale voids it", async () => {
     const sale = await h.post(pharmacist, "/api/v1/pharmacy/sales", {
-      locationId, patientId, currency: "UGX", discount: 100, paymentMethod: "card", paymentReference: `CARD-${run}`,
+      locationId, patientId, currency: "UGX", discount: 100, paymentMethod: "card", paymentReference: `CARD-${run}`, paymentConfirmed: true,
       lines: [{ itemId, quantity: 3, discount: 0 }],
     }, 201, `ub-sale-${run}`);
     expect(sale.sale.total).toBe(2000);
@@ -184,7 +184,7 @@ describe("pharmacy POS produces canonical invoices (DEC-10 A)", () => {
     expect(invoice.payments[0].method).toBe("manual");
 
     const replay = await h.post(pharmacist, "/api/v1/pharmacy/sales", {
-      locationId, patientId, currency: "UGX", discount: 100, paymentMethod: "card", paymentReference: `CARD-${run}`,
+      locationId, patientId, currency: "UGX", discount: 100, paymentMethod: "card", paymentReference: `CARD-${run}`, paymentConfirmed: true,
       lines: [{ itemId, quantity: 3, discount: 0 }],
     }, 200, `ub-sale-${run}`);
     expect(replay.replayed).toBe(true);
