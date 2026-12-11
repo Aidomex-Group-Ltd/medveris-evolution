@@ -16,17 +16,23 @@
 
 BEGIN;
 
--- master_prices forces RLS and only admits a signed-in platform operator. Like the catalogue tables
--- (migration 154, item_migrator_manage), let the migration role maintain it so seed migrations can run.
+-- The seed tables force RLS, and their policies call app.is_platform_operator(), which the migration
+-- role may not execute on hosted databases. The migration role owns these tables, so lift FORCE for this
+-- transaction only (the owner then bypasses RLS), and restore it before COMMIT. Nothing else sees the
+-- unforced state: ALTER TABLE holds an exclusive lock until the transaction ends.
+CREATE TEMP TABLE seed_forced_rls ON COMMIT DROP AS
+SELECT c.oid::regclass AS rel
+  FROM pg_class c
+ WHERE c.relnamespace = 'public'::regnamespace
+   AND c.relname IN ('catalog_version', 'catalog_item', 'catalog_brand', 'catalog_price_history', 'master_prices')
+   AND c.relforcerowsecurity;
+
 DO $$
+DECLARE r record;
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'master_prices'
-                    AND policyname = 'master_prices_migrator_manage') THEN
-    CREATE POLICY master_prices_migrator_manage ON master_prices
-      FOR ALL
-      USING (current_user = 'medveris_migrator')
-      WITH CHECK (current_user = 'medveris_migrator');
-  END IF;
+  FOR r IN SELECT rel FROM seed_forced_rls LOOP
+    EXECUTE format('ALTER TABLE %s NO FORCE ROW LEVEL SECURITY', r.rel);
+  END LOOP;
 END $$;
 
 UPDATE catalog_version SET is_current = false WHERE is_current AND version <> 'MVR-UG-2026.12.0';
@@ -3333,5 +3339,14 @@ ON CONFLICT (code) DO UPDATE
    SET name = excluded.name, description = excluded.description, category = excluded.category,
        subcategory = excluded.subcategory, unit_type = excluded.unit_type, is_service = excluded.is_service,
        base_price = excluded.base_price, active = true, updated_by = '00000000-0000-4000-8000-000000000196', updated_at = now();
+
+-- Restore FORCE ROW LEVEL SECURITY on every table that had it.
+DO $$
+DECLARE r record;
+BEGIN
+  FOR r IN SELECT rel FROM seed_forced_rls LOOP
+    EXECUTE format('ALTER TABLE %s FORCE ROW LEVEL SECURITY', r.rel);
+  END LOOP;
+END $$;
 
 COMMIT;

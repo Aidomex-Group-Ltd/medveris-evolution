@@ -80,17 +80,23 @@ def main() -> int:
 
 BEGIN;
 
--- master_prices forces RLS and only admits a signed-in platform operator. Like the catalogue tables
--- (migration 154, item_migrator_manage), let the migration role maintain it so seed migrations can run.
+-- The seed tables force RLS, and their policies call app.is_platform_operator(), which the migration
+-- role may not execute on hosted databases. The migration role owns these tables, so lift FORCE for this
+-- transaction only (the owner then bypasses RLS), and restore it before COMMIT. Nothing else sees the
+-- unforced state: ALTER TABLE holds an exclusive lock until the transaction ends.
+CREATE TEMP TABLE seed_forced_rls ON COMMIT DROP AS
+SELECT c.oid::regclass AS rel
+  FROM pg_class c
+ WHERE c.relnamespace = 'public'::regnamespace
+   AND c.relname IN ('catalog_version', 'catalog_item', 'catalog_brand', 'catalog_price_history', 'master_prices')
+   AND c.relforcerowsecurity;
+
 DO $$
+DECLARE r record;
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'master_prices'
-                    AND policyname = 'master_prices_migrator_manage') THEN
-    CREATE POLICY master_prices_migrator_manage ON master_prices
-      FOR ALL
-      USING (current_user = 'medveris_migrator')
-      WITH CHECK (current_user = 'medveris_migrator');
-  END IF;
+  FOR r IN SELECT rel FROM seed_forced_rls LOOP
+    EXECUTE format('ALTER TABLE %s NO FORCE ROW LEVEL SECURITY', r.rel);
+  END LOOP;
 END $$;
 
 UPDATE catalog_version SET is_current = false WHERE is_current AND version <> '{VERSION}';
@@ -144,7 +150,18 @@ ON CONFLICT (code) DO UPDATE
                        "ON CONFLICT (catalog_item_id, brand_name) DO UPDATE\n"
                        "   SET manufacturer = excluded.manufacturer, nda_reg_no = excluded.nda_reg_no, nda_status = excluded.nda_status;\n")
 
-    out.append("\nCOMMIT;\n")
+    out.append("""
+-- Restore FORCE ROW LEVEL SECURITY on every table that had it.
+DO $$
+DECLARE r record;
+BEGIN
+  FOR r IN SELECT rel FROM seed_forced_rls LOOP
+    EXECUTE format('ALTER TABLE %s FORCE ROW LEVEL SECURITY', r.rel);
+  END LOOP;
+END $$;
+
+COMMIT;
+""")
     a.out.write_text("".join(out), encoding="utf-8")
     print(f"wrote {a.out} ({len(rows)} items)")
     return 0
