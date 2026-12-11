@@ -673,7 +673,7 @@ workflowRoutes.get("/visits/board", async (c) => {
   const balances = cashier && rows.length
     ? await withStaffActor(c, async (tx) => tx`
         select i.encounter_id,
-               sum(coalesce((select sum(ii.amount) from invoice_items ii where ii.invoice_id = i.id), 0)) as total,
+               sum(coalesce((select sum(ii.amount) from invoice_items ii where ii.invoice_id = i.id and ii.released_at is null), 0)) as total,
                sum(coalesce((select sum(pm.amount) from payments pm where pm.invoice_id = i.id and pm.reversed_at is null), 0)) as paid
           from invoices i
          where i.tenant_id = ${tenantId} and i.status <> 'void' and i.encounter_id = any(${rows.map((row) => String(row.id))}::uuid[])

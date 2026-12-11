@@ -10,7 +10,7 @@ import { departmentLabel } from "../lib/workspace";
 import type { RecommendationStatus } from "../lib/types";
 
 interface Invoice { id: string; number: string; patientId: string; encounterId: string | null; currency: string; status: string; notes: string | null; createdAt: string; publicId: string; patientNumber?: string | null; givenName: string; familyName: string }
-interface Item { id: string; description: string; quantity: string | number; unitPrice: string | number; amount: string | number; source: "manual" | "recommendation" | "supply"; recommendationStatus: RecommendationStatus | null; targetDepartment: string | null }
+interface Item { id: string; description: string; quantity: string | number; unitPrice: string | number; amount: string | number; source: "manual" | "recommendation" | "supply"; recommendationStatus: RecommendationStatus | null; targetDepartment: string | null; releasedAt?: string | null; releaseReason?: string | null }
 interface Payment { id: string; amount: string | number; method: string; reference: string | null; notes: string | null; receivedAt: string; reversedAt: string | null; reversalReason: string | null; receivedByName: string; reversedByName: string | null; receiptNumber: string | null; changeDue: string | number | null }
 interface Claim { id: string; insurer: string; coverAmount: string | number; notes: string | null; createdAt: string }
 interface Refund { id: string; paymentId: string; amount: string | number; currency: string; method: string; reference: string | null; reason: string; receiptNumber: string; refundedAt: string; refundedByName: string }
@@ -173,13 +173,13 @@ export function InvoiceDetailPage() {
         {!items.length ? <EmptyState title="No lines" description="Add items from the visit at the till." /> : (
           <Table head={["Item", "Source", "Qty", "Unit price", "Amount", ""]} caption="Bill lines">
             {items.map((item) => (
-              <tr key={item.id}>
-                <td>{item.description}</td>
+              <tr key={item.id} className={item.releasedAt ? "mv-muted" : undefined}>
+                <td>{item.releasedAt ? <><s>{item.description}</s><div className="mv-small">Released{item.releaseReason ? `: ${item.releaseReason}` : ""}</div></> : item.description}</td>
                 <td className="mv-small">{SOURCE_LABELS[item.source] ?? item.source}{item.targetDepartment ? <div className="mv-muted">{departmentLabel(item.targetDepartment)}</div> : null}{item.recommendationStatus ? <div><RequestStatusBadge status={item.recommendationStatus} /></div> : null}</td>
                 <td>{Number(item.quantity)}</td>
                 <td className="mv-money">{formatMoney(item.unitPrice, currency)}</td>
                 <td className="mv-money">{formatMoney(item.amount, currency)}</td>
-                <td>{!hasActivePayment && !unresolvedMobile && invoice.status !== "void" ? <Button size="sm" variant="ghost" disabled={action.busy !== null} onClick={() => void removeLine(item)}>Remove</Button> : null}</td>
+                <td>{!item.releasedAt && !hasActivePayment && !unresolvedMobile && invoice.status !== "void" ? <Button size="sm" variant="ghost" disabled={action.busy !== null} onClick={() => void removeLine(item)}>Remove</Button> : null}</td>
               </tr>
             ))}
           </Table>
@@ -398,13 +398,19 @@ function OtherPaymentForm({ invoiceId, balance, onPaid }: { invoiceId: string; b
   const [method, setMethod] = useState("bank-transfer");
   const [reference, setReference] = useState("");
   const [notes, setNotes] = useState("");
+  // One key per intended payment, so a retried or double-clicked submit records it once.
+  const key = useRef(crypto.randomUUID());
   const action = useAction();
   async function submit(event: FormEvent) {
     event.preventDefault();
     const ok = await action.run("other", async () => {
-      await api(`/invoices/${invoiceId}/payments`, { method: "POST", body: { invoiceId, amount: Number(amount), method, reference, notes } });
+      await api(`/invoices/${invoiceId}/payments`, {
+        method: "POST", headers: { "idempotency-key": `other-${key.current}` },
+        body: { invoiceId, amount: Number(amount), method, reference, notes },
+      });
     });
     if (ok) {
+      key.current = crypto.randomUUID();
       setReference("");
       setNotes("");
       onPaid();
