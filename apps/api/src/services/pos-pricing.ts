@@ -126,7 +126,7 @@ export async function resolvePosPrices(
       select distinct on (master_price_code) master_price_code as code, price::float8 as price, currency
         from price_list_prices
        where price_list_id = ${list.id} and master_price_code = any(${codes}::text[])
-         and is_active and approval_status = 'approved'
+         and is_active and approval_status = 'approved' and pricing_class = 'approved_operational'
          and effective_from <= current_date and (effective_to is null or effective_to >= current_date)
        order by master_price_code, effective_from desc
     `;
