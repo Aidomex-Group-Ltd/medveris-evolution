@@ -1,6 +1,7 @@
 import { lazy, Suspense, type ComponentType } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useSearchParams } from "react-router-dom";
 import { EmptyState, LoadingState, PageHeader } from "@medveris/ui";
+import { reportChunkLoadFailure } from "./lib/app-version";
 import { AppShell } from "./components/AppShell";
 import { RootGate } from "./pages/landing/RootGate";
 import { PageErrorBoundary } from "./components/PageErrorBoundary";
@@ -13,8 +14,14 @@ import { facilityExperienceFor } from "./lib/nav";
 
 function lazyPage<K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K): ComponentType {
   const Page = lazy(async () => {
-    const component: ComponentType = (await load())[name];
-    return { default: component };
+    try {
+      const component: ComponentType = (await load())[name];
+      return { default: component };
+    } catch (error) {
+      // After a release an old tab asks for build files that are no longer served: offer the update.
+      reportChunkLoadFailure(error);
+      throw error;
+    }
   });
   return function LazyPage() {
     const { pathname } = useLocation();

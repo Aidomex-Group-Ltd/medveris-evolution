@@ -1,3 +1,5 @@
+import { observeServerVersion, VERSION_HEADER } from "./app-version";
+
 export interface ApiErrorBody {
   error?: { code?: string; message?: string; correlationId?: string; details?: unknown };
 }
@@ -56,6 +58,7 @@ export async function api<T>(path: string, options: { method?: string; body?: un
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
     signal: options.signal,
   });
+  observeServerVersion(response.headers?.get(VERSION_HEADER));
   const text = await response.text();
   let payload: unknown = null;
   try {

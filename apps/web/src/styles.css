@@ -85,6 +85,24 @@ details > summary:hover { text-decoration: underline; }
   font-size: 0.9rem;
 }
 .mv-billing-banner a { font-weight: 600; text-decoration: underline; }
+/* New release available: fixed above everything so it shows on every screen, including sign-in. */
+.mv-update-prompt {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 1000;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 18px;
+  background: var(--mv-surface, #fff);
+  border-bottom: 2px solid var(--mv-brand, #0f766e);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 12%);
+}
+.mv-update-prompt__actions { display: flex; gap: 8px; }
+@media print { .mv-update-prompt { display: none; } }
+
 .mv-billing-banner--warning {
   border-bottom-color: color-mix(in srgb, var(--mv-warning, #b45309) 35%, transparent);
   background: color-mix(in srgb, var(--mv-warning, #b45309) 12%, transparent);
