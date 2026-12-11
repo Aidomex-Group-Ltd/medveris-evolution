@@ -46,67 +46,10 @@ export const globalCatalogueRoutes = new Hono<AppEnv>();
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a YYYY-MM-DD date");
 
-/**
- * Global catalogue browse/search item lookup (approved-billing-source invariant).
- *
- * These routes read from `v_effective_catalog` (effective facility-visible catalogue items) joined
- * to `catalog_brand` for brand-level NDA registration information. They are a medicine/service identity
- * and reference-data layer — NOT an approved billing-price source. Do not use these rows for invoicing
- * unless a separately approved billing price source is wired in.
- *
- * Authorization: any authenticated staff member may browse/search. Write access remains with
- * platform operators only (see `withPlatformActor`). The rows returned are already filtered by the
- * database RLS policies on `catalog_item` and `catalog_brand` via `setTenantContext`; we additionally
- * drop any FACILITY rows that do not belong to the active tenant (for queries made without an active
- * tenant context) before returning them.
- */
-
-export const globalCatalogueSearchItemSchema = z.object({
-  scope: z.enum(["GLOBAL", "FACILITY"]),
-  facilityId: z.string().uuid().nullish(),
-  level: z.string().nullish(),
-  type: z.string().nullish(),
-  code: z.string().nullish(),
-  genericName: z.string().nullish(),
-  brandName: z.string().nullish(),
-  manufacturer: z.string().nullish(),
-  manufacturerName: z.string().nullish(),
-  dosageForm: z.string().nullish(),
-  dosageFormName: z.string().nullish(),
-  strength: z.string().nullish(),
-  strengthName: z.string().nullish(),
-  route: z.string().nullish(),
-  routeName: z.string().nullish(),
-  packPresentation: z.string().nullish(),
-  price: z.number().nullish(),
-  sellingPrice: z.number().nullish(),
-  pricingBasis: z.string().nullish(),
-  isFreeItem: z.boolean(),
-  ndaRegNo: z.string().nullish(),
-  ndaStatus: z.string().nullish(),
-  ndaRegistrationDate: z.string().nullish(),
-  active: z.boolean(),
-  createdAt: z.string().nullish(),
-  updatedAt: z.string().nullish(),
-  versionCreatedAt: z.string().nullish(),
-});
-
 const currencySchema = z.string().trim().toUpperCase().refine(isCurrencyCode, "Unsupported currency");
 
 const categorySchema = z.string().trim().min(2).max(50);
 const codeSchema = z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{1,49}$/, "Invalid code");
-
-/** Tenant context helper used by the catalogue routes below. */
-async function setCatalogueTenantContext(tx: Tx, tenantId: string | null) {
-  if (tenantId) {
-    await tx`select set_config('app.tenant_id', ${tenantId}, true)`;
-    await tx`select set_config('app.facility_id', ${tenantId}, true)`;
-  } else {
-    await tx`select set_config('app.tenant_id', null, true)`;
-    await tx`select set_config('app.facility_id', null, true)`;
-  }
-  return tenantId;
-}
 
 function hasRole(c: Context<AppEnv>, ...roles: readonly string[]): boolean {
   return requestActor(c).roles.some((role) => roles.includes(role));
@@ -189,17 +132,6 @@ const itemQuery = z.object({
   offset: z.coerce.number().int().min(0).max(10_000).optional(),
 });
 
-const globalCatalogueQuerySchema = z.object({
-  q: z.string().trim().max(120).optional(),
-  category: z.string().trim().max(50).optional(),
-  status: z.enum(["all", "active", "inactive", "expired"]).optional(),
-  level: z.string().trim().max(50).optional(),
-  type: z.string().trim().max(50).optional(),
-  isFreeItem: z.enum(["true", "false"]).optional(),
-  limit: z.coerce.number().int().min(1).max(100).optional(),
-  offset: z.coerce.number().int().min(0).max(10_000).optional(),
-});
-
 globalCatalogueRoutes.get("/global-catalogue/items", async (c) => {
   requireAuth(c);
   if (!isPlatformOperator(c)) {
@@ -270,114 +202,6 @@ globalCatalogueRoutes.get("/global-catalogue/items", async (c) => {
     duplicates: result.duplicates,
     catalogueNotice: "Catalogue entries are priced items, not regulatory approvals. Regulatory medicine identity is available from /global-catalogue and /global-catalogue/search.",
   });
-});
-
-/**
- * Global catalogue browse/search.
- *
- * Reads `v_effective_catalog` joined to `catalog_brand` for brand-level NDA information. The effective
- * catalogue is the union of GLOBAL rows and the calling facility's own FACILITY rows (facility copy-wins).
- * A facility user will therefore see the global default for any item they have not overridden, and their
- * own overrides for items they have. Other facilities' private FACILITY rows are excluded by the database
- * RLS policies when `app.facility_id`/`app.tenant_id` are set.
- *
- * Because they belong to another facility, FACILITY rows that belong to a different tenant are excluded by
- * database RLS, not by application filtering. We assert that in the tests.
- */
-globalCatalogueRoutes.get("/global-catalogue", async (c) => {
-  requireAuth(c);
-  requireStaff(c);
-  const auth = c.get("auth")!;
-
-  const query = parseQuery(c, globalCatalogueQuerySchema);
-  const limit = query.limit ?? 25;
-  const offset = query.offset ?? 0;
-  const status = query.status ?? "all";
-  const isFree = query.isFreeItem ? query.isFreeItem === "true" : null;
-
-  const result = await withStaffActor(c, async (tx) => {
-    const activeTenantId = auth.activeTenant?.id ?? null;
-    await setCatalogueTenantContext(tx, activeTenantId);
-
-    const rows = await tx`
-      select
-        cat.id,
-        cat.scope,
-        cat.facility_id,
-        vic.level,
-        vic.type,
-        cat.code,
-        vic.generic_name,
-        cb.brand_name,
-        cat.manufacturer,
-        cb.manufacturer_name,
-        cat.dosage_form,
-        vic.dosage_form_name,
-        cat.strength,
-        vic.strength_name,
-        cat.route,
-        vic.route_name,
-        vic.pack_presentation,
-        vic.price,
-        vic.selling_price,
-        vic.pricing_basis,
-        vic.active,
-        cat.created_at,
-        cat.updated_at,
-        cver.created_at as version_created_at,
-        cb.nda_reg_no,
-        cb.nda_status,
-        cb.nda_registration_date,
-        (vic.pricing_basis = 'Free (GoU/donor)')::boolean as is_free_item
-      from v_effective_catalog vic
-      join catalog_item cat on cat.id = vic.catalog_item_id
-      left join lateral (
-        select cb.brand_name, cb.manufacturer_name, cb.nda_reg_no, cb.nda_status, cb.nda_registration_date
-        from catalog_brand cb
-        where cb.catalog_item_id = cat.id
-        order by cb.created_at
-        limit 1
-      ) cb on true
-      left join catalog_version cver on cver.catalog_item_id = cat.id
-     where true
-       ${status === "active" ? tx`and vic.active` : tx``}
-       ${status === "inactive" ? tx`and not vic.active` : tx``}
-       ${status === "expired" ? tx`and vic.active and vic.effective_to is not null and vic.effective_to < current_date` : tx``}
-       ${query.category ? tx`and vic.generic_name ilike ${`%${escapeLike(query.category)}%`} or vic.brand_name ilike ${`%${escapeLike(query.category)}%`}` : tx``}
-       ${isFree !== null ? tx`and vic.pricing_basis = ${isFree ? 'Free (GoU/donor)' : null}` : tx``}
-     order by cat.created_at desc
-     limit ${limit} offset ${offset}
-    `;
-    const totalRows = await tx`
-      select count(*)::int as total
-        from v_effective_catalog vic
-       join catalog_item cat on cat.id = vic.catalog_item_id
-      where true
-        ${status === "active" ? tx`and vic.active` : tx``}
-        ${status === "inactive" ? tx`and not vic.active` : tx``}
-        ${status === "expired" ? tx`and vic.active and vic.effective_to is not null and vic.effective_to < current_date` : tx``}
-    `;
-    const total = Number(totalRows[0]?.total ?? 0);
-    const rowsMapped = rows.map(mapCatalogueRow);
-    return { rows: rowsMapped, total };
-  });
-
-  return c.json({
-    items: result.rows,
-    total: result.total,
-    limit,
-    offset,
-    catalogueNotice: "Catalogue entries are regulatory medicine identity and reference data, not approved billing prices. Free items (Free (GoU/donor)) must never be charged to a patient. NDA registration data is shown only where a verified source supplies it.",
-    brandNdaNote: "Brand-level NDA registration information is joined from catalog_brand and reflects the latest loaded NDA record for the brand; it is null where no NDA extract has been loaded.",
-  });
-});
-
-globalCatalogueRoutes.get("/global-catalogue/search", async (c) => {
-  return handleGlobalCatalogueSearch(c);
-});
-
-globalCatalogueRoutes.get("/global-catalogue/items/:code", async (c) => {
-  return handleGlobalCatalogueItem(c);
 });
 
 globalCatalogueRoutes.post("/global-catalogue/items", async (c) => {
@@ -454,233 +278,309 @@ globalCatalogueRoutes.patch("/global-catalogue/items/:id", async (c) => {
   return c.json({ ok: true });
 });
 
-/**
- * Global catalogue search.
- *
- * Search across `v_effective_catalog` joined to `catalog_brand`. Supports search by generic name, brand
- * name, strength, dosage form, route and NDA registration number. Pagination, status filter and free-item
- * filter are available. Because this reads the effective catalogue, facility users will see their own
- * overrides where present and the global default otherwise.
- */
-async function handleGlobalCatalogueSearch(c: Context<AppEnv>) {
-  requireAuth(c);
-  requireStaff(c);
-  const auth = c.get("auth")!;
-
-  const query = parseQuery(c, globalCatalogueQuerySchema);
-  const q = query.q ?? "";
-  const limit = query.limit ?? 25;
-  const offset = query.offset ?? 0;
-  const status = query.status ?? "all";
-  const isFree = query.isFreeItem ? query.isFreeItem === "true" : null;
-
-  const result = await withStaffActor(c, async (tx) => {
-    const activeTenantId = auth.activeTenant?.id ?? null;
-    await setCatalogueTenantContext(tx, activeTenantId);
-
-    const rows = await tx`
-      select
-        cat.id,
-        cat.scope,
-        cat.facility_id,
-        vic.level,
-        vic.type,
-        cat.code,
-        vic.generic_name,
-        cb.brand_name,
-        cat.manufacturer,
-        cb.manufacturer_name,
-        cat.dosage_form,
-        vic.dosage_form_name,
-        cat.strength,
-        vic.strength_name,
-        cat.route,
-        vic.route_name,
-        vic.pack_presentation,
-        vic.price,
-        vic.selling_price,
-        vic.pricing_basis,
-        vic.active,
-        cat.created_at,
-        cat.updated_at,
-        cver.created_at as version_created_at,
-        cb.nda_reg_no,
-        cb.nda_status,
-        cb.nda_registration_date,
-        (vic.pricing_basis = 'Free (GoU/donor)')::boolean as is_free_item
-      from v_effective_catalog vic
-      join catalog_item cat on cat.id = vic.catalog_item_id
-      left join lateral (
-        select cb.brand_name, cb.manufacturer_name, cb.nda_reg_no, cb.nda_status, cb.nda_registration_date
-        from catalog_brand cb
-        where cb.catalog_item_id = cat.id
-        order by cb.created_at
-        limit 1
-      ) cb on true
-      left join catalog_version cver on cver.catalog_item_id = cat.id
-     where true
-       ${status === "active" ? tx`and vic.active` : tx``}
-       ${status === "inactive" ? tx`and not vic.active` : tx``}
-       ${status === "expired" ? tx`and vic.active and vic.effective_to is not null and vic.effective_to < current_date` : tx``}
-       ${q ? tx`and (
-          vic.generic_name ilike ${`%${escapeLike(q)}%`}
-          or cb.brand_name ilike ${`%${escapeLike(q)}%`}
-          or vic.strength_name ilike ${`%${escapeLike(q)}%`}
-          or vic.dosage_form_name ilike ${`%${escapeLike(q)}%`}
-          or vic.route_name ilike ${`%${escapeLike(q)}%`}
-          or cat.nda_reg_no ilike ${`%${escapeLike(q)}%`}
-        )` : tx``}
-       ${query.level ? tx`and vic.level = ${query.level}` : tx``}
-       ${query.type ? tx`and vic.type = ${query.type}` : tx``}
-       ${isFree !== null ? tx`and vic.pricing_basis = ${isFree ? 'Free (GoU/donor)' : null}` : tx``}
-     order by vic.active desc nulls last, vic.generic_name, cat.code
-     limit ${limit} offset ${offset}
-    `;
-    const totalRows = await tx`
-      select count(*)::int as total
-        from v_effective_catalog vic
-       join catalog_item cat on cat.id = vic.catalog_item_id
-      where true
-        ${status === "active" ? tx`and vic.active` : tx``}
-        ${status === "inactive" ? tx`and not vic.active` : tx``}
-        ${status === "expired" ? tx`and vic.active and vic.effective_to is not null and vic.effective_to < current_date` : tx``}
-        ${q ? tx`and (
-          vic.generic_name ilike ${`%${escapeLike(q)}%`}
-          or vic.brand_name ilike ${`%${escapeLike(q)}%`}
-          or vic.strength_name ilike ${`%${escapeLike(q)}%`}
-          or vic.dosage_form_name ilike ${`%${escapeLike(q)}%`}
-          or vic.route_name ilike ${`%${escapeLike(q)}%`}
-        )` : tx``}
-    `;
-    const total = Number(totalRows[0]?.total ?? 0);
-    return {
-      rows: rows.map(mapCatalogueRow),
-      total,
-    };
-  });
-
-  return c.json({
-    items: result.rows,
-    total: result.total,
-    limit,
-    offset,
-    q: query.q ?? null,
-    catalogueNotice: "Catalogue entries are regulatory medicine identity and reference data, not approved billing prices. Free items (Free (GoU/donor)) must never be charged to a patient. NDA registration data is shown only where a verified source supplies it.",
-    brandNdaNote: "Brand-level NDA registration information is joined from catalog_brand and reflects the latest loaded NDA record for the brand; it is null where no NDA extract has been loaded.",
-  });
-}
+// ------------------------------------------------------------------ effective catalogue (every tenant)
 
 /**
- * Single catalogue item by code.
+ * Global catalogue browse, search and tenant prices.
  *
- * Returns the effective catalogue row for a single item (global default or facility override) together with
- * brand-level NDA information. Returns 404 if no item is found for the calling tenant.
+ * These routes read `v_effective_catalog_price` (migration 199): one row per item code, holding the
+ * global default unless the calling tenant has its own price. The price source is reported on every
+ * row: `price_list` (the tenant's published price list), `facility` (the tenant's own catalogue
+ * price) or `global` (the shared default). GLOBAL rows are read-only reference data for every
+ * tenant; a tenant's own rows are visible to and writable by that tenant only, which the database
+ * enforces through RLS on `catalog_item` independently of these handlers.
+ *
+ * Catalogue identity is not regulatory approval: NDA registration data is shown only where a
+ * verified register extract was loaded. Items priced `Free (GoU/donor)` must never be charged.
  */
-async function handleGlobalCatalogueItem(c: Context<AppEnv>) {
-  requireAuth(c);
-  requireStaff(c);
-  const auth = c.get("auth")!;
-  const code = z.string().trim().max(50).parse(c.req.param("code"));
+const CATALOGUE_NOTICE = "Catalogue entries are medicine, supply and service reference data. A price marked global is the indicative default; a facility's own price replaces it for that facility only. Items that still need pricing cannot be billed until a price is set. NDA registration data is shown only where a verified register extract supplies it.";
 
-  const result = await withStaffActor(c, async (tx) => {
-    const activeTenantId = auth.activeTenant?.id ?? null;
-    await setCatalogueTenantContext(tx, activeTenantId);
+const catalogueTypeSchema = z.enum(["MEDICINE", "SERVICE", "SUPPLY"]);
 
-    const rows = await tx`
-      select
-        cat.id,
-        cat.scope,
-        cat.facility_id,
-        vic.level,
-        vic.type,
-        cat.code,
-        vic.generic_name,
-        cb.brand_name,
-        cat.manufacturer,
-        cb.manufacturer_name,
-        cat.dosage_form,
-        vic.dosage_form_name,
-        cat.strength,
-        vic.strength_name,
-        cat.route,
-        vic.route_name,
-        vic.pack_presentation,
-        vic.price,
-        vic.selling_price,
-        vic.pricing_basis,
-        vic.active,
-        cat.created_at,
-        cat.updated_at,
-        cver.created_at as version_created_at,
-        cb.nda_reg_no,
-        cb.nda_status,
-        cb.nda_registration_date,
-        (vic.pricing_basis = 'Free (GoU/donor)')::boolean as is_free_item
-      from v_effective_catalog vic
-      join catalog_item cat on cat.id = vic.catalog_item_id
-      left join lateral (
-        select cb.brand_name, cb.manufacturer_name, cb.nda_reg_no, cb.nda_status, cb.nda_registration_date
-        from catalog_brand cb
-        where cb.catalog_item_id = cat.id
-        order by cb.created_at
-        limit 1
-      ) cb on true
-      left join catalog_version cver on cver.catalog_item_id = cat.id
-     where cat.code = ${code}
-       ${tx`and (
-          vic.generic_name ilike ${`%${escapeLike(code)}%`}
-          or cb.brand_name ilike ${`%${escapeLike(code)}%`}
-          or vic.strength_name ilike ${`%${escapeLike(code)}%`}
-          or cat.nda_reg_no ilike ${`%${escapeLike(code)}%`}
-        )`}
-    `;
-    if (!rows[0]) throw new NotFoundError("Catalogue item not found");
-    return rows.map(mapCatalogueRow);
-  });
+const catalogueQuerySchema = z.object({
+  q: z.string().trim().max(120).optional(),
+  type: z.string().trim().toUpperCase().pipe(catalogueTypeSchema).optional(),
+  category: z.string().trim().max(120).optional(),
+  level: z.string().trim().max(50).optional(),
+  priceSource: z.enum(["global", "facility", "price_list"]).optional(),
+  needsPricing: z.enum(["true", "false"]).optional(),
+  isFreeItem: z.enum(["true", "false"]).optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+  offset: z.coerce.number().int().min(0).max(100_000).optional(),
+});
 
-  return c.json({
-    items: result,
-    catalogueNotice: "Catalogue entries are regulatory medicine identity and reference data, not approved billing prices. Free items (Free (GoU/donor)) must never be charged to a patient. NDA registration data is shown only where a verified source supplies it.",
-    brandNdaNote: "Brand-level NDA registration information is joined from catalog_brand and reflects the latest loaded NDA record for the brand; it is null where no NDA extract has been loaded.",
-  });
+const itemCodeSchema = z.string().trim().min(2).max(50);
+
+const facilityPriceInput = z.object({
+  price: z.number().finite().min(0).max(99_999_999),
+  reason: z.string().trim().max(500).optional(),
+});
+
+export const catalogueItemSchema = z.object({
+  code: z.string(),
+  name: z.string(),
+  type: catalogueTypeSchema,
+  category: z.string().nullable(),
+  dosageForm: z.string().nullable(),
+  strength: z.string().nullable(),
+  route: z.string().nullable(),
+  unit: z.string().nullable(),
+  minLevel: z.string().nullable(),
+  ven: z.string().nullable(),
+  controlled: z.boolean(),
+  price: z.number(),
+  globalPrice: z.number().nullable(),
+  currency: z.literal("UGX"),
+  priceSource: z.enum(["global", "facility", "price_list"]),
+  needsPricing: z.boolean(),
+  pricingBasis: z.string(),
+  isFreeItem: z.boolean(),
+  ndaStatus: z.string().nullable(),
+  brandName: z.string().nullable(),
+  manufacturer: z.string().nullable(),
+  ndaRegNo: z.string().nullable(),
+  updatedAt: z.string().nullable(),
+});
+export type CatalogueItem = z.infer<typeof catalogueItemSchema>;
+
+function escapeLike(q: string): string {
+  return q.replace(/[%_\\]/g, (m) => `\\${m}`);
 }
 
-function mapCatalogueRow(r: Record<string, unknown>): z.infer<typeof globalCatalogueSearchItemSchema> {
-  const toIso = (v: unknown) => (v instanceof Date ? v.toISOString() : String(v ?? ""));
+function textOrNull(value: unknown): string | null {
+  return value == null || value === "" ? null : String(value);
+}
+
+function mapCatalogueItem(r: Record<string, unknown>): CatalogueItem {
   return {
-    scope: r.scope as "GLOBAL" | "FACILITY",
-    facilityId: r.facility_id instanceof Date ? null : (r.facility_id ? String(r.facility_id) : null),
-    level: r.level instanceof Date ? null : (r.level ? String(r.level) : null),
-    type: r.type instanceof Date ? null : (r.type ? String(r.type) : null),
-    code: r.code instanceof Date ? null : (r.code ? String(r.code) : null),
-    genericName: r.generic_name instanceof Date ? null : (r.generic_name ? String(r.generic_name) : null),
-    brandName: r.brand_name instanceof Date ? null : (r.brand_name ? String(r.brand_name) : null),
-    manufacturer: r.manufacturer instanceof Date ? null : (r.manufacturer ? String(r.manufacturer) : null),
-    manufacturerName: r.manufacturer_name instanceof Date ? null : (r.manufacturer_name ? String(r.manufacturer_name) : null),
-    dosageForm: r.dosage_form instanceof Date ? null : (r.dosage_form ? String(r.dosage_form) : null),
-    dosageFormName: r.dosage_form_name instanceof Date ? null : (r.dosage_form_name ? String(r.dosage_form_name) : null),
-    strength: r.strength instanceof Date ? null : (r.strength ? String(r.strength) : null),
-    strengthName: r.strength_name instanceof Date ? null : (r.strength_name ? String(r.strength_name) : null),
-    route: r.route instanceof Date ? null : (r.route ? String(r.route) : null),
-    routeName: r.route_name instanceof Date ? null : (r.route_name ? String(r.route_name) : null),
-    packPresentation: r.pack_presentation instanceof Date ? null : (r.pack_presentation ? String(r.pack_presentation) : null),
-    price: r.price instanceof Date ? null : (r.price != null ? Number(r.price) : null),
-    sellingPrice: r.selling_price instanceof Date ? null : (r.selling_price != null ? Number(r.selling_price) : null),
-    pricingBasis: r.pricing_basis instanceof Date ? null : (r.pricing_basis ? String(r.pricing_basis) : null),
-    isFreeItem: Boolean(r.is_free_item),
-    ndaRegNo: r.nda_reg_no instanceof Date ? null : (r.nda_reg_no ? String(r.nda_reg_no) : null),
-    ndaStatus: r.nda_status instanceof Date ? null : (r.nda_status ? String(r.nda_status) : null),
-    ndaRegistrationDate: r.nda_registration_date instanceof Date ? null : (r.nda_registration_date ? String(r.nda_registration_date) : null),
-    active: Boolean(r.active),
-    createdAt: toIso(r.created_at),
-    updatedAt: toIso(r.updated_at),
-    versionCreatedAt: toIso(r.version_created_at),
+    code: String(r.itemCode),
+    name: String(r.name),
+    type: catalogueTypeSchema.parse(String(r.itemType)),
+    category: textOrNull(r.category),
+    dosageForm: textOrNull(r.dosageForm),
+    strength: textOrNull(r.strength),
+    route: textOrNull(r.route),
+    unit: textOrNull(r.dispensingUnit),
+    minLevel: textOrNull(r.minLevel),
+    ven: textOrNull(r.ven),
+    controlled: Boolean(r.controlled),
+    price: Number(r.effectivePrice ?? 0),
+    globalPrice: r.globalPrice == null ? null : Number(r.globalPrice),
+    currency: "UGX",
+    priceSource: r.priceSource as CatalogueItem["priceSource"],
+    needsPricing: Boolean(r.needsPricing),
+    pricingBasis: String(r.pricingBasis ?? "Market"),
+    isFreeItem: r.pricingBasis === "Free (GoU/donor)",
+    ndaStatus: textOrNull(r.ndaStatus),
+    brandName: textOrNull(r.brandName),
+    manufacturer: textOrNull(r.manufacturer),
+    ndaRegNo: textOrNull(r.ndaRegNo),
+    updatedAt: r.updatedAt instanceof Date ? r.updatedAt.toISOString() : textOrNull(r.updatedAt),
   };
 }
 
-function escapeLike(q: string): string {
-  return q.replace(/[%_\\]/g, (m) => ({ '%': '\\%', '_': '\\_', '\\': '\\\\' }[m] ?? `\\${m}`));
+/** The catalogue is tenant-relative: without an active facility only GLOBAL rows are visible. */
+async function setCatalogueTenant(tx: Tx, tenantId: string | null): Promise<void> {
+  await tx`select set_config('app.tenant_id', ${tenantId ?? ""}, true)`;
 }
+
+type CatalogueQuery = z.infer<typeof catalogueQuerySchema> & { code?: string };
+
+function catalogueFilters(tx: Tx, query: CatalogueQuery) {
+  const term = query.q ? `%${escapeLike(query.q)}%` : null;
+  return tx`
+    v.is_active
+    ${query.code ? tx`and v.item_code = ${query.code}` : tx``}
+    ${query.type ? tx`and v.item_type = ${query.type}::catalog_type` : tx``}
+    ${query.category ? tx`and v.category = ${query.category}` : tx``}
+    ${query.level ? tx`and v.min_level = ${query.level}` : tx``}
+    ${query.priceSource ? tx`and v.price_source = ${query.priceSource}` : tx``}
+    ${query.needsPricing ? tx`and v.needs_pricing = ${query.needsPricing === "true"}` : tx``}
+    ${query.isFreeItem ? tx`and (v.pricing_basis = 'Free (GoU/donor)') = ${query.isFreeItem === "true"}` : tx``}
+    ${term ? tx`and (v.name ilike ${term} or v.item_code ilike ${term} or coalesce(v.category, '') ilike ${term}
+                     or coalesce(v.strength, '') ilike ${term}
+                     or exists (select 1 from catalog_brand b where b.catalog_item_id = v.id
+                                 and (b.brand_name ilike ${term} or coalesce(b.nda_reg_no, '') ilike ${term})))` : tx``}
+  `;
+}
+
+async function queryCatalogue(tx: Tx, query: CatalogueQuery, limit: number, offset: number) {
+  const rows = await tx`
+    select v.id, v.item_type, v.item_code, v.name, v.category, v.dosage_form, v.strength, v.route,
+           v.dispensing_unit, v.min_level, v.ven, v.controlled, v.pricing_basis, v.nda_status,
+           v.global_price, v.effective_price, v.price_source, v.needs_pricing, v.updated_at,
+           b.brand_name, b.manufacturer, b.nda_reg_no
+      from v_effective_catalog_price v
+      left join lateral (
+        select cb.brand_name, cb.manufacturer, cb.nda_reg_no
+          from catalog_brand cb
+         where cb.catalog_item_id = v.id
+         order by cb.brand_name
+         limit 1
+      ) b on true
+     where ${catalogueFilters(tx, query)}
+     order by v.name, v.item_code
+     limit ${limit} offset ${offset}
+  `;
+  const totals = await tx`select count(*)::int as total from v_effective_catalog_price v where ${catalogueFilters(tx, query)}`;
+  return { items: rows.map(mapCatalogueItem), total: Number(totals[0]?.total ?? 0) };
+}
+
+async function handleCatalogueSearch(c: Context<AppEnv>) {
+  requireStaff(c);
+  const query = parseQuery(c, catalogueQuerySchema);
+  const limit = query.limit ?? 25;
+  const offset = query.offset ?? 0;
+  const tenantId = c.get("auth")?.activeTenant?.id ?? null;
+  const result = await withStaffActor(c, async (tx) => {
+    await setCatalogueTenant(tx, tenantId);
+    return queryCatalogue(tx, query, limit, offset);
+  });
+  return c.json({ ...result, limit, offset, q: query.q ?? null, catalogueNotice: CATALOGUE_NOTICE });
+}
+
+globalCatalogueRoutes.get("/global-catalogue", handleCatalogueSearch);
+globalCatalogueRoutes.get("/global-catalogue/search", handleCatalogueSearch);
+
+/** Categories and item counts, for the catalogue filters. */
+globalCatalogueRoutes.get("/global-catalogue/categories", async (c) => {
+  requireStaff(c);
+  const type = parseQuery(c, z.object({ type: z.string().trim().toUpperCase().pipe(catalogueTypeSchema).optional() })).type;
+  const tenantId = c.get("auth")?.activeTenant?.id ?? null;
+  const categories = await withStaffActor(c, async (tx) => {
+    await setCatalogueTenant(tx, tenantId);
+    return tx`
+      select v.item_type as type, v.category, count(*)::int as count
+        from v_effective_catalog_price v
+       where v.is_active ${type ? tx`and v.item_type = ${type}::catalog_type` : tx``}
+       group by v.item_type, v.category
+       order by v.item_type, v.category
+    `;
+  });
+  return c.json({ categories });
+});
+
+/**
+ * Effective prices for several codes at once (e.g. a cart). Codes this tenant cannot see or that are
+ * inactive are listed in `missing`. A row with needsPricing has no price anywhere and must not be sold.
+ */
+globalCatalogueRoutes.get("/global-catalogue/prices", async (c) => {
+  requireStaff(c);
+  const raw = parseQuery(c, z.object({ codes: z.string().trim().min(2).max(4000) })).codes;
+  const codes = [...new Set(raw.split(",").map((code) => code.trim()).filter(Boolean))];
+  if (codes.length > 100) throw new ValidationError("Ask for at most 100 codes at a time");
+  for (const code of codes) itemCodeSchema.parse(code);
+  const tenantId = c.get("auth")?.activeTenant?.id ?? null;
+  const items = await withStaffActor(c, async (tx) => {
+    await setCatalogueTenant(tx, tenantId);
+    const rows = await tx`
+      select v.id, v.item_type, v.item_code, v.name, v.category, v.dosage_form, v.strength, v.route,
+             v.dispensing_unit, v.min_level, v.ven, v.controlled, v.pricing_basis, v.nda_status,
+             v.global_price, v.effective_price, v.price_source, v.needs_pricing, v.updated_at,
+             null as brand_name, null as manufacturer, null as nda_reg_no
+        from v_effective_catalog_price v
+       where v.is_active and v.item_code = any(${codes})
+    `;
+    return rows.map(mapCatalogueItem);
+  });
+  const found = new Set(items.map((item) => item.code));
+  return c.json({ items, missing: codes.filter((code) => !found.has(code)) });
+});
+
+globalCatalogueRoutes.get("/global-catalogue/items/:code", async (c) => {
+  requireStaff(c);
+  const code = itemCodeSchema.parse(c.req.param("code"));
+  const tenantId = c.get("auth")?.activeTenant?.id ?? null;
+  const result = await withStaffActor(c, async (tx) => {
+    await setCatalogueTenant(tx, tenantId);
+    const found = await queryCatalogue(tx, { code }, 1, 0);
+    if (!found.items[0]) throw new NotFoundError("Catalogue item not found");
+    return found.items[0];
+  });
+  return c.json({ item: result, catalogueNotice: CATALOGUE_NOTICE });
+});
+
+/**
+ * Set this facility's own price for a catalogue item. The facility gets its own row for the code
+ * (copied from the global row) carrying its price; the global row and every other facility are
+ * untouched. Free (GoU/donor) items cannot be given a price.
+ */
+globalCatalogueRoutes.put("/global-catalogue/items/:code/facility-price", async (c) => {
+  requirePriceWriter(c, "facility_prices.update");
+  const code = itemCodeSchema.parse(c.req.param("code"));
+  const body = await parseJson(c, facilityPriceInput);
+  assertMoney(body.price, "UGX");
+  const tenantId = c.get("auth")!.activeTenant!.id;
+  const item = await withStaffActor(c, async (tx) => {
+    await setCatalogueTenant(tx, tenantId);
+    const global = await requireRows(await tx`
+      select id, pricing_basis, selling_price from catalog_item
+       where scope = 'GLOBAL' and item_code = ${code} and is_active
+    `, "Catalogue item not found");
+    if (global.pricingBasis === "Free (GoU/donor)" && body.price !== 0) {
+      throw new ValidationError("This item is supplied free (GoU/donor) and cannot be charged");
+    }
+    const existing = await tx`
+      select id, selling_price from catalog_item where scope = 'FACILITY' and facility_id = ${tenantId} and item_code = ${code}
+    `;
+    if (existing[0]) {
+      await tx`
+        update catalog_item
+           set selling_price = ${body.price}, price_override = true, needs_pricing = false, is_active = true, updated_at = now()
+         where id = ${existing[0].id as string}
+      `;
+    } else {
+      await tx`
+        insert into catalog_item (scope, facility_id, item_type, item_code, name, category, dosage_form, strength, route,
+                                  dispensing_unit, pack_presentation, min_level, ven, legal_status, controlled, storage,
+                                  dispensing_info, pricing_basis, unit_cost, markup_pct, selling_price, price_override,
+                                  nda_status, needs_pricing, is_active, catalog_version_id)
+        select 'FACILITY', ${tenantId}, item_type, item_code, name, category, dosage_form, strength, route,
+               dispensing_unit, pack_presentation, min_level, ven, legal_status, controlled, storage,
+               dispensing_info, pricing_basis, unit_cost, markup_pct, ${body.price}, true,
+               nda_status, false, true, catalog_version_id
+          from catalog_item where id = ${global.id as string}
+      `;
+    }
+    await writeAudit(tx, c.get("deps").config, requestAudit(c, "price.catalogue.facility_override", {
+      resourceType: "CatalogueItem",
+      resourceId: String(global.id),
+      metadata: {
+        code,
+        price: body.price,
+        previousPrice: Number(existing[0]?.sellingPrice ?? global.sellingPrice),
+        globalPrice: Number(global.sellingPrice),
+        currency: "UGX",
+        reason: body.reason ?? null,
+      },
+    }));
+    return (await queryCatalogue(tx, { code }, 1, 0)).items[0]!;
+  });
+  return c.json({ ok: true, item });
+});
+
+/** Drop this facility's own price so the item falls back to the global default again. */
+globalCatalogueRoutes.delete("/global-catalogue/items/:code/facility-price", async (c) => {
+  requirePriceWriter(c, "facility_prices.update");
+  const code = itemCodeSchema.parse(c.req.param("code"));
+  const tenantId = c.get("auth")!.activeTenant!.id;
+  const item = await withStaffActor(c, async (tx) => {
+    await setCatalogueTenant(tx, tenantId);
+    const removed = await tx`
+      delete from catalog_item
+       where scope = 'FACILITY' and facility_id = ${tenantId} and item_code = ${code}
+      returning id, selling_price
+    `;
+    if (!removed[0]) throw new NotFoundError("This facility has no price of its own for that item");
+    await writeAudit(tx, c.get("deps").config, requestAudit(c, "price.catalogue.facility_override_removed", {
+      resourceType: "CatalogueItem",
+      resourceId: String(removed[0].id),
+      metadata: { code, removedPrice: Number(removed[0].sellingPrice), currency: "UGX" },
+    }));
+    return (await queryCatalogue(tx, { code }, 1, 0)).items[0] ?? null;
+  });
+  return c.json({ ok: true, item });
+});
 
 // ------------------------------------------------------------------ price lists (facility)
 
@@ -845,114 +745,6 @@ globalCatalogueRoutes.get("/global-catalogue/lists/:id", async (c) => {
     availableActions: availablePriceListActions(status),
     editable: priceListIsEditable(status),
   });
-});
-
-/**
- * Global catalogue browse/search.
- *
- * Reads `v_effective_catalog` joined to `catalog_brand` for brand-level NDA information. The effective
- * catalogue is the union of GLOBAL rows and the calling facility's own FACILITY rows (facility copy-wins).
- * A facility user will therefore see the global default for any item they have not overridden, and their
- * own overrides for items they have. Other facilities' private FACILITY rows are excluded by the database
- * RLS policies when `app.facility_id`/`app.tenant_id` are set.
- *
- * Because they belong to another facility, FACILITY rows that belong to a different tenant are excluded by
- * database RLS, not by application filtering. We assert that in the tests.
- */
-globalCatalogueRoutes.get("/global-catalogue", async (c) => {
-  requireAuth(c);
-  requireStaff(c);
-  const auth = c.get("auth")!;
-
-  const query = parseQuery(c, globalCatalogueQuerySchema);
-  const limit = query.limit ?? 25;
-  const offset = query.offset ?? 0;
-  const status = query.status ?? "all";
-  const isFree = query.isFreeItem ? query.isFreeItem === "true" : null;
-
-  const result = await withStaffActor(c, async (tx) => {
-    const activeTenantId = auth.activeTenant?.id ?? null;
-    await setCatalogueTenantContext(tx, activeTenantId);
-
-    const rows = await tx`
-      select
-        cat.id,
-        cat.scope,
-        cat.facility_id,
-        vic.level,
-        vic.type,
-        cat.code,
-        vic.generic_name,
-        cb.brand_name,
-        cat.manufacturer,
-        cb.manufacturer_name,
-        cat.dosage_form,
-        vic.dosage_form_name,
-        cat.strength,
-        vic.strength_name,
-        cat.route,
-        vic.route_name,
-        vic.pack_presentation,
-        vic.price,
-        vic.selling_price,
-        vic.pricing_basis,
-        vic.active,
-        cat.created_at,
-        cat.updated_at,
-        cver.created_at as version_created_at,
-        cb.nda_reg_no,
-        cb.nda_status,
-        cb.nda_registration_date,
-        (vic.pricing_basis = 'Free (GoU/donor)')::boolean as is_free_item
-      from v_effective_catalog vic
-      join catalog_item cat on cat.id = vic.catalog_item_id
-      left join lateral (
-        select cb.brand_name, cb.manufacturer_name, cb.nda_reg_no, cb.nda_status, cb.nda_registration_date
-        from catalog_brand cb
-        where cb.catalog_item_id = cat.id
-        order by cb.created_at
-        limit 1
-      ) cb on true
-      left join catalog_version cver on cver.catalog_item_id = cat.id
-     where true
-       ${status === "active" ? tx`and vic.active` : tx``}
-       ${status === "inactive" ? tx`and not vic.active` : tx``}
-       ${status === "expired" ? tx`and vic.active and vic.effective_to is not null and vic.effective_to < current_date` : tx``}
-       ${query.category ? tx`and vic.generic_name ilike ${`%${escapeLike(query.category)}%`} or vic.brand_name ilike ${`%${escapeLike(query.category)}%`}` : tx``}
-       ${isFree !== null ? tx`and vic.pricing_basis = ${isFree ? 'Free (GoU/donor)' : null}` : tx``}
-     order by cat.created_at desc
-     limit ${limit} offset ${offset}
-    `;
-    const totalRows = await tx`
-      select count(*)::int as total
-        from v_effective_catalog vic
-       join catalog_item cat on cat.id = vic.catalog_item_id
-      where true
-        ${status === "active" ? tx`and vic.active` : tx``}
-        ${status === "inactive" ? tx`and not vic.active` : tx``}
-        ${status === "expired" ? tx`and vic.active and vic.effective_to is not null and vic.effective_to < current_date` : tx``}
-    `;
-    const total = Number(totalRows[0]?.total ?? 0);
-    const rowsMapped = rows.map(mapCatalogueRow);
-    return { rows: rowsMapped, total };
-  });
-
-  return c.json({
-    items: result.rows,
-    total: result.total,
-    limit,
-    offset,
-    catalogueNotice: "Catalogue entries are regulatory medicine identity and reference data, not approved billing prices. Free items (Free (GoU/donor)) must never be charged to a patient. NDA registration data is shown only where a verified source supplies it.",
-    brandNdaNote: "Brand-level NDA registration information is joined from catalog_brand and reflects the latest loaded NDA record for the brand; it is null where no NDA extract has been loaded.",
-  });
-});
-
-globalCatalogueRoutes.get("/global-catalogue/search", async (c) => {
-  return handleGlobalCatalogueSearch(c);
-});
-
-globalCatalogueRoutes.get("/global-catalogue/items/:code", async (c) => {
-  return handleGlobalCatalogueItem(c);
 });
 
 globalCatalogueRoutes.post("/global-catalogue/lists/:id", async (c) => {

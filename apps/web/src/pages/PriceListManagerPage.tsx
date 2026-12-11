@@ -11,6 +11,7 @@ import { formatDate, formatDateTime, formatMoney, todayInput } from "../lib/form
 import { useAction } from "../lib/useAction";
 import { useQuery } from "../lib/useQuery";
 import { MedicineDropdown, type MedicineSelection } from "../components/medicine-dropdown/MedicineDropdown";
+import { CataloguePricesCard } from "../components/catalogue-prices/CataloguePricesCard";
 
 interface PriceListRow {
   id: string;
@@ -154,6 +155,8 @@ export function PriceListManagerPage() {
         )}
       </Card>
 
+      <CataloguePricesCard canManage={lists.data?.canManage ?? false} />
+
       {selected ? (
         <ListDetail
           key={selected}
@@ -269,7 +272,7 @@ function ListDetail({ id, canManage, onChanged }: { id: string; canManage: boole
         method: "POST",
         body: {
           masterPriceCode: selection.code,
-          price: Number(price || selection.basePrice || 0),
+          price: Number(price || selection.effectivePrice || selection.basePrice || 0),
           currency: selection.currency ?? undefined,
         },
       });
@@ -379,7 +382,7 @@ function ListDetail({ id, canManage, onChanged }: { id: string; canManage: boole
               placeholder="Search the global catalogue"
               onSelect={(medicine) => {
                 setSelection(medicine);
-                setPrice(medicine ? String(Number(medicine.basePrice ?? 0)) : "");
+                setPrice(medicine ? String(Number(medicine.effectivePrice ?? medicine.basePrice ?? 0)) : "");
               }}
             />
             {selection ? (

@@ -21,8 +21,13 @@ beforeAll(async () => {
   await migrationSql.begin(async (tx) => {
     await tx`
       insert into catalog_version (version, is_current, notes)
-      values ('MVR-UG-2026.11.0', true, 'Synthetic test version')
-      on conflict (version) do update set is_current = true
+      values ('MVR-UG-2026.11.0', false, 'Synthetic test version')
+      on conflict (version) do nothing
+    `;
+    // Keep whichever version is current (the seeded global list, migration 200); only fill a gap.
+    await tx`
+      update catalog_version set is_current = true
+       where version = 'MVR-UG-2026.11.0' and not exists (select 1 from catalog_version where is_current)
     `;
     await tx`
       insert into tenants (id, name, slug, facility_type, city, country, email,
