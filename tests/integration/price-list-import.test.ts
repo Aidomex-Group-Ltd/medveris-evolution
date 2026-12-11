@@ -85,6 +85,19 @@ async function importNewList(code: string) {
   return done.import;
 }
 
+/**
+ * master_prices is FORCE RLS and its write policy needs a platform operator, which the migration
+ * role is not on CI or hosted databases. Like migration 200, write as the table owner: lift FORCE
+ * inside one transaction and restore it before commit.
+ */
+async function asMasterPricesOwner(work: (tx: typeof migrationSql) => Promise<unknown>) {
+  await migrationSql.begin(async (tx) => {
+    await tx`alter table master_prices no force row level security`;
+    await work(tx as unknown as typeof migrationSql);
+    await tx`alter table master_prices force row level security`;
+  });
+}
+
 beforeAll(async () => {
   admin = await h.login("admin@medveris.local");
   finance = await h.login("finance@medveris.local");
@@ -95,10 +108,10 @@ beforeAll(async () => {
     insert into catalog_item (scope, item_type, item_code, name, category, dispensing_unit, pricing_basis, selling_price, needs_pricing)
     values ('GLOBAL', 'SERVICE', ${globalCode}, ${`Synthetic consultation ${run}`}, 'Consultation', 'Per visit', 'Market', 20000, false)
   `;
-  await migrationSql`
+  await asMasterPricesOwner((tx) => tx`
     insert into master_prices (code, name, category, base_price, currency, created_by)
     values (${globalCode}, ${`Synthetic consultation ${run}`}, 'Consultation', 20000, 'UGX', ${adminUserId})
-  `;
+  `);
 });
 
 afterAll(async () => {
@@ -108,7 +121,7 @@ afterAll(async () => {
       await h.call(admin, `/api/v1/global-catalogue/lists/${id}/transition`, { method: "POST", body: JSON.stringify({ action: "archive" }) });
     }
   }
-  await migrationSql`delete from master_prices where code = ${globalCode}`.catch(() => undefined);
+  await asMasterPricesOwner((tx) => tx`delete from master_prices where code = ${globalCode}`).catch(() => undefined);
   await migrationSql`delete from catalog_item where item_code = ${globalCode}`;
   await migrationSql.end({ timeout: 5 });
   await h.sql.end({ timeout: 5 });
