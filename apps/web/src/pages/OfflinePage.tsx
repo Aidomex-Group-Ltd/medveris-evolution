@@ -58,6 +58,9 @@ export function OfflinePage() {
     const down = () => setOnline(false);
     window.addEventListener("online", up);
     window.addEventListener("offline", down);
+    // The first render read navigator.onLine before these listeners existed: re-read it so a change in
+    // between (the connection dropping as the page opens) is not lost and the badge never shows "Online" offline.
+    setOnline(navigator.onLine);
     return () => { stop(); window.removeEventListener("online", up); window.removeEventListener("offline", down); };
   }, [reload]);
 
