@@ -88,9 +88,10 @@ describe("bill lines", () => {
     `);
     expect(linked).toHaveLength(1);
     await migrationSql`delete from catalog_item where id = ${itemId}`;
-    const [line] = await asFinance((tx) => tx`
+    const rows = await asFinance<Array<{ catalogItemId: string | null; quantity: string; unitPrice: string; amount: string }>>((tx) => tx`
       select catalog_item_id, quantity, unit_price, amount from invoice_items where invoice_id = ${invoiceId}
     `);
+    const line = rows[0]!;
     expect(line).toMatchObject({ catalogItemId: null });
     expect(Number(line.amount)).toBe(3000);
     expect(Number(line.unitPrice)).toBe(1500);
