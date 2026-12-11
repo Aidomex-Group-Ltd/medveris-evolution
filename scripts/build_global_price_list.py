@@ -6,6 +6,8 @@ Sources (copies under catalogues/sources/):
     medicine and health-supply identity, level of care and VEN class. It carries no prices.
   * Medveris_Hospital_Procedure_Price_List.xlsx: 2017 Uganda Medical/Dental Association fee
     guideline ranges (min-max UGX) for consultations, procedures and imaging.
+  * Optional --tariff (default catalogues/sources/reference_facility_tariff_2026.csv): a facility
+    master price list (code, department, name, unit, unit_price, status) with current UGX prices.
   * Optional --nda-json: output of nda_register_to_json.py run on the NDA "National Drug Register -
     Human Medicines" PDF. Adds brand and NDA registration records to matching medicines.
 
@@ -18,7 +20,11 @@ Outputs (catalogues/seed/):
 Pricing rules, stated so a reviewer can check every number:
   * Procedures: midpoint of the 2017 range x --adjustment-factor, rounded to the nearest 500 UGX.
     The min and max are kept alongside so the range stays visible.
-  * Medicines and supplies: no public price source exists, so the price is 0 and the row is marked
+  * Tariff rows (--tariff): the tariff's UGX price; a "5,000 - 7,000" range becomes its midpoint,
+    rounded to 500 UGX, with the range kept. A tariff row that strictly matches one existing item
+    (same name, dosage form and strength) prices that item if it has no price yet, instead of adding
+    a second row; every other tariff row becomes a new item, appended so existing codes never move.
+  * Medicines and supplies with no tariff price: the price is 0 and the row is marked
     needs_pricing / "Verify Price". A facility sets its own price before it can bill the item.
 Nothing is invented: rows missing from a source are not created and no NDA data is inferred.
 
@@ -50,6 +56,8 @@ SOURCES = ROOT / "catalogues" / "sources"
 SEED = ROOT / "catalogues" / "seed"
 EML_PDF = SOURCES / "Uganda-Essential-Medicines-Health-Supplies-List-2023.pdf"
 PROCEDURES_XLSX = SOURCES / "Medveris_Hospital_Procedure_Price_List.xlsx"
+TARIFF_CSV = SOURCES / "reference_facility_tariff_2026.csv"
+TARIFF_SOURCE = "Reference facility tariff 2026"
 
 # Level-of-care order, lowest first. HC4E/RRE (eye-unit variants) map to their base level.
 # GH (General Hospital) is an alias of H; UBTS items are held by the Uganda Blood Transfusion Service.
@@ -63,11 +71,11 @@ TEST_MENU_PAGES = range(71, 81)
 
 # Department tabs, in the order and with the code prefixes of a facility master price list.
 DEPARTMENTS = [
-    ("PHM", "Pharmaceuticals", "Essential medicines (EMHSLU 2023, Section A)"),
-    ("CON", "Medical Consumables", "General and specialist health supplies (EMHSLU 2023, Sections B-C)"),
-    ("LAB", "Laboratory Tests", "Laboratory test menu by level of care (EMHSLU 2023, Section D, Table 1)"),
+    ("PHM", "Pharmaceuticals", "Essential medicines (EMHSLU 2023, Section A); reference facility tariff 2026"),
+    ("CON", "Medical Consumables", "General and specialist health supplies (EMHSLU 2023, Sections B-C); reference facility tariff 2026"),
+    ("LAB", "Laboratory Tests", "Laboratory test menu by level of care (EMHSLU 2023, Section D, Table 1); reference facility tariff 2026"),
     ("LSP", "Laboratory Supplies", "Laboratory reagents and consumables (EMHSLU 2023, Section D)"),
-    ("SRV", "Clinical & Procedures", "Consultations, procedures and imaging (UMA/UDA fee guidelines 2017)"),
+    ("SRV", "Clinical & Procedures", "Consultations, procedures and imaging (UMA/UDA fee guidelines 2017); reference facility tariff 2026"),
 ]
 ITEM_TYPE = {"PHM": "MEDICINE", "CON": "SUPPLY", "LAB": "SERVICE", "LSP": "SUPPLY", "SRV": "SERVICE"}
 
@@ -276,6 +284,89 @@ def dedupe(items: list[Item], report: list[str]) -> list[Item]:
     return out
 
 
+# Dosage-form words in tariff descriptions, mapped to a form class comparable with EMHSLU dosage forms.
+FORM_WORDS = [
+    ("injection", r"\b(inj|injection|infusion|vial|amp|ampoule)\b"),
+    ("oral-solid", r"\b(tabs?|tablets?|caps?|capsules?)\b"),
+    ("oral-liquid", r"\b(syrup|suspension|susp|mixture|oral solution)\b"),
+    ("drops", r"\b(drops?)\b"),
+    ("topical", r"\b(cream|ointment|gel|lotion)\b"),
+    ("suppository", r"\b(suppositor(y|ies)|pessar(y|ies))\b"),
+]
+STRENGTH_RE = re.compile(r"(\d+(?:\.\d+)?)\s*(mg|mcg|g|ml|iu|%)\b", re.I)
+TARIFF_PREFIX = {"PHM": ["PHM"], "CON": ["CON", "LSP"], "LAB": ["LAB"], "SRV": ["SRV"]}
+
+
+def form_class(text: str) -> str:
+    low = text.lower()
+    if "powder for injection" in low:
+        return "injection"
+    for name, pattern in FORM_WORDS:
+        if re.search(pattern, low):
+            return name
+    return ""
+
+
+def tariff_base_name(text: str) -> str:
+    low = STRENGTH_RE.sub(" ", text.lower())
+    for _, pattern in FORM_WORDS:
+        low = re.sub(pattern, " ", low)
+    return norm(re.sub(r"\b(per|test|scan|eye|ear|nasal)\b", " ", low))
+
+
+def tariff_price(raw: str) -> tuple[int, int | None, int | None]:
+    values = [int(v.replace(",", "")) for v in re.findall(r"\d[\d,]*", raw or "")]
+    if not values:
+        return 0, None, None
+    if len(values) == 1:
+        return values[0], None, None
+    lo, hi = min(values), max(values)
+    return round_500((lo + hi) / 2), lo, hi
+
+
+def merge_tariff(items: list[Item], tariff_path: Path, report: list[str]) -> list[Item]:
+    by_name: dict[tuple[str, str], list[Item]] = {}
+    for item in items:
+        by_name.setdefault((item.prefix, norm(item.name)), []).append(item)
+    added: list[Item] = []
+    priced = kept = 0
+    for row in csv.DictReader(tariff_path.open(encoding="utf-8")):
+        prefix = row["tariff_code"].split("-")[0]
+        name = clean(row["name"])
+        price, lo, hi = tariff_price(row["unit_price"])
+        status = "Verify Price" if (row.get("status") or "").strip().lower().startswith("verify") or not price else "Active"
+        strength_match = STRENGTH_RE.search(name)
+        strength = norm(strength_match.group(0)) if strength_match else ""
+        form = form_class(name)
+        candidates = [i for p in TARIFF_PREFIX[prefix] for i in by_name.get((p, tariff_base_name(name)), [])]
+        if form:
+            candidates = [i for i in candidates if form_class(i.dosage_form) in ("", form)]
+        if strength:
+            candidates = [i for i in candidates if norm(i.strength) == strength]
+        elif any(i.strength for i in candidates):
+            candidates = []  # no strength on the tariff line: never guess which strength it prices
+        if len(candidates) == 1:
+            target = candidates[0]
+            if target.price == 0 and price:
+                target.price, target.price_min, target.price_max, target.status = price, lo, hi, status
+                target.source = f"{target.source}; price: {TARIFF_SOURCE}"
+                target.source_ref = f"{target.source_ref}; tariff {row['tariff_code']}"
+                priced += 1
+            else:
+                kept += 1
+            report.append(f"tariff matched: {row['tariff_code']} {name} -> {target.prefix} {target.name} {target.strength}".rstrip())
+            continue
+        item = Item(
+            prefix=prefix, category=row["department"], subcategory="", name=name, unit=clean(row["unit"]),
+            price=price, price_min=lo, price_max=hi, status=status,
+            source=TARIFF_SOURCE, source_ref=f"tariff {row['tariff_code']}",
+        )
+        item.key = (prefix, norm(name), "tariff")
+        added.append(item)
+    report.append(f"tariff: {len(added)} new items, {priced} existing items priced, {kept} matches kept their existing price")
+    return items + added
+
+
 def assign_codes(items: list[Item]) -> None:
     counters: dict[str, int] = {}
     for item in items:
@@ -394,7 +485,8 @@ def write_xlsx(items: list[Item], path: Path, factor: float) -> None:
     summary.append(["Notes"]); summary[summary.max_row][0].font = Font(bold=True)
     for note in (
         f"Procedure prices are the midpoint of the 2017 UMA/UDA guideline range x {factor:.2f}, rounded to 500 UGX.",
-        "Medicines and supplies have no public price source: they are listed at 0 with status 'Verify Price' until a facility sets its price.",
+        "Tariff items carry a current facility tariff price (ranges become their midpoint, rounded to 500 UGX).",
+        "Medicines and supplies with no tariff price are listed at 0 with status 'Verify Price' until a facility sets its price.",
         "Items are de-duplicated on name, dosage form and strength/specification. No NDA registration data is inferred.",
     ):
         summary.append([note])
@@ -412,12 +504,15 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--eml", type=Path, default=EML_PDF)
     ap.add_argument("--procedures", type=Path, default=PROCEDURES_XLSX)
+    ap.add_argument("--tariff", type=Path, default=TARIFF_CSV, help="facility tariff CSV; pass an empty value to skip")
     ap.add_argument("--nda-json", type=Path)
     ap.add_argument("--adjustment-factor", type=float, default=1.0)
     ap.add_argument("--out", type=Path, default=SEED)
     a = ap.parse_args()
     report: list[str] = []
     items = dedupe(eml_items(a.eml, report) + procedure_items(a.procedures, a.adjustment_factor), report)
+    if a.tariff and str(a.tariff) and a.tariff.is_file():
+        items = dedupe(merge_tariff(items, a.tariff, report), report)
     assign_codes(items)
     a.out.mkdir(parents=True, exist_ok=True)
     write_csv(items, a.out / "medveris_global_price_list.csv")

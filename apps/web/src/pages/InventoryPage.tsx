@@ -3,6 +3,7 @@ import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, LoadingState
 import { api } from "../lib/api";
 import { useAction } from "../lib/useAction";
 import { useQuery } from "../lib/useQuery";
+import { StockImportCard } from "../components/inventory/StockImportCard";
 
 type Tab = "stock" | "catalogue" | "requisitions" | "transfers" | "counts" | "assets" | "reports";
 
@@ -59,7 +60,7 @@ export function InventoryPage() {
         { value: "reports", label: "Reports" },
       ]} />
       {tab === "stock" ? <StockWorkspace enabled={can("inventory.stock.read")} canReceive={can("inventory.stock.receive")} canIssue={can("inventory.stock.issue")} orgScope={orgScope} /> : null}
-      {tab === "catalogue" ? <CatalogueWorkspace canManage={can("inventory.catalogue.manage")} /> : null}
+      {tab === "catalogue" ? <CatalogueWorkspace canManage={can("inventory.catalogue.manage")} canReceive={can("inventory.stock.receive")} /> : null}
       {tab === "requisitions" ? <RequisitionsWorkspace canRead={can("inventory.stock.read")} canApprove={can("inventory.stock.receive") && roles.some((role) => ["facility_admin", "pharmacist"].includes(role))} /> : null}
       {tab === "transfers" ? <TransfersWorkspace canManage={can("inventory.transfer.manage")} canReceive={can("inventory.stock.receive")} /> : null}
       {tab === "counts" ? <CountsWorkspace canManage={can("inventory.count.manage")} canApprove={can("inventory.stock.adjust") && roles.some((role) => APPROVER_ROLES.includes(role))} /> : null}
@@ -153,7 +154,7 @@ function StockWorkspace({ enabled, canReceive, canIssue, orgScope }: { enabled: 
   );
 }
 
-function CatalogueWorkspace({ canManage }: { canManage: boolean }) {
+function CatalogueWorkspace({ canManage, canReceive }: { canManage: boolean; canReceive: boolean }) {
   const items = useQuery<{ items: Item[] }>("/inventory/items");
   const action = useAction();
   const [form, setForm] = useState({ itemCode: "", name: "", category: "", classification: "consumable", baseUnit: "piece", criticality: "standard", unitCost: "0", currency: "UGX", lotTracked: false, expiryTracked: false });
@@ -180,6 +181,7 @@ function CatalogueWorkspace({ canManage }: { canManage: boolean }) {
     <div className="mv-stack">
       {action.error ? <ErrorState message={action.error} /> : null}
       {action.message ? <Notice tone="success">{action.message}</Notice> : null}
+      {canManage ? <StockImportCard canReceive={canReceive} onImported={items.reload} /> : null}
       {canManage ? (
         <Card title="Add catalogue item" description="Items are never hard-deleted; discontinuation preserves ledger history.">
           <form className="mv-stack" onSubmit={createItem}>

@@ -2459,6 +2459,36 @@ export const inventoryItemSchema = z.object({
   units: z.array(inventoryItemUnitSchema).min(1),
 });
 
+/** One row of a bulk stock-item import: a global catalogue code, or a facility's own item. */
+export const inventoryImportRowSchema = z.object({
+  catalogueCode: z.string().trim().max(50).optional().or(z.literal("")),
+  itemCode: z.string().trim().max(80).optional().or(z.literal("")),
+  name: z.string().trim().max(300).optional().or(z.literal("")),
+  category: z.string().trim().max(120).optional().or(z.literal("")),
+  classification: z.enum(["consumable","medicine","reusable","returnable"]).optional(),
+  baseUnit: z.string().trim().max(40).optional().or(z.literal("")),
+  strength: z.string().trim().max(120).optional().or(z.literal("")),
+  form: z.string().trim().max(120).optional().or(z.literal("")),
+  sellingPrice: z.number().min(0).max(1000000000).optional().nullable(),
+  unitCost: z.number().min(0).max(1000000000).optional().nullable(),
+  openingQuantity: z.number().min(0).max(100000000).optional().nullable(),
+});
+
+/** Bulk stock-item import: the whole global catalogue (filtered), or uploaded rows. */
+export const inventoryImportSchema = z.object({
+  source: z.enum(["catalogue","rows"]),
+  catalogue: z.object({
+    types: z.array(z.enum(["MEDICINE","SUPPLY"])).min(1).default(["MEDICINE","SUPPLY"]),
+    category: z.string().trim().max(120).optional().or(z.literal("")),
+    pricedOnly: z.boolean().default(false),
+  }).optional(),
+  rows: z.array(inventoryImportRowSchema).max(5000).optional(),
+  /** Where opening quantities are received; required when any row has one. */
+  locationId: uuidSchema.optional().nullable(),
+  reason: z.string().trim().min(5).max(2000).default("Opening stock from bulk import"),
+  dryRun: z.boolean().default(false),
+});
+
 export const inventoryItemUpdateSchema = z.object({
   name: z.string().trim().min(2).max(300).optional(),
   description: z.string().trim().max(4000).optional().or(z.literal("")),

@@ -8,6 +8,7 @@ import {
   inventoryCountDecisionSchema,
   inventoryCountSchema,
   inventoryIssueSchema,
+  inventoryImportSchema,
   inventoryItemSchema,
   inventoryItemUpdateSchema,
   inventoryLocationSchema,
@@ -439,6 +440,196 @@ inventoryRoutes.post("/inventory/items", async (c) => {
     await writeOutbox(tx, { tenantId: auth.activeTenant!.id, eventType: "inventory.item.created", aggregateId: id, payload: { itemCode: body.itemCode } });
   });
   return c.json({ ok: true, item: { id } }, 201);
+});
+
+interface ImportCandidate {
+  index: number;
+  catalogueCode: string | null;
+  itemCode: string;
+  name: string;
+  category: string;
+  classification: "consumable" | "medicine" | "reusable" | "returnable";
+  baseUnit: string;
+  strength: string;
+  form: string;
+  sellingPrice: number;
+  unitCost: number;
+  openingQuantity: number;
+}
+
+interface CatalogueImportRow {
+  itemCode: string;
+  name: string;
+  itemType: string;
+  category: string | null;
+  dosageForm: string | null;
+  strength: string | null;
+  dispensingUnit: string | null;
+  effectivePrice: string | number | null;
+  needsPricing: boolean;
+}
+
+/** Route of administration for a medicine record, from its dosage form. */
+function routeForForm(form: string): string {
+  const f = form.toLowerCase();
+  if (/inject|infusion|vial|ampoule/.test(f)) return "injection";
+  if (/tablet|capsule|syrup|suspension|oral|mixture|sachet|powder for oral/.test(f)) return "oral";
+  if (/cream|ointment|gel|lotion|eye|ear|nasal|drop/.test(f)) return "topical";
+  if (/suppositor|pessar/.test(f)) return "rectal or vaginal";
+  if (/inhal/.test(f)) return "inhalation";
+  return "as labelled";
+}
+
+/** Base unit for a stock item: the catalogue's dispensing unit, else its dosage form, else "unit". */
+function baseUnitFor(unit: string | null, form: string | null): string {
+  const value = (unit || form || "unit").trim();
+  return value.slice(0, 40) || "unit";
+}
+
+function chunks<T>(rows: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < rows.length; i += size) out.push(rows.slice(i, i + size));
+  return out;
+}
+
+/**
+ * Bulk-create stock items from the global catalogue or from uploaded rows, optionally receiving an
+ * opening quantity for each new item. Items the facility already holds (same item code or catalogue
+ * code) are skipped, never duplicated. All rows are validated first: one bad row writes nothing.
+ */
+inventoryRoutes.post("/inventory/items/import", async (c) => {
+  requireStaff(c);
+  requirePermission(c, "inventory.catalogue.manage");
+  const auth = c.get("auth")!;
+  const tenantId = auth.activeTenant!.id;
+  const body = await parseJson(c, inventoryImportSchema);
+  if (body.source === "rows" && !body.rows?.length) throw new ValidationError("Add at least one row to import");
+  const result = await withStaffActor(c, async (tx) => {
+    await tx`select set_config('app.tenant_id', ${tenantId}, true)`;
+    const errors: { row: number; message: string }[] = [];
+    let requested: { index: number; row: NonNullable<typeof body.rows>[number] }[] = [];
+    if (body.source === "catalogue") {
+      const filter = body.catalogue ?? { types: ["MEDICINE", "SUPPLY"] as ("MEDICINE" | "SUPPLY")[], category: "", pricedOnly: false };
+      const codes = await tx<{ itemCode: string }[]>`
+        select item_code from v_effective_catalog_price
+         where is_active and item_type::text in ${tx(filter.types)}
+           ${filter.category ? tx`and category = ${filter.category}` : tx``}
+           ${filter.pricedOnly ? tx`and not needs_pricing` : tx``}
+         order by item_type, category, name
+      `;
+      requested = codes.map((row, index) => ({ index, row: { catalogueCode: row.itemCode } }));
+    } else {
+      requested = (body.rows ?? []).map((row, index) => ({ index, row }));
+    }
+
+    const codes = [...new Set(requested.map(({ row }) => row.catalogueCode?.trim()).filter((code): code is string => Boolean(code)))];
+    const catalogue = new Map<string, CatalogueImportRow>();
+    for (const part of chunks(codes, 1000)) {
+      const rows = await tx<CatalogueImportRow[]>`
+        select item_code, name, item_type::text as item_type, category, dosage_form, strength, dispensing_unit,
+               effective_price, needs_pricing
+          from v_effective_catalog_price
+         where is_active and item_code in ${tx(part)}
+      `;
+      for (const row of rows) catalogue.set(row.itemCode, row);
+    }
+
+    const candidates: ImportCandidate[] = [];
+    for (const { index, row } of requested) {
+      const code = row.catalogueCode?.trim() || null;
+      const entry = code ? catalogue.get(code) : undefined;
+      if (code && !entry) { errors.push({ row: index + 1, message: `Catalogue code ${code} was not found` }); continue; }
+      if (entry && entry.itemType === "SERVICE") { errors.push({ row: index + 1, message: `${code} is a service, not a stock item` }); continue; }
+      const name = row.name?.trim() || entry?.name || "";
+      const itemCode = row.itemCode?.trim() || code || "";
+      const category = row.category?.trim() || entry?.category || "";
+      if (itemCode.length < 2) { errors.push({ row: index + 1, message: "An item code or catalogue code is required" }); continue; }
+      if (name.length < 2) { errors.push({ row: index + 1, message: "A name is required" }); continue; }
+      if (!category) { errors.push({ row: index + 1, message: "A category is required" }); continue; }
+      const form = row.form?.trim() || entry?.dosageForm || "";
+      const classification = row.classification ?? (entry?.itemType === "MEDICINE" ? "medicine" : "consumable");
+      const catalogPrice = entry && !entry.needsPricing ? Number(entry.effectivePrice ?? 0) : 0;
+      const openingQuantity = Number(row.openingQuantity ?? 0);
+      if (openingQuantity > 0 && !body.locationId) { errors.push({ row: index + 1, message: "Choose a location to receive opening quantities" }); continue; }
+      candidates.push({
+        index, catalogueCode: code, itemCode: itemCode.slice(0, 80), name: name.slice(0, 300), category: category.slice(0, 120),
+        classification, baseUnit: row.baseUnit?.trim() || baseUnitFor(entry?.dispensingUnit ?? null, form),
+        strength: row.strength?.trim() || entry?.strength || "", form,
+        sellingPrice: row.sellingPrice ?? catalogPrice, unitCost: row.unitCost ?? 0, openingQuantity,
+      });
+    }
+
+    const existing = await tx<{ itemCode: string; catalogueCode: string | null }[]>`
+      select item_code, catalogue_code from inventory_items where tenant_id = ${tenantId}
+    `;
+    const held = new Set<string>();
+    for (const row of existing) {
+      held.add(row.itemCode.toLowerCase());
+      if (row.catalogueCode) held.add(row.catalogueCode.toLowerCase());
+    }
+    const toCreate: ImportCandidate[] = [];
+    let skipped = 0;
+    for (const candidate of candidates) {
+      const keys = [candidate.itemCode.toLowerCase(), candidate.catalogueCode?.toLowerCase()].filter((key): key is string => Boolean(key));
+      if (keys.some((key) => held.has(key))) { skipped += 1; continue; }
+      keys.forEach((key) => held.add(key));
+      toCreate.push(candidate);
+    }
+    const withStock = toCreate.filter((row) => row.openingQuantity > 0);
+    if (withStock.length) {
+      requirePermission(c, "inventory.stock.receive");
+      await locationRow(tx, tenantId, body.locationId!);
+      await assertLocationInScope(tx, c, body.locationId!);
+    }
+    const summary = {
+      requested: requested.length, toCreate: toCreate.length, skippedExisting: skipped,
+      withOpeningStock: withStock.length, unpriced: toCreate.filter((row) => row.sellingPrice === 0).length,
+      errors: errors.slice(0, 200), errorCount: errors.length,
+    };
+    if (body.dryRun || errors.length) return { ...summary, created: 0, dryRun: body.dryRun };
+
+    const items = toCreate.map((row) => ({ ...row, id: crypto.randomUUID(), medicineId: row.classification === "medicine" ? crypto.randomUUID() : null }));
+    for (const part of chunks(items.filter((row) => row.medicineId), 500)) {
+      await tx`insert into medicines ${tx(part.map((row) => ({
+        id: row.medicineId, tenant_id: tenantId, name: row.name, strength: row.strength, form: row.form || "unspecified",
+        route: routeForForm(row.form), code_system: row.catalogueCode ? "medveris-catalogue" : null,
+        code: row.catalogueCode, created_by: auth.user.id,
+      })))}`;
+    }
+    for (const part of chunks(items, 500)) {
+      await tx`insert into inventory_items ${tx(part.map((row) => ({
+        id: row.id, tenant_id: tenantId, item_code: row.itemCode, name: row.name, category: row.category,
+        classification: row.classification, base_unit: row.baseUnit, medicine_id: row.medicineId,
+        lot_tracked: false, serial_tracked: false, expiry_tracked: false, criticality: "standard",
+        unit_cost: row.unitCost, currency: "UGX", strength: row.strength || null, form: row.form || null,
+        generic_name: row.classification === "medicine" ? row.name : null, selling_price: row.sellingPrice,
+        catalogue_code: row.catalogueCode, tax_rate: 0, prescription_only: false, dispensing_scope: "unverified",
+        created_by: auth.user.id,
+      })))}`;
+      await tx`insert into inventory_item_units ${tx(part.map((row) => ({
+        id: crypto.randomUUID(), tenant_id: tenantId, item_id: row.id, unit: row.baseUnit, conversion_factor: 1,
+        is_base: true, purchasing_unit: true, issuing_unit: true,
+      })))}`;
+    }
+    for (const row of items.filter((item) => item.openingQuantity > 0)) {
+      await postMovement(tx, tenantId, auth.user.id, {
+        itemId: row.id, destinationLocationId: body.locationId!, quantity: row.openingQuantity, unit: row.baseUnit,
+        movementType: "receipt", reason: body.reason, referenceType: "bulk-import", idempotencyKey: `import:${row.id}`,
+      });
+    }
+    await writeAudit(tx, c.get("deps").config, requestAudit(c, "inventory.items.import", {
+      resourceType: "InventoryItem", resourceId: items[0]?.id ?? tenantId,
+      metadata: { source: body.source, created: items.length, skippedExisting: skipped, withOpeningStock: withStock.length, locationId: body.locationId ?? null },
+    }));
+    if (items.length) {
+      await writeOutbox(tx, { tenantId, eventType: "inventory.items.imported", aggregateId: items[0]!.id, payload: { created: items.length } });
+    }
+    return { ...summary, created: items.length, dryRun: false };
+  });
+  if (result.errorCount && !result.dryRun) {
+    throw new ValidationError(`${result.errorCount} row(s) could not be imported; nothing was saved`, result);
+  }
+  return c.json({ ok: true, ...result }, result.created ? 201 : 200);
 });
 
 inventoryRoutes.patch("/inventory/items/:id", async (c) => {

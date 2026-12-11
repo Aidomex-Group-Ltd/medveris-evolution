@@ -1,0 +1,361 @@
+tariff_code,department,name,unit,unit_price,status
+PHM-001,Pharmaceuticals,Abgenta eye drop,Bottle / Drop,6000,Active
+PHM-002,Pharmaceuticals,Abnal nasal drop,Bottle / Drop,4000,Active
+PHM-003,Pharmaceuticals,Acedic acid,Bottle / Unit,40000,Active
+PHM-004,Pharmaceuticals,Action 650mg tabs,Per Tablet,300,Active
+PHM-005,Pharmaceuticals,Acyclovir tabs 200mg,Per Tablet,400,Active
+PHM-006,Pharmaceuticals,Adrenaline inj 1mg/ml,Per Ampoule / Vial,10000,Active
+PHM-007,Pharmaceuticals,Albendazole tabs 400mg,Per Tablet / Dose,2000,Active
+PHM-008,Pharmaceuticals,Albendazole syp 10ml,Per Bottle (10ml),"5,000 - 7,000",Verify Price
+PHM-009,Pharmaceuticals,Amitriptyline 25mg,Per Tablet,500,Active
+PHM-010,Pharmaceuticals,Amlodac tabs 5mg,Per Tablet,1000,Active
+PHM-011,Pharmaceuticals,Amoxicillin caps 250mg,Per Capsule,500,Active
+PHM-012,Pharmaceuticals,Amoxiclav 500mg,Per Tablet,3000,Active
+PHM-013,Pharmaceuticals,Amoxiclav - denk tabs 500/62.5mg,Per Tablet,5000,Active
+PHM-014,Pharmaceuticals,Ampicillin 500mg inj,Per Vial,7000,Active
+PHM-015,Pharmaceuticals,Ampicillin sodium 500mg inj,Per Vial,7000,Active
+PHM-016,Pharmaceuticals,Ampicillin caps 500mg,Per Strip / Dose,6000,Active
+PHM-017,Pharmaceuticals,Ampicillin caps 250mg,Per Strip / Dose,4000,Active
+PHM-018,Pharmaceuticals,Ampiclox caps 500mg,Per Strip / Dose,6000,Active
+PHM-019,Pharmaceuticals,Ampiclox inj,Per Vial,8000,Active
+PHM-020,Pharmaceuticals,Ampiclox syrup,Per Bottle,8500,Active
+PHM-021,Pharmaceuticals,Anti-rabies inj,Per Dose / Vial,80000,Active
+PHM-022,Pharmaceuticals,Apflu syp 100ml,Per Bottle (100ml),10000,Active
+PHM-023,Pharmaceuticals,Apidone syp 125ml,Per Bottle (125ml),35000,Active
+PHM-024,Pharmaceuticals,Artefan tabs 20/120mg,Per Dose / Pack,6000,Active
+PHM-025,Pharmaceuticals,Artefan 20/120mg tabs 6s,Pack of 6 Tabs,3000,Active
+PHM-026,Pharmaceuticals,Artefan 20/120mg tabs 24s,Pack of 24 Tabs,10000,Active
+PHM-027,Pharmaceuticals,Artemether inj 80mg adult,Per Ampoule,8000,Active
+PHM-028,Pharmaceuticals,Artesunate 120mg inj,Per Vial,20000,Active
+PHM-029,Pharmaceuticals,Artesunate 60mg inj,Per Vial,12000,Active
+PHM-030,Pharmaceuticals,Artesunate 30mg inj,Per Vial,10000,Active
+PHM-031,Pharmaceuticals,Ascoril syp 100mls,Per Bottle (100ml),10000,Active
+PHM-032,Pharmaceuticals,Ascoril syp 200mls,Per Bottle (200ml),20000,Active
+PHM-033,Pharmaceuticals,Atorva tabs 20mg,Per Strip / Pack,15000,Active
+PHM-034,Pharmaceuticals,Atropine inj 50mg/5ml,Per Ampoule / Vial,10000,Active
+PHM-035,Pharmaceuticals,Augmentin tabs 625mg,Per Tablet,6500,Active
+PHM-036,Pharmaceuticals,Augmentin syp 228mg,Per Bottle,35000,Active
+PHM-037,Pharmaceuticals,Avamys nasal spray,Per Spray Bottle,35000,Active
+PHM-038,Pharmaceuticals,Azithro tabs (Zocin),Per Pack / Dose,10000,Active
+PHM-039,Pharmaceuticals,Azithro tabs 500mg India,Per Pack / Strip,5000,Active
+PHM-040,Pharmaceuticals,Azithro tabs Zaha,Per Pack / Strip,7000,Active
+PHM-041,Pharmaceuticals,BBC spray,Per Spray Bottle,38000,Active
+PHM-042,Pharmaceuticals,Benzathine 2.4mega inj,Per Vial,15000,Active
+PHM-043,Pharmaceuticals,Benzathine inj 4.8mega inj,Per Vial,30000,Active
+PHM-044,Pharmaceuticals,Benzyl penicillin inj,Per Vial,5000,Active
+PHM-045,Pharmaceuticals,Betaderm N-cream 15gm,Per Tube (15g),8000,Active
+PHM-046,Pharmaceuticals,Betaderm cream 15g,Per Tube (15g),7000,Active
+PHM-047,Pharmaceuticals,Betapyn tabs 515mg,Per Tablet,1500,Active
+PHM-048,Pharmaceuticals,Bisacodyl tabs 5mg,Per Tablet,300,Active
+PHM-049,Pharmaceuticals,Bro-zedex syp 100ml,Per Bottle (100ml),10000,Active
+PHM-050,Pharmaceuticals,Chloramphenicol ear drop,Per Bottle / Drop,10000,Active
+PHM-051,Pharmaceuticals,Chloramphenicol caps 250mg,Per Capsule,500,Active
+PHM-052,Pharmaceuticals,Cipro IV 100ml,Per Bottle (100ml),15000,Active
+PHM-053,Pharmaceuticals,Cipro tabs 500mg,Per Tablet,500,Active
+PHM-054,Pharmaceuticals,Ciprodenk 500mg tabs,Per Tablet / Strip,5000,Active
+PHM-055,Pharmaceuticals,Clarithromycin tabs 500mg (Clarie),Per Tablet,5000,Active
+PHM-056,Pharmaceuticals,Clarithromycin tabs 500mg (Acem),Per Tablet,4000,Active
+PHM-057,Pharmaceuticals,Clavulin 625mg,Per Tablet,4000,Active
+PHM-058,Pharmaceuticals,Clavulin syp 156mg/5ml,Per Bottle,30000,Active
+PHM-059,Pharmaceuticals,Clomid tabs UK,Per Tablet / Strip,5000,Active
+PHM-060,Pharmaceuticals,Clotri tabs 480mg,Per Tablet,400,Active
+PHM-061,Pharmaceuticals,Clotrimazole cream 15mg,Per Tube (15g),8000,Active
+PHM-062,Pharmaceuticals,Clotrimazole pessaries,Per Pessary / Pack,2000,Active
+PHM-063,Pharmaceuticals,Cloxacillin inj,Per Vial,10000,Active
+PHM-064,Pharmaceuticals,Cloxacillin caps 250mg,Per Capsule,500,Active
+PHM-065,Pharmaceuticals,Coartem tabs 20mg/120mg,Per Pack / Dose,12000,Active
+PHM-066,Pharmaceuticals,Cold cap syp 100ml,Per Bottle (100ml),10000,Active
+PHM-067,Pharmaceuticals,Coldease caps,Per Capsule,500,Active
+PHM-068,Pharmaceuticals,Cotrimazole pessaries,Per Pessary / Pack,2000,Active
+PHM-069,Pharmaceuticals,Cotrimoxazole suspension,Per Bottle,10000,Active
+PHM-070,Pharmaceuticals,Caf caps 250mg,Per Capsule,500,Active
+PHM-071,Pharmaceuticals,Caf eye drop,Per Bottle / Drop,8000,Active
+PHM-072,Pharmaceuticals,Calamine lotion bottles,Per Bottle,7500,Active
+PHM-073,Pharmaceuticals,Calcium lactate 300mg,Per Tablet,400,Active
+PHM-074,Pharmaceuticals,Calcivita caps,Per Capsule / Strip,2000,Active
+PHM-075,Pharmaceuticals,Candiderm cream,Per Tube,8500,Active
+PHM-076,Pharmaceuticals,Funbact cream,Per Tube,10000,Active
+PHM-077,Pharmaceuticals,Carvedilol 6.25mg,Per Tablet,1000,Active
+PHM-078,Pharmaceuticals,Cef inj 1gm Cadila,Per Vial,10000,Active
+PHM-079,Pharmaceuticals,Cefalexin 250mg syp,Per Bottle,10000,Active
+PHM-080,Pharmaceuticals,Cefalexin caps 250mg,Per Capsule,500,Active
+PHM-081,Pharmaceuticals,Cefixime 400mg (Mixil) caps,Per Capsule,8000,Active
+PHM-082,Pharmaceuticals,Cefixime 400mg,Per Capsule / Tablet,4500,Active
+PHM-083,Pharmaceuticals,Cefixime caps 200mg,Per Capsule,4000,Active
+PHM-084,Pharmaceuticals,Cefixime tabs 200mg,Per Tablet,4000,Active
+PHM-085,Pharmaceuticals,Cetamol syp 60ml,Per Bottle (60ml),10000,Active
+PHM-086,Pharmaceuticals,Cetirizine tabs 10mg,Per Tablet,400,Active
+PHM-087,Pharmaceuticals,Charcoal tabs 0.25mg,Per Tablet,1000,Active
+PHM-088,Pharmaceuticals,Chloramphenicol inj 1g,Per Vial,10000,Active
+PHM-089,Pharmaceuticals,Cough linctus 200ml,Per Bottle (200ml),10000,Active
+PHM-090,Pharmaceuticals,D50 (Dextrose 50%),Per Bottle / Vial,15000,Active
+PHM-091,Pharmaceuticals,Deep heat,Per Tube,15000,Active
+PHM-092,Pharmaceuticals,Dexona inj,Per Vial / Ampoule,10000,Active
+PHM-093,Pharmaceuticals,Dexona eye drop,Per Bottle / Drop,10000,Active
+PHM-094,Pharmaceuticals,Dexona tabs 0.5mg,Per Tablet,400,Active
+PHM-095,Pharmaceuticals,Dextrose IV 5%,Per Bottle (500ml),10000,Active
+PHM-096,Pharmaceuticals,Dextrose 50%,Per Bottle / Vial,10000,Active
+PHM-097,Pharmaceuticals,Diazepam inj,Per Ampoule,10000,Active
+PHM-098,Pharmaceuticals,Diclo 25mg/ml IM,Per Ampoule,10000,Active
+PHM-099,Pharmaceuticals,Diclo day gel,Per Tube,10000,Active
+PHM-100,Pharmaceuticals,Diclo suppo 25mg,Per Suppository / Pack,5000,Active
+PHM-101,Pharmaceuticals,Diclo tabs 50mg,Per Tablet,400,Active
+PHM-102,Pharmaceuticals,Diflame gel (Diclofenac gel),Per Tube,10000,Active
+PHM-103,Pharmaceuticals,Doxycycline caps 100mg,Per Capsule,200,Active
+PHM-104,Pharmaceuticals,Dress up cream 30g,Per Tube (30g),10000,Active
+PHM-105,Pharmaceuticals,Dress V gel,Per Tube,25000,Active
+PHM-106,Pharmaceuticals,Duo-cotexin tabs 40/320mg,Per Dose / Pack,30000,Active
+PHM-107,Pharmaceuticals,Duphaston 10mg,Per Tablet,5000,Active
+PHM-108,Pharmaceuticals,Duramox caps 500mg,Per Capsule,1000,Active
+PHM-109,Pharmaceuticals,Duramox syp 125mg,Per Bottle,15000,Active
+PHM-110,Pharmaceuticals,Dynapar inj,Per Ampoule,10000,Active
+PHM-111,Pharmaceuticals,Ecorin tabs 75mg,Per Tablet,500,Active
+PHM-112,Pharmaceuticals,Enemax solution 120ml,Per Bottle (120ml),40000,Active
+PHM-113,Pharmaceuticals,Epicephin 1g inj,Per Vial,30000,Active
+PHM-114,Pharmaceuticals,Epicephin 2g inj,Per Vial,50000,Active
+PHM-115,Pharmaceuticals,Erythro tabs 250mg,Per Tablet,500,Active
+PHM-116,Pharmaceuticals,Esoz tabs 20mg,Per Tablet,3500,Active
+PHM-117,Pharmaceuticals,Fansidar tabs 525mg,Per Dose (3 Tabs),4000,Active
+PHM-118,Pharmaceuticals,Fefol tabs 150mg,Per Tablet / Capsule,500,Active
+PHM-119,Pharmaceuticals,Feroglobin syp 200ml,Per Bottle (200ml),5000,Active
+PHM-120,Pharmaceuticals,Ferrous sulphate tabs 200mg,Per Tablet,500,Active
+PHM-121,Pharmaceuticals,Fluconazole caps 200mg,Per Capsule,2000,Active
+PHM-122,Pharmaceuticals,Folic acid tabs 5mg,Per Tablet,500,Active
+PHM-123,Pharmaceuticals,Forcan tabs 200mg,Per Tablet,200,Active
+PHM-124,Pharmaceuticals,Furosemide 40mg tabs,Per Tablet,500,Active
+PHM-125,Pharmaceuticals,Furosemide inj 10mg/2ml,Per Ampoule,15000,Active
+PHM-126,Pharmaceuticals,Fungoal cream,Per Tube,10000,Active
+PHM-127,Pharmaceuticals,Genta 80mg IV,Per Ampoule,15000,Active
+PHM-128,Pharmaceuticals,Genta eye drop,Per Bottle / Drop,10000,Active
+PHM-129,Pharmaceuticals,Gentian violet,Per Bottle,10000,Active
+PHM-130,Pharmaceuticals,Glevo tabs 500mg,Per Tablet,5000,Active
+PHM-131,Pharmaceuticals,Glevo IV,Per Bottle,20000,Active
+PHM-132,Pharmaceuticals,Gofen,Per Capsule / Strip,3000,Active
+PHM-133,Pharmaceuticals,Gramocef syp 50mg,Per Bottle,35000,Active
+PHM-134,Pharmaceuticals,Griseofulvin 400mg,Per Tablet,500,Active
+PHM-135,Pharmaceuticals,Grovit syp 100ml,Per Bottle (100ml),15000,Active
+PHM-136,Pharmaceuticals,Gynozol pessaries 400mg,Per Pack,30000,Active
+PHM-137,Pharmaceuticals,Haemoforte syp 250ml,Per Bottle (250ml),20000,Active
+PHM-138,Pharmaceuticals,Haemoforte syp 90ml,Per Bottle (90ml),15000,Active
+PHM-139,Pharmaceuticals,Hepatitis B vaccines,Per Dose / Vial,5000,Active
+PHM-140,Pharmaceuticals,Hydrocortisone inj,Per Vial,10000,Active
+PHM-141,Pharmaceuticals,Ibuprofen syp 60ml,Per Bottle (60ml),10000,Active
+PHM-142,Pharmaceuticals,Ibuprofen syp,Per Bottle,10000,Active
+PHM-143,Pharmaceuticals,Ibuprofen tabs 200mg,Per Strip / Dose,5000,Active
+PHM-144,Pharmaceuticals,Ibuprofen susp 60ml,Per Bottle (60ml),5000,Active
+PHM-145,Pharmaceuticals,Imodium tabs,Per Strip / Dose,5000,Active
+PHM-146,Pharmaceuticals,Indocid caps 25mg,Per Capsule,500,Active
+PHM-147,Pharmaceuticals,Injectaplan inj,Per Dose / Vial,10000,Active
+PHM-148,Pharmaceuticals,Insulin inj Mixtard,Per Vial,30000,Active
+PHM-149,Pharmaceuticals,Intamine cream,Per Tube,10000,Active
+PHM-150,Pharmaceuticals,Iodine tincture soln,Per Bottle,5000,Active
+PHM-151,Pharmaceuticals,Kapron 500mg tabs (Tranexamic acid),Per Tablet,5000,Active
+PHM-152,Pharmaceuticals,Tranexamic tabs,Per Tablet,5000,Active
+PHM-153,Pharmaceuticals,Kapron 500mg/5ml inj,Per Ampoule,25000,Active
+PHM-154,Pharmaceuticals,Kontrac 200mg tabs,Per Tablet / Pack,8000,Active
+PHM-155,Pharmaceuticals,Lactulose solution,Per Bottle,20000,Active
+PHM-156,Pharmaceuticals,Larither inj,Per Ampoule,10000,Active
+PHM-157,Pharmaceuticals,Leco denk 500mg,Per Tablet,8000,Active
+PHM-158,Pharmaceuticals,Levofloxacin 100ml IV,Per Bottle (100ml),20000,Active
+PHM-159,Pharmaceuticals,Levofloxacin tabs 500mg India,Per Tablet / Strip,5000,Active
+PHM-160,Pharmaceuticals,Lidocaine inj 2%,Per Vial,20000,Active
+PHM-161,Pharmaceuticals,Lonart DS,Per Pack / Dose,15000,Active
+PHM-162,Pharmaceuticals,Lonart forte 280mg 24s,Pack of 24 Tabs,15000,Active
+PHM-163,Pharmaceuticals,Lonart syp 60ml,Per Bottle (60ml),15000,Active
+PHM-164,Pharmaceuticals,Loperamide 2mg caps,Per Capsule,500,Active
+PHM-165,Pharmaceuticals,Lonart tabs 12s,Pack of 12 Tabs,15000,Active
+PHM-166,Pharmaceuticals,Losacar H tabs 50/12.5mg,Per Tablet,2500,Active
+PHM-167,Pharmaceuticals,Losartan potassium tabs 50mg,Per Tablet,2500,Active
+PHM-168,Pharmaceuticals,Lumartem tabs adult,Per Pack / Dose,10000,Active
+PHM-169,Pharmaceuticals,Magnesium sulphate inj,Per Vial / Ampoule,20000,Active
+PHM-170,Pharmaceuticals,Magnesium tabs 370mg,Per Tablet,500,Active
+PHM-171,Pharmaceuticals,Magnesium trisilicate syp,Per Bottle,8000,Active
+PHM-172,Pharmaceuticals,Mannitol IV,Per Bottle,15000,Active
+PHM-173,Pharmaceuticals,MCG cream,Per Tube,15000,Active
+PHM-174,Pharmaceuticals,Mebendazole 100mg tabs,Per Strip / Dose,2500,Active
+PHM-175,Pharmaceuticals,Mefenamic acid 500mg,Per Tablet / Strip,3000,Active
+PHM-176,Pharmaceuticals,Meloxicam tabs 15mg,Per Tablet,1000,Active
+PHM-177,Pharmaceuticals,Metformin denk tabs 500mg,Per Tablet,1500,Active
+PHM-178,Pharmaceuticals,Metformin denk tabs 850mg,Per Tablet,3500,Active
+PHM-179,Pharmaceuticals,Metro IV,Per Bottle (100ml),10000,Active
+PHM-180,Pharmaceuticals,Metro syp 100ml,Per Bottle (100ml),8000,Active
+PHM-181,Pharmaceuticals,Metro tabs 200mg,Per Tablet,300,Active
+PHM-182,Pharmaceuticals,Diazepam injection,Per Ampoule,8000,Active
+PHM-183,Pharmaceuticals,Mucogel syp 125ml,Per Bottle (125ml),15000,Active
+PHM-184,Pharmaceuticals,Multivitamin tabs,Per Tablet,500,Active
+PHM-185,Pharmaceuticals,Myospaz tabs,Per Tablet,3000,Active
+PHM-186,Pharmaceuticals,Myospaz tabs 750mg,Per Tablet,5000,Active
+PHM-187,Pharmaceuticals,Normal saline,Per Bottle (500ml),10000,Active
+PHM-188,Pharmaceuticals,Nat-B tabs,Per Tablet,3000,Active
+PHM-189,Pharmaceuticals,Nasal spray susp,Per Spray Bottle,10000,Active
+PHM-190,Pharmaceuticals,Neomycin cream,Per Tube,8000,Active
+PHM-191,Pharmaceuticals,Neosidar tabs,Per Dose / Pack,3500,Active
+PHM-192,Pharmaceuticals,Neuroton tabs 466mg,Per Tablet,3000,Active
+PHM-193,Pharmaceuticals,Nifelat-R tabs 10mg,Per Tablet,500,Active
+PHM-194,Pharmaceuticals,Nifelat-R tabs 20mg,Per Tablet,500,Active
+PHM-195,Pharmaceuticals,Nitrofurantoin tabs 100mg,Per Tablet,300,Active
+PHM-196,Pharmaceuticals,No-spa tabs,Per Tablet,1000,Active
+PHM-197,Pharmaceuticals,Normal saline 500ml,Per Bottle (500ml),10000,Active
+PHM-198,Pharmaceuticals,Nospa inj 40mg,Per Ampoule,15000,Active
+PHM-199,Pharmaceuticals,Nystatin pessaries,Per Pessary,1000,Active
+PHM-200,Pharmaceuticals,Nystatin syp 30ml,Per Bottle (30ml),1000,Active
+PHM-201,Pharmaceuticals,Olfen 100mg caps,Per Strip / Pack,10000,Active
+PHM-202,Pharmaceuticals,Orlistat caps,Per Strip / Pack,15000,Active
+PHM-203,Pharmaceuticals,Omeprazole 20mg tabs,Per Capsule / Tablet,500,Active
+PHM-204,Pharmaceuticals,Ondansetron 2mg/4ml,Per Ampoule,20000,Active
+PHM-205,Pharmaceuticals,ORS (Oral Rehydration Salts),Per Sachet,2000,Active
+PHM-206,Pharmaceuticals,Oxytocin inj,Per Ampoule,15000,Active
+PHM-207,Pharmaceuticals,Palaxin syp 60ml,Per Bottle (60ml),25000,Active
+PHM-208,Pharmaceuticals,Palaxin tabs,Per Pack / Dose,25000,Active
+PHM-209,Pharmaceuticals,Panadol advanced tabs 500mg,Per Tablet,600,Active
+PHM-210,Pharmaceuticals,Panadol extra tabs 500mg,Per Tablet,500,Active
+PHM-211,Pharmaceuticals,Para-denk 125 suppositories,Per Suppository / Pack,5000,Active
+PHM-212,Pharmaceuticals,Paracetamol sup 250mg,Per Suppository / Pack,5000,Active
+PHM-213,Pharmaceuticals,Paracetamol syp 125mg,Per Bottle,5000,Active
+PHM-214,Pharmaceuticals,Paracetamol syp 60ml,Per Bottle (60ml),4500,Active
+PHM-215,Pharmaceuticals,Paracetamol tabs,Per Tablet,250,Active
+PHM-216,Pharmaceuticals,Pen-V tabs 250mg,Per Tablet,500,Active
+PHM-217,Pharmaceuticals,Penegra tabs 100mg,Per Tablet,3500,Active
+PHM-218,Pharmaceuticals,Phenobarbitone tabs 30mg,Per Tablet,500,Active
+PHM-219,Pharmaceuticals,Phenytoin caps 100mg (Tophen),Per Capsule,300,Active
+PHM-220,Pharmaceuticals,Phytomenadione inj 10mg,Per Ampoule,10000,Active
+PHM-221,Pharmaceuticals,Pilplan tabs,Per Cycle / Pack,4000,Active
+PHM-222,Pharmaceuticals,Piritex syp baby 60ml,Per Bottle (60ml),8000,Active
+PHM-223,Pharmaceuticals,Piritex syp jr. 60ml,Per Bottle (60ml),8000,Active
+PHM-224,Pharmaceuticals,Piroxicam caps 250mg,Per Capsule,500,Active
+PHM-225,Pharmaceuticals,Piroxicam tabs (Cadila),Per Tablet,600,Active
+PHM-226,Pharmaceuticals,Plasil inj (Metoclopramide),Per Ampoule,10000,Active
+PHM-227,Pharmaceuticals,Postinor-2,Per Pack (2 Tabs),15000,Active
+PHM-228,Pharmaceuticals,PPF inj,Per Vial,10000,Active
+PHM-229,Pharmaceuticals,Prednisolone tabs 5mg,Per Tablet,300,Active
+PHM-230,Pharmaceuticals,Probeta-N Eye drops,Per Bottle / Drop,1000,Active
+PHM-231,Pharmaceuticals,Progesterone inj 50mg/ml,Per Ampoule,40000,Active
+PHM-232,Pharmaceuticals,Promethazine inj 25mg,Per Ampoule,400,Active
+PHM-233,Pharmaceuticals,Pylokit,Per Kit,60000,Active
+PHM-234,Pharmaceuticals,Quinine 600mg/2ml inj,Per Ampoule,30000,Active
+PHM-235,Pharmaceuticals,Quinine inj (India),Per Ampoule,30000,Active
+PHM-236,Pharmaceuticals,Quinine inj Rotex,Per Ampoule,30000,Active
+PHM-237,Pharmaceuticals,R/L (Ringer's Lactate),Per Bottle (500ml),10000,Active
+PHM-238,Pharmaceuticals,Ranitidine inj,Per Ampoule,10000,Active
+PHM-239,Pharmaceuticals,Relcer gel 180ml,Per Bottle (180ml),20000,Active
+PHM-240,Pharmaceuticals,Relcer Gel syp 100ml,Per Bottle (100ml),15000,Active
+PHM-241,Pharmaceuticals,Rhenabation,Per Unit / Bottle,20000,Active
+PHM-242,Pharmaceuticals,Rubem cream,Per Tube,10000,Active
+PHM-243,Pharmaceuticals,Salbutamol solution,Per Bottle,5000,Active
+PHM-244,Pharmaceuticals,Savlon liter,Per Bottle (1L),20000,Active
+PHM-245,Pharmaceuticals,Sediproct suppositories,Per Suppository / Pack,4000,Active
+PHM-246,Pharmaceuticals,Septrin syp 60ml,Per Bottle (60ml),10000,Active
+PHM-247,Pharmaceuticals,Sinarest syrup 100ml,Per Bottle (100ml),15000,Active
+PHM-248,Pharmaceuticals,Sinarest tabs,Per Tablet,500,Active
+PHM-249,Pharmaceuticals,Salbutamol tabs 4mg,Per Tablet,400,Active
+PHM-250,Pharmaceuticals,Tetanus toxoid vaccine,Per Dose / Vial,10000,Active
+PHM-251,Pharmaceuticals,Tetra eye ointment,Per Tube,10000,Active
+PHM-252,Pharmaceuticals,Tinidazole tabs 500mg,Per Tablet,1000,Active
+PHM-253,Pharmaceuticals,Toff plus caps,Per Capsule,500,Active
+PHM-254,Pharmaceuticals,Tramadol 100mg/2ml IV,Per Ampoule,10000,Active
+PHM-255,Pharmaceuticals,Tramadol 50mg/ml 2ml inj,Per Ampoule,10000,Active
+PHM-256,Pharmaceuticals,Tranexamic acid inj,Per Ampoule,25000,Active
+PHM-257,Pharmaceuticals,Triamcinolone 40mg inj,Per Vial,35000,Active
+PHM-258,Pharmaceuticals,Triam-denk inj 40mg,Per Vial,40000,Active
+PHM-259,Pharmaceuticals,Unistin cream (Clotrimazole),Per Tube,15000,Active
+PHM-260,Pharmaceuticals,Ventolin inhaler,Per Inhaler,20000,Active
+PHM-261,Pharmaceuticals,Ventolin nebules 2.5g,Per Nebule / Strip,10000,Active
+PHM-262,Pharmaceuticals,Vitamin C 100mg,Per Tablet,300,Active
+PHM-263,Pharmaceuticals,Vomi-6 tabs,Per Tablet / Strip,2500,Active
+PHM-264,Pharmaceuticals,Vomikind inj,Per Ampoule,20000,Active
+PHM-265,Pharmaceuticals,X-pen inj,Per Vial,10000,Active
+PHM-266,Pharmaceuticals,Zaha syp 200ml,Per Bottle (200ml),15000,Active
+PHM-267,Pharmaceuticals,Zaha tabs 500mg,Per Tablet / Strip,3500,Active
+PHM-268,Pharmaceuticals,Zedex syp 100ml,Per Bottle (100ml),12000,Active
+PHM-269,Pharmaceuticals,Zinc sulphate tabs 20mg,Per Strip / Dose,1000,Active
+PHM-270,Pharmaceuticals,Zinkid tabs,Per Tablet / Strip,500,Active
+PHM-271,Pharmaceuticals,Zycel caps 200mg,Per Capsule,2500,Active
+PHM-272,Pharmaceuticals,Zycel syrup 60ml,Per Bottle (60ml),15000,Active
+PHM-273,Pharmaceuticals,Lignocaine injection,Per Vial,15000,Active
+PHM-274,Pharmaceuticals,Ofloxacin tabs 700mg,Per Tablet,1000,Active
+PHM-275,Pharmaceuticals,Water for injection,Per Vial / Ampoule,1000,Active
+CON-001,Medical Consumables,Chromic catgut No 0,Per Suture Pack,20000,Active
+CON-002,Medical Consumables,Chromic catgut 2/0,Per Suture Pack,20000,Active
+CON-003,Medical Consumables,Chromic catgut 2,Per Suture Pack,20000,Active
+CON-004,Medical Consumables,Chromic catgut 3/0,Per Suture Pack,20000,Active
+CON-005,Medical Consumables,Cotton wool 500g,Per Roll (500g),20000,Active
+CON-006,Medical Consumables,Cannula green (G-18),Per Piece,2000,Active
+CON-007,Medical Consumables,Cannula butterfly,Per Piece,2500,Active
+CON-008,Medical Consumables,Cannula G-20 (pink),Per Piece,2000,Active
+CON-009,Medical Consumables,Cannula G-22 (blue),Per Piece,1500,Active
+CON-010,Medical Consumables,Cannula G-24 (yellow),Per Piece,1000,Active
+CON-011,Medical Consumables,Catheter G-16,Per Piece,10000,Active
+CON-012,Medical Consumables,Catheter G-18,Per Piece,10000,Active
+CON-013,Medical Consumables,Crepe bandage s/s,Per Roll,10000,Active
+CON-014,Medical Consumables,Examination gloves,Per Pair,1000,Active
+CON-015,Medical Consumables,Fabric plasters,Per Piece / Strip,1000,Active
+CON-016,Medical Consumables,Face mask,Per Piece,1500,Active
+CON-017,Medical Consumables,Gauze roll 1/2kg,Per Roll (500g),80000,Verify Price
+CON-018,Medical Consumables,Gauze roll 1kg,Per Roll (1kg),50000,Verify Price
+CON-019,Medical Consumables,Giving sets,Per Piece / Set,25000,Active
+CON-020,Medical Consumables,KY jelly 82gm,Per Tube (82g),25000,Active
+CON-021,Medical Consumables,Mama kit,Per Kit,45000,Active
+CON-022,Medical Consumables,Nylon No 2/0,Per Suture Pack,15000,Active
+CON-023,Medical Consumables,Nylon No 3,Per Suture Pack,20000,Active
+CON-024,Medical Consumables,Nylon No 2,Per Suture Pack,20000,Active
+CON-025,Medical Consumables,Paraffin gauze,Per Pack / Piece,30000,Active
+CON-026,Medical Consumables,Plaster 2*5cm,Per Roll,5000,Active
+CON-027,Medical Consumables,Plaster 3cm*7.5cm,Per Roll,10000,Active
+CON-028,Medical Consumables,Plaster 4*10cm,Per Roll,15000,Active
+CON-029,Medical Consumables,Protector condoms,Per Pack,2500,Active
+CON-030,Medical Consumables,Surgical blades,Per Piece,1000,Active
+CON-031,Medical Consumables,Surgical gloves,Per Pair,2000,Active
+CON-032,Medical Consumables,Surgical spirit,Per Bottle,6000,Active
+CON-033,Medical Consumables,Syringes 10ml,Per Piece,1500,Active
+CON-034,Medical Consumables,Syringes 2ml,Per Piece,1000,Active
+CON-035,Medical Consumables,Syringes 3ml,Per Piece,1000,Active
+CON-036,Medical Consumables,Syringes 5ml,Per Piece,1000,Active
+CON-037,Medical Consumables,Syringes 0.5ml,Per Piece,2000,Active
+CON-038,Medical Consumables,Xylon 2/0,Per Suture Pack,20000,Active
+LAB-001,Laboratory Tests,Blood slide for Malaria / MRDT,Per Test,"5,000 - 10,000",Verify Price
+LAB-002,Laboratory Tests,CBC (Complete Blood Count),Per Test,20000,Active
+LAB-003,Laboratory Tests,ESR (Erythrocyte Sedimentation Rate),Per Test,15000,Active
+LAB-004,Laboratory Tests,Film comment,Per Test,10000,Active
+LAB-005,Laboratory Tests,Hb concentration,Per Test,10000,Active
+LAB-006,Laboratory Tests,ABO & RH blood group,Per Test,10000,Active
+LAB-007,Laboratory Tests,Sickle cell test,Per Test,15000,Active
+LAB-008,Laboratory Tests,RPR (VDRL),Per Test,10000,Active
+LAB-009,Laboratory Tests,Febrile agglutination - Widal test,Per Test,8000,Active
+LAB-010,Laboratory Tests,HIV screening,Per Test,10000,Active
+LAB-011,Laboratory Tests,Anti-Helicobacter pylori screen (serum),Per Test,15000,Active
+LAB-012,Laboratory Tests,HBsAg (Hepatitis B surface antigen) screening,Per Test,10000,Active
+LAB-013,Laboratory Tests,Pregnancy test (HCG) - urine,Per Test,5000,Active
+LAB-014,Laboratory Tests,Pregnancy test (HCG) - serum,Per Test,10000,Active
+LAB-015,Laboratory Tests,Blood sugar,Per Test,5000,Active
+LAB-016,Laboratory Tests,Glucose tolerance test (G.T.T),Per Test,20000,Active
+LAB-017,Laboratory Tests,Urinalysis + microscopy (urine chemistry),Per Test,10000,Active
+LAB-018,Laboratory Tests,Urinalysis + microscopy,Per Test,5000,Active
+LAB-019,Laboratory Tests,Stool analysis,Per Test,20000,Active
+LAB-020,Laboratory Tests,Sputum Gram,Per Test,25000,Active
+LAB-021,Laboratory Tests,Sputum ZN stain only,Per Test,30000,Active
+LAB-022,Laboratory Tests,Liver function tests (LFTs) - chemistry analysis,Per Panel,40000,Active
+LAB-023,Laboratory Tests,Renal function test (RFTs) - chemistry analysis,Per Panel,40000,Active
+LAB-024,Laboratory Tests,Lipid profile,Per Panel,45000,Active
+LAB-025,Laboratory Tests,Acid phosphatase,Per Test,25000,Active
+LAB-026,Laboratory Tests,Amylase,Per Test,25000,Active
+LAB-027,Laboratory Tests,TPHA,Per Test,10000,Active
+LAB-028,Laboratory Tests,Rheumatoid factor,Per Test,35000,Active
+LAB-029,Laboratory Tests,PSA screening,Per Test,50000,Active
+LAB-030,Laboratory Tests,Brucella agglutination test,Per Test,10000,Active
+LAB-031,Laboratory Tests,Sputum for AAFBS,Per Test,25000,Active
+LAB-032,Laboratory Tests,TB screening (rapid test),Per Test,25000,Active
+LAB-033,Laboratory Tests,Rotavirus antigen in stool,Per Test,20000,Active
+LAB-034,Laboratory Tests,HVS (High vaginal swab),Per Test,30000,Active
+LAB-035,Laboratory Tests,Bleeding time test,Per Test,20000,Active
+SRV-001,Clinical & Imaging,Admission per day,Per Day,30000,Active
+SRV-002,Clinical & Imaging,Ultrasound (General),Per Scan,25000,Active
+SRV-003,Clinical & Imaging,Thyroid ultrasound,Per Scan,40000,Active
+SRV-004,Clinical & Imaging,Muscular ultrasound,Per Scan,40000,Active
+SRV-005,Clinical & Imaging,Scrotal ultrasound,Per Scan,50000,Active
+SRV-006,Clinical & Imaging,Breast ultrasound,Per Scan,50000,Active
+SRV-007,Clinical & Imaging,Bio-physical profile,Per Scan,50000,Active
+SRV-008,Clinical & Imaging,"Ambulance services (2,500/km) Wakiso - Kampala",Per Trip,120000,Active
+SRV-009,Clinical & Imaging,Admission per night,Per Night,30000,Active
+SRV-010,Clinical & Imaging,Bedside nursing per night,Per Night,20000,Active
+SRV-011,Clinical & Imaging,Consultation/specialist,per visit,50000,Active
+SRV-012,Clinical & Imaging,Consultation/General,per visit,20000,Active
