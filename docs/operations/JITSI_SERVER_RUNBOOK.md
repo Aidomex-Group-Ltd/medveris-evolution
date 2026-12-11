@@ -14,9 +14,10 @@ JWT authentication so that it matches the tokens from `apps/api/src/integrations
 | Public entry | nginx site `meet.medveris.online`: HTTP→HTTPS redirect, TLS with the Let's Encrypt certificate (auto-renewed by `certbot.timer`), proxy to `127.0.0.1:8000`, WebSockets on `/xmpp-websocket` and `/colibri-ws/`, `Referrer-Policy: no-referrer`, access log off (the join URL carries the token) |
 | Media | UDP 10000 open in ufw; the bridge advertises 77.216.192.200 |
 | Backups | nginx files from before the change in `/opt/medveris-telemedicine/backups/` |
-| `JITSI_APP_SECRET` | Worker secret on `medveris-staging`, the same value as `JWT_APP_SECRET` on the server; local copy in `~/.config/medveris/staging/jitsi.env` (mode 600) |
-| Staging vars (`wrangler.jsonc`) | `JITSI_BASE_URL=https://meet.medveris.online`, `JITSI_APP_ID=medveris-staging`, `TELEMEDICINE_MODE=live`, `FEATURE_TELEMEDICINE=false` |
-| Production | Nothing configured; telehealth stays off |
+| `JITSI_APP_SECRET` | One signing secret shared by both Workers (`medveris-staging`, `medveris-production`) and the server's `JWT_APP_SECRET`: the server accepts a single secret (owner decision 2026-12-11, rotated that day). Local copies, mode 600: `~/.config/medveris/staging/jitsi.env` and `JITSI_APP_SECRET` in `~/.config/medveris/production/secrets.env` (the production deploy uploads it if the Worker lacks it) |
+| Staging vars (`wrangler.jsonc`) | `JITSI_BASE_URL=https://meet.medveris.online`, `JITSI_APP_ID=medveris-staging`, `TELEMEDICINE_MODE=live`, `FEATURE_TELEMEDICINE=true` |
+| Production vars (`wrangler.jsonc`) | `JITSI_BASE_URL=https://meet.medveris.online`, `JITSI_APP_ID=medveris-production`, `TELEMEDICINE_MODE=live`, `FEATURE_TELEMEDICINE=true` (on from 2026-12-11) |
+| Issuers | Each environment signs with its own app id as the token issuer; the server accepts exactly `medveris-staging` and `medveris-production` |
 
 Verified with `npx tsx scripts/jitsi-probe.ts`, which signs tokens with the API's own signer:
 
@@ -60,7 +61,7 @@ ENABLE_GUESTS=0
 JWT_ALLOW_EMPTY=0
 JWT_APP_ID=medveris-staging
 JWT_APP_SECRET=<JITSI_APP_SECRET from jitsi.env>
-JWT_ACCEPTED_ISSUERS=medveris-staging
+JWT_ACCEPTED_ISSUERS=medveris-staging,medveris-production
 JWT_ACCEPTED_AUDIENCES=jitsi
 
 # Moderator rights come from the token (clinicians), not from whoever joins first (could be the patient).
@@ -105,5 +106,6 @@ upgrade on `/xmpp-websocket` and `/colibri-ws/`, and must serve a certificate th
 Generate a new value with `openssl rand -hex 32`, and update `jitsi.env`, the server's
 `JWT_APP_SECRET` and the Worker secret together (`wrangler secret put JITSI_APP_SECRET --env staging`),
 then `docker compose -p medveris-jitsi up -d --force-recreate prosody` on the server and rerun the probe.
-Tokens signed with the old secret stop working at once, so rotate between consultations.
-Production gets its own app id and secret, never the staging ones.
+Tokens signed with the old secret stop working at once, so rotate between consultations. Both
+environments share the secret, so also update `JITSI_APP_SECRET` in `~/.config/medveris/production/secrets.env`
+and run `wrangler secret put JITSI_APP_SECRET --env production`.

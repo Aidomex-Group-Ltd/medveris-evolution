@@ -56,8 +56,11 @@ const REQUIRED_VARS = Object.freeze({
 });
 
 /** Flags that request an external integration with no implemented, verified adapter yet. */
+// Integrations whose adapters are not production-ready stay off. Telemedicine has its own checks
+// (telemedicineConfigProblems: live mode on a self-hosted HTTPS Jitsi server, an app id, and the
+// signing secret declared, never a var), as DICOMweb and payments do.
 const INTEGRATION_FLAGS = Object.freeze([
-  "FEATURE_LAB", "FEATURE_PHARMACY", "FEATURE_TELEMEDICINE", "FEATURE_DEVICES",
+  "FEATURE_LAB", "FEATURE_PHARMACY", "FEATURE_DEVICES",
   "FEATURE_PUBLIC_HEALTH", "FEATURE_LEDGER_ANCHORING",
 ]);
 

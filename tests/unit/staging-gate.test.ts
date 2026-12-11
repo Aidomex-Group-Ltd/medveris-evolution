@@ -310,7 +310,7 @@ describe("staging gate email rules", () => {
     const config = readyConfig();
     config.env.staging.vars.EMAIL_ADAPTER = "resend";
     config.env.staging.vars.EMAIL_FROM = "MedVeris <no-reply@medveris.local>";
-    config.env.staging.secrets.required = ["SESSION_SECRET", "AUDIT_SIGNING_KEY", "MFA_ENCRYPTION_KEY"];
+    config.env.staging.secrets.required = ["SESSION_SECRET", "AUDIT_SIGNING_KEY", "MFA_ENCRYPTION_KEY", "JITSI_APP_SECRET"];
     expect(requiredSecrets(config.env.staging)).toContain("RESEND_API_KEY");
     expect(checkStagingConfig(config)).toEqual([
       "EMAIL_FROM must use a verified Resend sending domain when EMAIL_ADAPTER is resend",
@@ -432,17 +432,19 @@ describe("blue-green release rules", () => {
 });
 
 describe("staging gate telehealth rules", () => {
-  it("ships the Jitsi server and app id with telehealth off and the secret out of vars", () => {
-    const vars = repoConfig().env.staging.vars;
-    expect(vars).toMatchObject({ FEATURE_TELEMEDICINE: "false", TELEMEDICINE_MODE: "live", JITSI_BASE_URL: "https://meet.medveris.online", JITSI_APP_ID: "medveris-staging" });
-    expect(vars).not.toHaveProperty("JITSI_APP_SECRET");
+  it("ships live telehealth on the self-hosted Jitsi server with the signing secret declared, never in vars", () => {
+    const config = repoConfig();
+    expect(config.env.staging.vars).toMatchObject({ FEATURE_TELEMEDICINE: "true", TELEMEDICINE_MODE: "live", JITSI_BASE_URL: "https://meet.medveris.online", JITSI_APP_ID: "medveris-staging" });
+    expect(config.env.staging.vars).not.toHaveProperty("JITSI_APP_SECRET");
+    expect(config.env.staging.secrets.required).toContain("JITSI_APP_SECRET");
+    expect(requiredSecrets(config.env.staging)).toContain("JITSI_APP_SECRET");
     expect(checkStagingConfig(readyConfig())).toEqual([]);
-    expect(requiredSecrets(repoConfig().env.staging)).not.toContain("JITSI_APP_SECRET");
   });
 
   it("requires the signing secret and a self-hosted HTTPS server once live telehealth is on", () => {
     const config = readyConfig();
     Object.assign(config.env.staging.vars, { FEATURE_TELEMEDICINE: "true", JITSI_BASE_URL: "https://meet.jit.si", JITSI_APP_ID: "" });
+    config.env.staging.secrets.required = config.env.staging.secrets.required.filter((name: string) => name !== "JITSI_APP_SECRET");
     expect(requiredSecrets(config.env.staging)).toContain("JITSI_APP_SECRET");
     expect(checkStagingConfig(config)).toEqual(expect.arrayContaining([
       "JITSI_BASE_URL must be a self-hosted Jitsi server; the public meet.jit.si cannot enforce room tokens",
@@ -465,6 +467,7 @@ describe("staging gate telehealth rules", () => {
   it("allows the public sandbox server on staging", () => {
     const config = readyConfig();
     Object.assign(config.env.staging.vars, { FEATURE_TELEMEDICINE: "true", TELEMEDICINE_MODE: "sandbox" });
+    config.env.staging.secrets.required = config.env.staging.secrets.required.filter((name: string) => name !== "JITSI_APP_SECRET");
     expect(requiredSecrets(config.env.staging)).not.toContain("JITSI_APP_SECRET");
     expect(checkStagingConfig(config)).toEqual([]);
   });
