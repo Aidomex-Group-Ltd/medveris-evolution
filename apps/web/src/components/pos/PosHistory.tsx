@@ -128,7 +128,9 @@ function ReturnForm({ receipt, onCancel, onDone }: { receipt: ReceiptData; onCan
   const [quantities, setQuantities] = useState<Record<string, string>>({});
   const [conditions, setConditions] = useState<Record<string, string>>({});
   const [reason, setReason] = useState("");
-  const [refundMethod, setRefundMethod] = useState(sale.paymentMethod === "manual" ? "cash" : sale.paymentMethod);
+  // An invoiced sale is refunded in Finance against its original payment, so the return records no refund here.
+  const invoiced = Boolean(sale.invoiceId);
+  const [refundMethod, setRefundMethod] = useState(invoiced ? "none" : sale.paymentMethod === "manual" ? "cash" : sale.paymentMethod);
   const [refundReference, setRefundReference] = useState("");
   const [key] = useState(() => crypto.randomUUID());
   const action = useAction();
@@ -175,10 +177,11 @@ function ReturnForm({ receipt, onCancel, onDone }: { receipt: ReceiptData; onCan
         ))}
       </Table>
       {tooMany ? <Notice tone="danger">A quantity is more than can still be returned.</Notice> : null}
+      {invoiced ? <Notice tone="info">This sale was invoiced. Record the return here, then refund the payment in Finance.</Notice> : null}
       <Field label="Reason" htmlFor="return-reason"><Textarea id="return-reason" value={reason} onChange={(event) => setReason(event.target.value)} maxLength={1000} /></Field>
       <div className="mv-form-grid">
         <Field label="Refund by" htmlFor="return-method">
-          <Select id="return-method" value={refundMethod} onChange={(event) => setRefundMethod(event.target.value)}>
+          <Select id="return-method" value={refundMethod} disabled={invoiced} onChange={(event) => setRefundMethod(event.target.value)}>
             {PAYMENT_METHODS.map((entry) => <option key={entry.value} value={entry.value}>{entry.label}</option>)}
             <option value="none">No refund (exchange)</option>
           </Select>

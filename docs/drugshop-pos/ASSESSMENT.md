@@ -1,7 +1,7 @@
 # Drugshop POS: assessment, gap analysis and change proposal
 
-Branch: `feat/drugshop-pos` (from `origin/master` f3c0fbc). Status: **assessment only, no code or schema changed.**
-Owner approval is needed for the decisions in section 5, migration 198 (section 6) and the RBAC changes (section 7) before any schema or permission work.
+Branch: `feat/drugshop-pos` (from `origin/master` f3c0fbc).
+**Status 2026-12-11:** the owner approved the recommended answers to D1–D7, migration 198 and the RBAC proposal. The change is implemented on this branch; see [DELIVERY.md](DELIVERY.md) for what was built, tests and limitations. Sections 1–9 below are the original assessment, kept as written.
 
 ## 1. What exists today (traced)
 

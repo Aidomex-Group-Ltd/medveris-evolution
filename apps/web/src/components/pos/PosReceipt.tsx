@@ -32,6 +32,7 @@ export interface ReceiptData {
     amountTendered: number | string | null;
     changeGiven: number | string | null;
     priceListName: string | null;
+    invoiceId: string | null;
     createdAt: string;
     cashierName: string;
     locationName: string;
