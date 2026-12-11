@@ -52,12 +52,20 @@ DROP TRIGGER IF EXISTS invoices_identity_immutable ON invoices;
 CREATE TRIGGER invoices_identity_immutable BEFORE UPDATE ON invoices
 FOR EACH ROW EXECUTE FUNCTION app.invoice_immutable_guard();
 
--- A line's money facts never change. The only permitted update is a one-way release.
+-- A line's money and identity facts never change; a release is one-way. The protected columns
+-- are named, not "everything except", because catalog_item_id (155) is ON DELETE SET NULL: when a
+-- catalogue row is deleted Postgres nulls the link on the line, and that must keep working. A new
+-- column is unprotected until it is added here.
 CREATE OR REPLACE FUNCTION app.invoice_item_immutable_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
-  IF (to_jsonb(NEW) - ARRAY['released_at', 'released_by', 'release_reason'])
-     IS DISTINCT FROM (to_jsonb(OLD) - ARRAY['released_at', 'released_by', 'release_reason']) THEN
+  IF (NEW.id, NEW.tenant_id, NEW.invoice_id, NEW.service_id, NEW.description, NEW.quantity, NEW.unit_price,
+      NEW.amount, NEW.source, NEW.recommendation_id, NEW.supply_usage_id, NEW.created_by, NEW.created_at,
+      NEW.catalog_version)
+     IS DISTINCT FROM
+     (OLD.id, OLD.tenant_id, OLD.invoice_id, OLD.service_id, OLD.description, OLD.quantity, OLD.unit_price,
+      OLD.amount, OLD.source, OLD.recommendation_id, OLD.supply_usage_id, OLD.created_by, OLD.created_at,
+      OLD.catalog_version) THEN
     RAISE EXCEPTION 'invoice_item_immutable' USING ERRCODE = '23514';
   END IF;
   IF OLD.released_at IS NOT NULL AND NEW.released_at IS DISTINCT FROM OLD.released_at THEN
@@ -70,13 +78,18 @@ DROP TRIGGER IF EXISTS invoice_items_immutable ON invoice_items;
 CREATE TRIGGER invoice_items_immutable BEFORE UPDATE ON invoice_items
 FOR EACH ROW EXECUTE FUNCTION app.invoice_item_immutable_guard();
 
--- A payment's amount, method, reference and identity never change. Only the reversal columns
--- may be set, once. This mirrors the append-only refund table.
+-- A payment's money and identity facts never change; the reversal columns may be set once. This
+-- mirrors the append-only refund table. Protected columns are named for the same reason as above.
 CREATE OR REPLACE FUNCTION app.payment_immutable_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
-  IF (to_jsonb(NEW) - ARRAY['reversed_at', 'reversed_by', 'reversal_reason'])
-     IS DISTINCT FROM (to_jsonb(OLD) - ARRAY['reversed_at', 'reversed_by', 'reversal_reason']) THEN
+  IF (NEW.id, NEW.tenant_id, NEW.invoice_id, NEW.amount, NEW.currency, NEW.method, NEW.reference, NEW.notes,
+      NEW.received_by, NEW.received_at, NEW.receipt_number, NEW.amount_tendered, NEW.change_due,
+      NEW.mobile_money_request_id, NEW.idempotency_key)
+     IS DISTINCT FROM
+     (OLD.id, OLD.tenant_id, OLD.invoice_id, OLD.amount, OLD.currency, OLD.method, OLD.reference, OLD.notes,
+      OLD.received_by, OLD.received_at, OLD.receipt_number, OLD.amount_tendered, OLD.change_due,
+      OLD.mobile_money_request_id, OLD.idempotency_key) THEN
     RAISE EXCEPTION 'payment_immutable' USING ERRCODE = '23514';
   END IF;
   IF OLD.reversed_at IS NOT NULL AND NEW.reversed_at IS DISTINCT FROM OLD.reversed_at THEN

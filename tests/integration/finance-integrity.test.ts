@@ -69,6 +69,32 @@ describe("bill lines", () => {
     const { invoiceId } = await bill("LineFacts", [{ description: "X-ray", quantity: 1, unitPrice: 40000 }]);
     await expect(asFinance((tx) => tx`update invoice_items set amount = 1 where invoice_id = ${invoiceId}`)).rejects.toThrow(/invoice_item_immutable/);
   });
+
+  it("lets a deleted catalogue item null its link on a line without touching the money", async () => {
+    // invoice_items.catalog_item_id is ON DELETE SET NULL (155): removing a facility price (for
+    // example "Use global") deletes the catalogue row, and Postgres then updates the linked lines.
+    const { invoiceId } = await bill("CatalogLink", [{ description: "Paracetamol", quantity: 2, unitPrice: 1500 }]);
+    const itemId = crypto.randomUUID();
+    const code = `FIN-INT-${run}`;
+    await migrationSql`
+      insert into catalog_item (id, scope, facility_id, item_type, item_code, name, category,
+        selling_price, pricing_basis, is_active, catalog_version_id, created_at, updated_at)
+      values (${itemId}, 'FACILITY', ${KAMPALA_TENANT}, 'MEDICINE'::catalog_type, ${code},
+        'Finance integrity item', 'test', 1500, 'Market', true,
+        (select id from catalog_version where is_current limit 1), now(), now())
+    `;
+    const linked = await asFinance((tx) => tx`
+      update invoice_items set catalog_item_id = ${itemId} where invoice_id = ${invoiceId} returning id
+    `);
+    expect(linked).toHaveLength(1);
+    await migrationSql`delete from catalog_item where id = ${itemId}`;
+    const [line] = await asFinance((tx) => tx`
+      select catalog_item_id, quantity, unit_price, amount from invoice_items where invoice_id = ${invoiceId}
+    `);
+    expect(line).toMatchObject({ catalogItemId: null });
+    expect(Number(line.amount)).toBe(3000);
+    expect(Number(line.unitPrice)).toBe(1500);
+  });
 });
 
 describe("payments", () => {
