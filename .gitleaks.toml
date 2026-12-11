@@ -1,13 +1,25 @@
-# gitleaks configuration
+# gitleaks configuration (CI pins gitleaks 8.30.1 in .github/workflows/ci.yml)
 #
-# The default rule set is kept in full. The only additions are three allowlists
-# for findings that are provably not credentials. Each one is scoped by BOTH a
-# path and a regex (condition = "AND"), so it cannot hide a real secret that is
-# committed to a different file, and cannot hide a different kind of value in
-# the same file.
+# The default rule set is kept in full. The only additions are allowlists for
+# findings that are provably not credentials.
 #
-# `gitleaks detect --source .` on the full history found exactly these 14
-# findings and nothing else.
+# How allowlists behave in gitleaks 8.30.1 (checked against that release):
+#
+# - A global [[allowlists]] entry that lists `paths` WITHOUT `targetRules`
+#   exempts EVERY finding in a matching file, whatever its `condition` or
+#   `regexes` say: `condition = "AND"` does not narrow it to the listed
+#   values. Never write one of these: a real
+#   key committed to that file would pass CI.
+# - A global entry WITH `targetRules` is copied onto those rules and evaluated
+#   per finding, so `condition = "AND"` really means path AND value, and only
+#   for the named rules. Every entry below uses this form.
+# - An entry with `regexes` and no `paths` (regexTarget = "secret") matches the
+#   secret value in any file. Use that only for an exact, unique literal.
+#
+# To check a change: put a token-shaped string (built at runtime, never
+# committed) into each allowlisted file and run
+#   gitleaks detect --no-git --source <dir> --config .gitleaks.toml
+# Each token must still be reported.
 
 title = "Medveris"
 
@@ -18,30 +30,36 @@ useDefault = true
 #    tests/unit/fx-masking.test.ts feeds literal values into maskFxSecrets() and
 #    asserts they are redacted. They are not real: `sk_live_supersecret` is a
 #    placeholder, and the file exists precisely to prove such strings never
-#    reach a log. Allowlisting the exact literals keeps the rest of the file
-#    (and every other file) scanned.
+#    reach a log. Only these two exact literals, only in this file, only for the
+#    two rules they trigger.
 [[allowlists]]
 description = "FX masking test fixtures: placeholder values passed to maskFxSecrets()"
+targetRules = ["stripe-access-token", "generic-api-key"]
 condition = "AND"
-paths = ['''tests/unit/fx-masking\.test\.ts$''']
+regexTarget = "secret"
+paths = ['''^tests/unit/fx-masking\.test\.ts$''']
 regexes = ['''^(sk_live_supersecret|abcDEF1234567890)$''']
 
 # 2. SHA-256 checksums of tracked documents. The generic-api-key rule fires on
-#    `"<file>": "<64 hex chars>"`. Restricting the regex to a bare 64-character
-#    lowercase hex string means a real API key committed to this file (which
-#    would contain other characters) is still reported.
+#    `"<file>": "<64 hex chars>"`. Only a bare 64-character lowercase hex value,
+#    only in this file, only for generic-api-key: any provider token committed
+#    here (Stripe, GitHub, AWS, ...) is still reported by its own rule.
 [[allowlists]]
 description = "SHA256SUMS.json: SHA-256 digests of tracked documents"
+targetRules = ["generic-api-key"]
 condition = "AND"
+regexTarget = "secret"
 paths = ['''^SHA256SUMS\.json$''']
 regexes = ['''^[0-9a-f]{64}$''']
 
-# 3. Report column identifiers. The rule fires on `{ key: "queue", ... }` in the
-#    report catalogue. Only lowercase-leading camelCase identifiers are allowed;
-#    a credential pasted into this file (AWS keys start uppercase, provider
-#    tokens contain mixed case or punctuation) still matches.
+# 3. Report column identifiers. generic-api-key fires on `{ key: "queue", ... }`
+#    in the report catalogue. Only lowercase-leading alphanumeric identifiers,
+#    only in this file, only for generic-api-key: provider tokens committed here
+#    are still reported by their own rules.
 [[allowlists]]
 description = "report definitions: column key identifiers"
+targetRules = ["generic-api-key"]
 condition = "AND"
-paths = ['''apps/api/src/reports/definitions\.ts$''']
+regexTarget = "secret"
+paths = ['''^apps/api/src/reports/definitions\.ts$''']
 regexes = ['''^[a-z][A-Za-z0-9]{3,40}$''']
