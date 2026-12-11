@@ -210,7 +210,8 @@
 				"REALTIME_ENABLED": "true",
 				// ENHANCEMENTS Phases 4-6. Staging runs canonical authorization in shadow (logs divergences, never
 				// changes a response) to collect cut-over evidence; billing and six-area nav are enabled per test plan.
-				"FEATURE_UNIVERSAL_BILLING": "false",
+				// Universal billing on from 2026-12-11 (owner decision), verified here before production.
+				"FEATURE_UNIVERSAL_BILLING": "true",
 				"FEATURE_SIX_AREA_NAVIGATION": "false",
 				"AUTHZ_ENFORCEMENT": "shadow",
 				// Keep provider payments disabled until a genuinely non-transactional staging provider is verified.
@@ -405,9 +406,10 @@
 				"LIVEPAY_ACCOUNT_NUMBER": "LP2610311719",
 				"FEATURE_PUBLIC_HEALTH": "false",
 				"FEATURE_LEDGER_ANCHORING": "false",
-				// ENHANCEMENTS Phases 4-6: off until finance sign-off (billing), DEC-06 rollout (navigation) and a
-				// recorded shadow-parity cut-over (authorization). The production gate refuses AUTHZ_ENFORCEMENT=enforce.
-				"FEATURE_UNIVERSAL_BILLING": "false",
+				// ENHANCEMENTS Phases 4-6. Universal billing: enabled by owner decision on 2026-12-11 (release of
+				// master 818c332), after staging verification. Six-area navigation stays off until the DEC-06 rollout,
+				// and authorization until a recorded shadow-parity cut-over. The production gate refuses AUTHZ_ENFORCEMENT=enforce.
+				"FEATURE_UNIVERSAL_BILLING": "true",
 				"FEATURE_SIX_AREA_NAVIGATION": "false",
 				"AUTHZ_ENFORCEMENT": "off",
 				// Off until staging failover and WebSocket verification are signed off.

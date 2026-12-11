@@ -79,6 +79,8 @@ export function AIChatPage() {
     const down = () => setOnline(false);
     window.addEventListener("online", up);
     window.addEventListener("offline", down);
+    // Re-read after subscribing: a change between the first render and this effect would otherwise be lost.
+    setOnline(navigator.onLine);
     return () => {
       window.removeEventListener("online", up);
       window.removeEventListener("offline", down);
