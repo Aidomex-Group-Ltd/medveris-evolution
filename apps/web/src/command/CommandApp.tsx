@@ -109,6 +109,7 @@ function Gate({ status, refresh }: { status: CommandStatus; refresh: () => Promi
       <GateCard title="Sign in to the Command Centre">
         <p className="cc-muted">Use your existing Medveris identity. Access is granted separately to approved Medveris personnel; facility roles and subscriptions do not grant it.</p>
         <Link className="cc-btn cc-btn--primary" to="/login" state={{ from: "/command" }}>Sign in</Link>
+        <p className="cc-small cc-muted">Already use Medveris, for example as a facility owner or staff member? Sign in with that same email and password. Command Centre access is added to your identity separately and never changes your facility account or its access.</p>
         <p className="cc-small cc-muted">No Medveris identity yet? <a href="https://medveris.online/login?role=patient&amp;mode=signup">Create a personal Medveris account</a>, verify your email and set up two-step verification, then return here to request access or accept your invitation.</p>
       </GateCard>
     );
@@ -125,7 +126,7 @@ function Gate({ status, refresh }: { status: CommandStatus; refresh: () => Promi
   }
   const invitation = window.sessionStorage.getItem(INVITE_KEY);
   const operator = status.operator;
-  if (invitation && operator?.status !== "active") return <AcceptInvitation token={invitation} refresh={refresh} email={user.email} />;
+  if (invitation && operator?.status !== "active") return <AcceptInvitation token={invitation} refresh={refresh} email={user.email} onSignOut={signOutAll} />;
   if (!operator || operator.status === "rejected") return <RequestAccess status={status} refresh={refresh} onSignOut={signOutAll} />;
   if (operator.status === "pending") {
     return (
@@ -189,7 +190,7 @@ function RequestAccess({ status, refresh, onSignOut }: { status: CommandStatus; 
   );
 }
 
-function AcceptInvitation({ token, refresh, email }: { token: string; refresh: () => Promise<void>; email: string }) {
+function AcceptInvitation({ token, refresh, email, onSignOut }: { token: string; refresh: () => Promise<void>; email: string; onSignOut: () => Promise<void> }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const accept = async () => {
@@ -211,6 +212,8 @@ function AcceptInvitation({ token, refresh, email }: { token: string; refresh: (
       {error ? <Notice tone="bad">{error}</Notice> : null}
       <div className="cc-row">
         <button className="cc-btn cc-btn--primary" disabled={busy} onClick={() => void accept()}>{busy ? "Accepting…" : "Accept invitation"}</button>
+        {/* The invitation stays in this tab, so signing in as the invited email returns here to accept it. */}
+        <button className="cc-btn cc-btn--ghost" onClick={() => void onSignOut()}>Use a different account</button>
         <button className="cc-btn cc-btn--ghost" onClick={() => { window.sessionStorage.removeItem(INVITE_KEY); void refresh(); }}>Discard</button>
       </div>
     </GateCard>
