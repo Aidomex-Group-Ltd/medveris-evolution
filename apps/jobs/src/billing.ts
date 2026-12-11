@@ -406,7 +406,8 @@ async function lifecycleStep(tx: Tx, subscription: SubscriptionRow, now: Date, r
         await notifyAccount(tx, {
           billingAccountId: subscription.billingAccountId, kind: "trial-expired", title: "Your free trial has ended",
           body: "No paid plan was started. Patient records and care workflows stay available; choose a plan to keep using every feature.",
-          dedupeKey: `trial-expired:${subscription.id}`,
+          // Keyed by trial end, not only the subscription: a restarted trial (migration 196) must notify again.
+          dedupeKey: `trial-expired:${subscription.id}:${endsAt.toISOString()}`,
         });
         result.trialsExpired += 1;
       }
@@ -419,7 +420,7 @@ async function lifecycleStep(tx: Tx, subscription: SubscriptionRow, now: Date, r
         billingAccountId: subscription.billingAccountId, kind: "trial-reminder",
         title: due === 1 ? "Your free trial ends within a day" : "Your free trial ends in 3 days",
         body: `The trial ends on ${endsAt.toISOString().slice(0, 16).replace("T", " ")} UTC. ${subscription.pendingPlanId ? "Your chosen plan starts then." : "Nothing will be charged unless you choose a plan."}`,
-        dedupeKey: `trial-reminder:${due}:${subscription.id}`,
+        dedupeKey: `trial-reminder:${due}:${subscription.id}:${endsAt.toISOString()}`,
       });
       if (sent) result.remindersSent += 1;
     }

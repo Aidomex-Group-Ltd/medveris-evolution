@@ -95,7 +95,7 @@ export function SubscriptionPage() {
         {status.data.enforcement === "enforce" && billing.accessMode !== "full"
           ? `Some capabilities are paused: ${status.data.restrictedCapabilities.join(", ") || "billing-sensitive actions"}. Clinical records remain available.`
           : status.data.enforcement === "notify"
-            ? "Billing status is shown for information during staging; capabilities are not paused."
+            ? "Billing status is shown for your information only; no capabilities are paused."
             : "Full access is available."}
         {billing.trialEndsAt ? ` The free trial ends on ${formatDate(billing.trialEndsAt)}${billing.trialDaysRemaining != null ? ` (${billing.trialDaysRemaining} day${billing.trialDaysRemaining === 1 ? "" : "s"} left)` : ""}.` : ""}
       </Notice>
