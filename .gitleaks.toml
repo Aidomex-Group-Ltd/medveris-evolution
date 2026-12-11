@@ -1,6 +1,6 @@
 # gitleaks configuration
 #
-# The default rule set is kept in full. The only additions are three allowlists
+# The default rule set is kept in full. The only additions are four allowlists
 # for findings that are provably not credentials. Each one is scoped by BOTH a
 # path and a regex (condition = "AND"), so it cannot hide a real secret that is
 # committed to a different file, and cannot hide a different kind of value in
@@ -45,3 +45,15 @@ description = "report definitions: column key identifiers"
 condition = "AND"
 paths = ['''apps/api/src/reports/definitions\.ts$''']
 regexes = ['''^[a-z][A-Za-z0-9]{3,40}$''']
+
+# 4. A browser-storage key name in the Drugshop POS. The rule fires on
+#    `FREQUENT_KEY = "medveris.pos.frequent.v1"`, the localStorage key under
+#    which the checkout counts frequently sold products. This entry is scoped by
+#    the exact value only, with no path: in gitleaks 8.30.1 an AND entry that
+#    lists `paths` exempts every finding in the matching file (verified with a
+#    Stripe key and a GitHub token placed next to this literal: both were
+#    suppressed). Value-only, both are still reported; only this string is not.
+[[allowlists]]
+description = "Drugshop POS: localStorage key name for quick-add counts"
+regexTarget = "secret"
+regexes = ['''^medveris\.pos\.frequent\.v1$''']
