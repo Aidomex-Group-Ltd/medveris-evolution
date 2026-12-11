@@ -50,7 +50,12 @@ test("a user recovers a forgotten password from the sign-in page", async ({ page
   await page.goto("/login");
   await page.getByRole("link", { name: "Forgot password?" }).click();
   await expect(page).toHaveURL(/\/forgot-password$/);
+  // The page is lazy-loaded: the URL changes before it renders, and until then the sign-in form (which
+  // also has an "Email" field) can still be on screen. Filling that field loses the address and the
+  // reset form then refuses an empty submit, so wait for the reset form itself.
+  await expect(page.getByRole("heading", { name: "Reset your password" })).toBeVisible();
   await page.getByLabel("Email").fill(email);
+  await expect(page.getByLabel("Email")).toHaveValue(email);
   await page.getByRole("button", { name: "Send reset link" }).click();
   await expect(page.getByText("Check your email")).toBeVisible();
 
