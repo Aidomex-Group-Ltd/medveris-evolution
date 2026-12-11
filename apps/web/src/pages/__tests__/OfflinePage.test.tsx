@@ -57,4 +57,17 @@ describe("OfflinePage", () => {
     fireEvent.change(screen.getByLabelText("Confirm offline PIN"), { target: { value: "2468" } });
     expect(prepare.disabled).toBe(false);
   });
+
+  it("shows Offline when the connection drops between the first render and the listeners attaching", async () => {
+    // First read (initial render) sees online; the drop happens before the effect subscribes, so no
+    // "offline" event ever reaches the page. The badge must still end up on Offline.
+    const onLine = vi.spyOn(window.navigator, "onLine", "get").mockReturnValueOnce(true).mockReturnValue(false);
+    try {
+      render(<MemoryRouter><OfflinePage /></MemoryRouter>);
+      expect(await screen.findByText("Offline", { exact: true })).toBeTruthy();
+      expect(screen.queryByText("Online", { exact: true })).toBeNull();
+    } finally {
+      onLine.mockRestore();
+    }
+  });
 });
