@@ -33,10 +33,11 @@ All runs used a private, freshly rebuilt Postgres 14 test database (`medveris-jo
 | Web component tests | `(cd apps/web && npx vitest run src/components/__tests__/Pickers.test.tsx src/pages)` | 15/15 passed |
 | Typecheck | `npm run typecheck` | passed |
 | Lint | `npm run lint` | passed (0 warnings) |
-| Full vitest suite | `npm test` on a fresh DB | FULL_SUITE_RESULT |
+| Full vitest suite | `npm test` on a fresh DB | 1726 passed, 2 failed, 3 todo (192 files). Both failures were mine: `patient-workspace-domain` expected the old projection without `activeEncounter`, and `migration-177-exchange-acls` caught 204 revoking privileges on an exchange-owned function without acting as the owner (a hosted-only defect). Both fixed; the two files plus the journey suites re-run 42/42. |
+| 204 rollback and re-apply under hosted role limits | rollback SQL, ledger row removed, `db:migrate` with `medveris_migrator` NOINHERIT | Rollback dropped both triggers; re-migration recreated them; the link guard is owned by `medveris_exchange`, and neither guard function grants EXECUTE to PUBLIC |
 | E2E (Playwright) | `npm run test:e2e` | Not run locally (shared local ports with other sessions); runs in CI on the PR |
-| CI | `ci.yml` on the PR | CI_RESULT |
-| Migration 204 under hosted role limits | `db:migrate` with `medveris_migrator` set to `NOINHERIT` | Applied. A re-seed failed under NOINHERIT for an unrelated pre-existing reason: the seeder calls `suggest_facility_prefix`, which needs exchange inheritance. The seeder never runs on hosted DBs. |
+| CI | `ci.yml` on PR #55 | First push: `verify` failed on the same two tests as the local full run (secret scan passed). Re-run on the fix commit: see the PR checks. |
+| Migration 204 under hosted role limits | `db:migrate` with `medveris_migrator` set to `NOINHERIT` | Applied (first version, then the owner-role version above). A re-seed failed under NOINHERIT for an unrelated pre-existing reason: the seeder calls `suggest_facility_prefix`, which needs exchange inheritance. The seeder never runs on hosted DBs. |
 
 ## Release plan (needs approval, step by step)
 
@@ -52,7 +53,7 @@ Following the documented release route. 204 writes no data and touches no FORCE-
 | Layer | Rollback |
 |---|---|
 | Code | Workers keep the previous version: staging rollback target `4a468d35`, production `c46f60bf` (2026-12-11 release record). `wrangler rollback` to the version before this deploy. Old code is compatible with 204, because the guards only refuse writes the code never makes. |
-| Database | `204_encounter_lifecycle_integrity_rollback.sql` drops the two triggers, two functions and the index. 204 wrote no rows, so the rollback loses no data. Journey events already in the outbox are inert rows, processed like any other event. |
+| Database | `204_encounter_lifecycle_integrity_rollback.sql` (rehearsed locally under NOINHERIT) drops the two triggers, two functions and the index. 204 wrote no rows, so the rollback loses no data. Journey events already in the outbox are inert rows, processed like any other event. |
 | Backups | The pre-release pg_dump (both DBs) and the production pgBackRest diff. |
 
 ## Outstanding issues

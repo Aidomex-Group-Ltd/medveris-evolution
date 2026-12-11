@@ -57,8 +57,16 @@ CREATE TRIGGER encounters_state_transition_guard
 
 -- An encounter may only be opened for a patient in the facility's own registry. Routes already check
 -- tenant_patient_links; this repeats the rule in the database so a direct writer or a future route
--- cannot attach a visit to another facility's patient. SECURITY DEFINER (owned like the migration 171
--- guards) so the check sees the link row whatever the caller's RLS context.
+-- cannot attach a visit to another facility's patient. SECURITY DEFINER, owned by medveris_exchange like
+-- the migration 171 guards, so the check sees the link row whatever the caller's RLS context.
+--
+-- Hosted databases: medveris_migrator is a NOINHERIT member of medveris_exchange, so it may create
+-- objects as that role but holds none of its privileges. The function is therefore created as its
+-- owner, the trigger is created by the migrator while PUBLIC still has the default EXECUTE (creating a
+-- trigger requires EXECUTE on its function), and PUBLIC's EXECUTE is then revoked as the owner, the
+-- only role whose REVOKE takes effect (see migration 177).
+SET LOCAL ROLE medveris_exchange;
+
 CREATE OR REPLACE FUNCTION app.guard_encounter_patient_link()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -80,13 +88,18 @@ BEGIN
   RETURN NEW;
 END;
 $$;
-ALTER FUNCTION app.guard_encounter_patient_link() OWNER TO medveris_exchange;
-REVOKE ALL ON FUNCTION app.guard_encounter_patient_link() FROM PUBLIC;
+
+RESET ROLE;
 
 DROP TRIGGER IF EXISTS encounters_patient_link_guard ON public.encounters;
 CREATE TRIGGER encounters_patient_link_guard
   BEFORE INSERT OR UPDATE OF patient_id, tenant_id ON public.encounters
   FOR EACH ROW EXECUTE FUNCTION app.guard_encounter_patient_link();
+
+-- A trigger fires whatever the writer's EXECUTE rights, so nobody needs to call this directly.
+SET LOCAL ROLE medveris_exchange;
+REVOKE ALL ON FUNCTION app.guard_encounter_patient_link() FROM PUBLIC;
+RESET ROLE;
 
 -- ---------------------------------------------------------------- indexes
 

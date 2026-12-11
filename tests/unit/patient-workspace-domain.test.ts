@@ -35,7 +35,7 @@ describe("patient discovery purposes", () => {
 
   it("projects billing results without sex, local MRN or identity confidence", () => {
     const projected = projectDiscoveryRow(row, "billing");
-    expect(projected).toEqual({ id: row.id, publicId: row.publicId, patientNumber: row.patientNumber, givenName: "Synthetic", familyName: "Patient", dateOfBirth: "1990-01-01" });
+    expect(projected).toEqual({ id: row.id, publicId: row.publicId, patientNumber: row.patientNumber, givenName: "Synthetic", familyName: "Patient", dateOfBirth: "1990-01-01", activeEncounter: null });
   });
 
   it("projects registration results with identity confidence for read-back", () => {
