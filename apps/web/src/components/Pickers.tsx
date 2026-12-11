@@ -17,17 +17,34 @@ export function choosePickerPurpose(preferred: PickerPurpose, allowed: readonly 
   return PURPOSE_FALLBACK.find((purpose) => allowed.includes(purpose)) ?? null;
 }
 
-interface PickerPatient { id: string; publicId: string; patientNumber?: string | null; givenName: string; familyName: string }
+interface PickerPatient {
+  id: string;
+  publicId: string;
+  patientNumber?: string | null;
+  givenName: string;
+  familyName: string;
+  /** The open visit at this facility, from discovery; never its reason or clinical content. */
+  activeEncounter?: { id: string; state: string; openedAt: string } | null;
+}
 
-function patientLabel(patient: PickerPatient): string {
-  return `${patient.familyName}, ${patient.givenName} — ${patient.patientNumber || patient.publicId}`;
+const VISIT_STATE_LABEL: Record<string, string> = {
+  planned: "visit planned",
+  arrived: "checked in",
+  triaged: "triaged",
+  "in-progress": "with clinician",
+};
+
+export function patientLabel(patient: PickerPatient): string {
+  const base = `${patient.familyName}, ${patient.givenName} — ${patient.patientNumber || patient.publicId}`;
+  const visit = patient.activeEncounter ? VISIT_STATE_LABEL[patient.activeEncounter.state] ?? patient.activeEncounter.state : null;
+  return visit ? `${base} · ${visit}` : base;
 }
 
 /**
  * Patient picker for every department.
  *
  * Front-desk and clinical roles see the facility's recently linked patients straight away. Every role
- * that may discover patients can also search all facility-linked patients by name, patient number,
+ * that may discover patients can also search all facility-linked patients by name, patient number, telephone, encounter ID,
  * public ID or MRN through the purpose-bound, audited `/patients/discover`. Roles that may not list
  * recent patients (radiographer, laboratory, pharmacist, finance) therefore still find patients
  * registered at reception instead of getting a permission error.
@@ -82,7 +99,7 @@ export function PatientPicker({ value, onChange, id = "patient-picker", label = 
   if (searchPath && search.error) hint = search.error;
   else if (searchPath && search.data && search.data.patients.length === 0) hint = "No patients at this facility match that search.";
   else if (!searchPath && recent.error && !recentDenied) hint = recent.error;
-  else if (!searchPath && recentDenied && searchPurpose) hint = "Type at least two characters of a name, patient number or MRN to find a patient.";
+  else if (!searchPath && recentDenied && searchPurpose) hint = "Type at least two characters of a name, patient number, MRN or telephone number, or paste an encounter ID, to find a patient.";
   else if (!searchPurpose && purposes.data) hint = "Your role may not search for patients.";
   let placeholder = "Select a patient…";
   if (loading) placeholder = searchPath ? "Searching patients…" : "Loading patients…";
@@ -96,7 +113,7 @@ export function PatientPicker({ value, onChange, id = "patient-picker", label = 
             id={`${id}-search`}
             type="search"
             aria-label={`Search ${label.toLowerCase()}`}
-            placeholder="Search by name, patient number or MRN"
+            placeholder="Name, patient number, MRN, phone or encounter ID"
             value={term}
             onChange={(event) => setTerm(event.target.value)}
             autoComplete="off"

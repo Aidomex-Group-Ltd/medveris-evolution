@@ -85,6 +85,11 @@ export interface DiscoveryRow {
   sex?: string | null;
   localMrn?: string | null;
   identityConfidence?: string | null;
+  /**
+   * The patient's open visit in this facility, if any: ID, state and opening time only, so a
+   * department can pick up the right encounter. The visit reason and clinical content are never included.
+   */
+  activeEncounter?: { id: string; state: string; openedAt: string } | null;
 }
 
 /** Projects a full row down to the fields the purpose allows. */
@@ -101,6 +106,8 @@ export function projectDiscoveryRow(row: DiscoveryRow, purpose: DiscoveryPurpose
   if (allowed.has("sex")) out.sex = row.sex ?? null;
   if (allowed.has("localMrn")) out.localMrn = row.localMrn ?? null;
   if (allowed.has("identityConfidence")) out.identityConfidence = row.identityConfidence ?? null;
+  // Every discovery purpose works on a visit (care, requests, billing, registration check-in, records).
+  out.activeEncounter = row.activeEncounter ? { id: row.activeEncounter.id, state: row.activeEncounter.state, openedAt: row.activeEncounter.openedAt } : null;
   return out;
 }
 
@@ -109,6 +116,29 @@ export function workspaceSectionsFor(roles: readonly string[]): WorkspaceSection
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/**
+ * Reads a discovery search term as a telephone number when it is one: digits with the usual
+ * separators and an optional leading `+`, at least seven digits. Returns the digits, or null.
+ */
+export function discoveryPhoneDigits(term: string): string | null {
+  const value = term.trim();
+  if (!/^\+?[0-9][0-9 ()-]{5,}$/.test(value)) return null;
+  const digits = value.replace(/\D/g, "");
+  return digits.length >= 7 && digits.length <= 15 ? digits : null;
+}
+
+/**
+ * Number of trailing digits compared when a phone search term is long enough: enough to identify a
+ * subscriber number while ignoring a country code or trunk prefix (`+256 772…` versus `0772…`).
+ */
+export const PHONE_MATCH_SUFFIX_DIGITS = 9;
+
+/** An encounter ID typed into discovery: a UUID, compared exactly. */
+export function discoveryEncounterKey(term: string): string | null {
+  const value = term.trim();
+  return UUID.test(value) ? value.toLowerCase() : null;
+}
 
 /**
  * Classifies a workspace key. Only the internal UUID and the immutable `public_id` are accepted

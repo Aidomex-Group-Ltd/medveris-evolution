@@ -2,12 +2,12 @@ import { useEffect, useState } from "react";
 import { Badge, Button, Card, EmptyState, ErrorState, LoadingState, Notice, PageHeader, Select, Table } from "@medveris/ui";
 import { api, errorMessage } from "../lib/api";
 import { useQuery } from "../lib/useQuery";
-import type { PatientSummary, Queue, QueueEntryDetail } from "../lib/types";
+import type { Queue, QueueEntryDetail } from "../lib/types";
 import { PatientIdentifier } from "../components/PatientIdentifier";
+import { PatientPicker } from "../components/Pickers";
 
 export function QueuesPage() {
   const queues = useQuery<{ queues: Queue[] }>("/queues");
-  const patients = useQuery<{ patients: PatientSummary[] }>("/patients/recent");
   const [selected, setSelected] = useState<string>("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -56,13 +56,7 @@ export function QueuesPage() {
         </Card>
         <Card title="Add to queue" description="Patients must already be linked to this facility.">
           <div className="mv-stack">
-            <label className="mv-field">
-              <span className="mv-field__label">Patient</span>
-              <Select value={patientId} onChange={(e) => setPatientId(e.target.value)}>
-                <option value="">Select a recent patient…</option>
-                {patients.data?.patients.map((patient) => <option key={patient.id} value={patient.id}>{patient.familyName}, {patient.givenName} — {patient.publicId}</option>)}
-              </Select>
-            </label>
+            <PatientPicker id="queue-patient" value={patientId} onChange={setPatientId} purpose="registration" />
             <label className="mv-field">
               <span className="mv-field__label">Priority</span>
               <Select value={priority} onChange={(e) => setPriority(e.target.value)}>
@@ -72,7 +66,6 @@ export function QueuesPage() {
               </Select>
             </label>
             <Button className="mv-full-width-sm" onClick={() => void addEntry()} disabled={!selected || !patientId || busy}>{busy ? "Adding…" : "Add queue entry"}</Button>
-            {patients.error ? <ErrorState message={patients.error} onRetry={patients.reload} /> : null}
           </div>
         </Card>
       </div>

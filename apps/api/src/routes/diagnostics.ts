@@ -23,6 +23,7 @@ import { requireStaff, withStaffActor } from "../auth/middleware.js";
 import { requestActor, requestAudit, requireRows } from "../lib/actor.js";
 import { ensureMatch, parseJson } from "../lib/http.js";
 import { writeAudit, writeOutbox } from "../lib/audit.js";
+import { writeJourneyEvent } from "../lib/journey-events.js";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../lib/errors.js";
 import { assertIntegrationAvailable } from "../integrations/registry.js";
 import { loadVerifications } from "../integrations/verification.js";
@@ -149,6 +150,12 @@ diagnosticsRoutes.post("/diagnostic-orders", async (c) => {
       metadata: { orderType: body.orderType, priority: body.priority, items: body.items.length },
     }));
     await writeOutbox(tx, { tenantId: auth.activeTenant!.id, eventType: "diagnostic.order.created", aggregateId: orderId, payload: { type: body.orderType } });
+    if (body.orderType === "laboratory" || body.orderType === "imaging") {
+      await writeJourneyEvent(tx, {
+        tenantId: auth.activeTenant!.id, event: body.orderType === "laboratory" ? "lab.order.created" : "radiology.order.created", aggregateId: orderId,
+        payload: { orderId, patientId: body.patientId, encounterId: body.encounterId, source: "diagnostic-order" },
+      });
+    }
   });
   return c.json({ ok: true, order: { id: orderId } }, 201);
 });
@@ -334,6 +341,10 @@ diagnosticsRoutes.post("/lab-results/:id/finalize", async (c) => {
       metadata: { note: body.note || null },
     }));
     await writeOutbox(tx, { tenantId: auth.activeTenant!.id, eventType: "lab.result.finalized", aggregateId: id });
+    await writeJourneyEvent(tx, {
+      tenantId: auth.activeTenant!.id, event: "lab.result.verified", aggregateId: id, aggregateVersion: Number(result.version),
+      payload: { resultId: id, patientId: String(result.patientId), source: "lab-validation" },
+    });
   });
   return c.json({ ok: true });
 });

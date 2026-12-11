@@ -2,6 +2,9 @@ import { Hono, type Context } from "hono";
 import { z } from "zod";
 import {
   DISCOVERY_PURPOSES,
+  PHONE_MATCH_SUFFIX_DIGITS,
+  discoveryEncounterKey,
+  discoveryPhoneDigits,
   discoveryPurposeAllowed,
   discoveryPurposesFor,
   patientWorkspaceKey,
@@ -88,20 +91,38 @@ patientWorkspaceRoutes.get("/patients/discover", async (c) => {
   }
   await enforceRateLimit(c, "patient.discover", auth.user.id);
   const term = `${query.q.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+  // A phone number or an encounter ID is matched as such; the phone itself is never returned.
+  const phoneDigits = discoveryPhoneDigits(query.q);
+  const phoneSuffix = phoneDigits && phoneDigits.length >= PHONE_MATCH_SUFFIX_DIGITS ? phoneDigits.slice(-PHONE_MATCH_SUFFIX_DIGITS) : null;
+  const phonePrefix = phoneDigits && !phoneSuffix ? `${phoneDigits}%` : null;
+  const encounterKey = discoveryEncounterKey(query.q);
   const rows = await withStaffActor(c, async (tx) => {
     const found = await tx`
       select p.id, p.public_id, p.patient_number, p.given_name, p.family_name, to_char(p.date_of_birth, 'YYYY-MM-DD') as date_of_birth,
-             p.sex, p.identity_confidence, l.local_mrn
+             p.sex, p.identity_confidence, l.local_mrn,
+             active.id as active_encounter_id, active.state as active_encounter_state, active.opened_at as active_encounter_opened_at
         from tenant_patient_links l join patients p on p.id = l.patient_id
+        left join lateral (
+          select e.id, e.state, e.opened_at from encounters e
+           where e.tenant_id = l.tenant_id and e.patient_id = p.id and e.state in ('planned', 'arrived', 'triaged', 'in-progress')
+           order by e.opened_at desc limit 1
+        ) active on true
        where l.tenant_id = ${tenantId} and p.merged_into is null
          and (p.family_name ilike ${term} or p.given_name ilike ${term} or p.public_id ilike ${term}
-              or p.patient_number ilike ${term} or l.local_mrn ilike ${term})
+              or p.patient_number ilike ${term} or l.local_mrn ilike ${term}
+              or (${phoneSuffix}::text is not null and right(regexp_replace(coalesce(p.phone, ''), '[^0-9]', '', 'g'), ${PHONE_MATCH_SUFFIX_DIGITS}) = ${phoneSuffix}::text)
+              or (${phonePrefix}::text is not null and regexp_replace(coalesce(p.phone, ''), '[^0-9]', '', 'g') like ${phonePrefix}::text)
+              or (${encounterKey}::uuid is not null and exists (
+                    select 1 from encounters e where e.id = ${encounterKey}::uuid and e.tenant_id = l.tenant_id and e.patient_id = p.id)))
          and (${query.dateOfBirth ?? null}::date is null or p.date_of_birth = ${query.dateOfBirth ?? null}::date)
        order by lower(p.family_name), lower(p.given_name), p.public_id
        limit ${query.limit}
     `;
     await writeAudit(tx, c.get("deps").config, requestAudit(c, "patient.discover", {
-      metadata: { purpose, scope: "facility-linked", results: found.length, withDateOfBirth: Boolean(query.dateOfBirth) },
+      metadata: {
+        purpose, scope: "facility-linked", results: found.length, withDateOfBirth: Boolean(query.dateOfBirth),
+        matchKind: encounterKey ? "encounter" : phoneDigits ? "phone" : "identity",
+      },
     }));
     return found;
   });
@@ -115,6 +136,11 @@ patientWorkspaceRoutes.get("/patients/discover", async (c) => {
     sex: row.sex ? String(row.sex) : null,
     localMrn: row.localMrn ? String(row.localMrn) : null,
     identityConfidence: row.identityConfidence ? String(row.identityConfidence) : null,
+    activeEncounter: row.activeEncounterId ? {
+      id: String(row.activeEncounterId),
+      state: String(row.activeEncounterState),
+      openedAt: new Date(row.activeEncounterOpenedAt as string).toISOString(),
+    } : null,
   } satisfies DiscoveryRow, purpose));
   return c.json({ purpose, patients });
 });

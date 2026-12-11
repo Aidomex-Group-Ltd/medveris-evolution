@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 
 import { ApiError } from "../../lib/api";
 import * as queryModule from "../../lib/useQuery";
-import { choosePickerPurpose, EncounterPicker, PatientPicker } from "../Pickers";
+import { choosePickerPurpose, EncounterPicker, PatientPicker, patientLabel } from "../Pickers";
 
 type Responses = Record<string, { data?: unknown; error?: unknown }>;
 
@@ -32,6 +32,18 @@ describe("choosePickerPurpose", () => {
     expect(choosePickerPurpose("care", ["billing"])).toBe("billing");
     expect(choosePickerPurpose("care", ["registration", "department-request"])).toBe("department-request");
     expect(choosePickerPurpose("care", [])).toBeNull();
+  });
+});
+
+describe("patientLabel", () => {
+  const patient = { id: "p1", publicId: "MV-AAAA-BBBB-CCCC-DDDD", patientNumber: "MVS-KCC-007", givenName: "Synthetic", familyName: "Patient" };
+
+  it("names the patient by number and shows the open visit's state, never its reason", () => {
+    expect(patientLabel(patient)).toBe("Patient, Synthetic — MVS-KCC-007");
+    expect(patientLabel({ ...patient, activeEncounter: { id: "e1", state: "triaged", openedAt: "2026-12-11T08:00:00Z" } }))
+      .toBe("Patient, Synthetic — MVS-KCC-007 · triaged");
+    expect(patientLabel({ ...patient, patientNumber: null, activeEncounter: { id: "e1", state: "in-progress", openedAt: "2026-12-11T08:00:00Z" } }))
+      .toBe("Patient, Synthetic — MV-AAAA-BBBB-CCCC-DDDD · with clinician");
   });
 });
 
