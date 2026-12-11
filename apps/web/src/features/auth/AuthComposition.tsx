@@ -50,7 +50,7 @@ export function AuthComposition() {
 
   const title = operatorConsole ? "Medveris Command Centre sign-in" : mode === "signin" ? "Welcome back" : "Create your account";
   const subtitle = operatorConsole
-    ? "Sign in with your Medveris identity. Command Centre access is granted separately to approved Medveris personnel; you can request it after signing in."
+    ? "Sign in with your Medveris identity: the same email and password you use on medveris.online, including a facility owner or staff account. Command Centre access is granted separately to approved Medveris personnel and never changes your facility access; you can request it after signing in."
     : mode === "signin"
       ? role === "provider"
         ? "Sign in to your healthcare or facility account."
