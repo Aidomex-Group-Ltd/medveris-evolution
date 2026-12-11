@@ -30,7 +30,8 @@ name: Deploy production
 #
 # Can this job complete a production release? Not today. The production database is
 # loopback-only: PRODUCTION_DB_ENV points at 127.0.0.1:55433, an operator SSH forward to
-# medveris-hapi:127.0.0.1:5432 that does not exist on a GitHub runner. The gate's read-only
+# medveris-contabo:127.0.0.1:5432 (the production cluster moved from Kamatera to the Contabo VPS in
+# December 2026) that does not exist on a GitHub runner. The gate's read-only
 # migration-state check therefore cannot connect and the gate refuses to release, after tests
 # pass. Production releases run `npm run deploy:production` from the operator machine through
 # that tunnel, as approved by the owner on 2026-12-05 (see
