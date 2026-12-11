@@ -400,7 +400,7 @@ export const REPORTS: readonly ReportDefinition[] = [
       const rows = await tx.unsafe(`
         with inv as (
           select i.id, i.currency, i.status,
-                 coalesce((select sum(it.amount) from invoice_items it where it.invoice_id = i.id), 0) as billed,
+                 coalesce((select sum(it.amount) from invoice_items it where it.invoice_id = i.id and it.released_at is null), 0) as billed,
                  coalesce((select sum(p.amount) from payments p where p.invoice_id = i.id and p.reversed_at is null), 0)
                    - coalesce((select sum(r.amount) from payment_refunds r where r.invoice_id = i.id), 0) as paid,
                  coalesce((select sum(r.amount) from payment_refunds r where r.invoice_id = i.id), 0) as refunded,
@@ -513,7 +513,7 @@ export const REPORTS: readonly ReportDefinition[] = [
               and e.unit_id is not distinct from s.unit_id and e.opened_at >= ${w.startAt} and e.opened_at < ${w.endAt}) as encounters,
           case when ${billing} then (select coalesce(sum(ii.amount), 0) from invoices i join invoice_items ii on ii.invoice_id = i.id
               where i.tenant_id = ${w.tenantId} and i.department_id = s.department_id and i.unit_id is not distinct from s.unit_id
-                and i.status <> 'void' and i.created_at >= ${w.startAt} and i.created_at < ${w.endAt}) end as amount_billed
+                and ii.released_at is null and i.status <> 'void' and i.created_at >= ${w.startAt} and i.created_at < ${w.endAt}) end as amount_billed
           from scopes s order by s.sort_order, s.department, s.unit nulls first
       `;
       return ok(rows.map((row) => ({ ...row, unit: row.unit ?? (rows.some((other) => other.department === row.department && other.unit) ? "(department level)" : "—"), amountBilled: billing ? row.amountBilled : "not available for your role" })),

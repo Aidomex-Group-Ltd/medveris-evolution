@@ -449,7 +449,7 @@ financeRoutes.get("/encounters/:id/billable", async (c) => {
              s.code, s.price, s.currency, s.active as item_active, s.price_status, ii.invoice_id, i.number as invoice_number
         from care_recommendations r
         left join service_catalog s on s.id = r.catalog_item_id
-        left join invoice_items ii on ii.recommendation_id = r.id
+        left join invoice_items ii on ii.recommendation_id = r.id and ii.released_at is null
         left join invoices i on i.id = ii.invoice_id
        where r.encounter_id = ${id} and r.tenant_id = ${tenantId} and (r.status not in ('declined','cancelled') or ii.id is not null)
        order by r.created_at
@@ -459,14 +459,14 @@ financeRoutes.get("/encounters/:id/billable", async (c) => {
              s.active as item_active, s.price_status, ii.invoice_id, i.number as invoice_number
         from care_supply_usages su
         join service_catalog s on s.id = su.catalog_item_id
-        left join invoice_items ii on ii.supply_usage_id = su.id
+        left join invoice_items ii on ii.supply_usage_id = su.id and ii.released_at is null
         left join invoices i on i.id = ii.invoice_id
        where su.encounter_id = ${id} and su.tenant_id = ${tenantId} and su.voided_at is null
        order by su.recorded_at
     `;
     const invoices = await tx`
       select i.id, i.number, i.status, i.currency, i.created_at,
-        coalesce((select sum(ii.amount) from invoice_items ii where ii.invoice_id = i.id), 0) as total,
+        coalesce((select sum(ii.amount) from invoice_items ii where ii.invoice_id = i.id and ii.released_at is null), 0) as total,
         coalesce((select sum(p.amount) from payments p where p.invoice_id = i.id and p.reversed_at is null), 0) as paid
         from invoices i where i.encounter_id = ${id} and i.tenant_id = ${tenantId} and i.status <> 'void' order by i.created_at
     `;
@@ -624,7 +624,7 @@ financeRoutes.post("/encounters/:id/bill", async (c) => {
   }
 });
 
-/** Removes a line from a bill that has no payment yet; a recommended or supplied item becomes billable again. */
+/** Releases a line from a bill that has no payment yet; the line is kept as history and a recommended or supplied item becomes billable again. */
 financeRoutes.post("/invoices/:id/items/:itemId/remove", async (c) => {
   requireStaff(c);
   assertCashier(requestActor(c));
@@ -640,7 +640,7 @@ financeRoutes.post("/invoices/:id/items/:itemId/remove", async (c) => {
     if (payment) throw new ConflictError("This bill has a payment. Reverse the payment before changing its lines.");
     const [pending] = await tx`select 1 from mobile_money_requests where invoice_id = ${invoiceId} and status in ('initiated','pending','indeterminate') limit 1`;
     if (pending) throw new ConflictError("A mobile money prompt for this bill is still unresolved. Check its status first.");
-    const item = await requireRows(await tx`select * from invoice_items where id = ${itemId} and invoice_id = ${invoiceId}`, "Bill line not found");
+    const item = await requireRows(await tx`select * from invoice_items where id = ${itemId} and invoice_id = ${invoiceId} and released_at is null`, "Bill line not found");
     if (item.serviceId) {
       const freeCheck = await catalogItemFreeBasis(tx, item.serviceId);
       if (freeCheck) {
@@ -648,7 +648,13 @@ financeRoutes.post("/invoices/:id/items/:itemId/remove", async (c) => {
         throw new ConflictError("This item is marked Free (GoU/donor) and cannot be charged to a patient.");
       }
     }
-    await tx`delete from invoice_items where id = ${itemId}`;
+    const released = await tx`
+      update invoice_items
+         set released_at = now(), released_by = ${auth.user.id}, release_reason = ${body.reason}
+       where id = ${itemId} and invoice_id = ${invoiceId} and released_at is null
+      returning id
+    `;
+    if (!released.length) throw new ConflictError("This line was already released");
     if (item.recommendationId) {
       await tx`update care_recommendations set billing_status = 'unbilled', updated_at = now() where id = ${item.recommendationId}`;
       await tx`
@@ -658,7 +664,7 @@ financeRoutes.post("/invoices/:id/items/:itemId/remove", async (c) => {
     }
     if (item.supplyUsageId) await tx`update care_supply_usages set billing_status = 'unbilled' where id = ${item.supplyUsageId}`;
     await refreshInvoice(tx, tenantId, invoiceId, auth.user.id);
-    await writeAudit(tx, c.get("deps").config, requestAudit(c, "invoice.line.remove", {
+    await writeAudit(tx, c.get("deps").config, requestAudit(c, "invoice.line.release", {
       subjectPatientId: String(invoice.patientId), resourceType: "Invoice", resourceId: invoiceId,
       metadata: { itemId, description: item.description, amount: Number(item.amount), source: item.source, reason: body.reason },
     }));
@@ -675,7 +681,7 @@ financeRoutes.get("/invoices", async (c) => {
   const rows = await withStaffActor(c, async (tx) => tx`
     select i.id, i.number, i.patient_id, i.encounter_id, i.currency, i.status, i.notes, i.created_at, i.department_id, i.unit_id,
            p.public_id, p.patient_number, p.given_name, p.family_name,
-           coalesce((select sum(ii.amount) from invoice_items ii where ii.invoice_id = i.id), 0) as total,
+           coalesce((select sum(ii.amount) from invoice_items ii where ii.invoice_id = i.id and ii.released_at is null), 0) as total,
            coalesce((select sum(p.amount) from payments p where p.invoice_id = i.id and p.reversed_at is null), 0)
              - coalesce((select sum(r.amount) from payment_refunds r where r.invoice_id = i.id), 0) as paid
       from invoices i join patients p on p.id = i.patient_id
@@ -843,28 +849,55 @@ financeRoutes.post("/invoices/:id/payments", async (c) => {
   assertFinance(requestActor(c));
   if (!hasRole(c, "finance", "facility_admin")) throw new ForbiddenError("The finance role is required");
   const auth = c.get("auth")!;
+  const tenantId = auth.activeTenant!.id;
   const id = uuidSchema.parse(c.req.param("id"));
   const body = await parseJson(c, paymentSchema);
   if (body.invoiceId !== id) throw new ValidationError("The payment invoice does not match the route");
+  if (body.method === "mobile-money") {
+    throw new ValidationError("Mobile money is recorded through POST /invoices/:id/mobile-money so the provider confirms it");
+  }
+  // Optional for backward compatibility; when sent, a retried request returns the first payment.
+  const key = idempotencyKey(c) ?? null;
+  const replay = async () => {
+    if (!key) return null;
+    const [existing] = await withStaffActor(c, async (tx) => tx`
+      select id, invoice_id from payments where tenant_id = ${tenantId} and idempotency_key = ${key}
+    `);
+    if (!existing) return null;
+    if (existing.invoiceId !== id) throw new ConflictError("This Idempotency-Key was already used for another bill");
+    return { id: String(existing.id) };
+  };
+  const replayed = await replay();
+  if (replayed) return c.json({ ok: true, payment: replayed, replayed: true }, 200);
   const paymentId = crypto.randomUUID();
   let receipt: SnapshotRef | null = null;
-  await withStaffActor(c, async (tx) => {
-    const invoice = await requireRows(await tx`
-      select id, patient_id, status from invoices where id = ${id} and tenant_id = ${auth.activeTenant!.id} for update
-    `, "Invoice not found");
-    if (invoice.status === "void") throw new ConflictError("Payments cannot be recorded against a void invoice");
-    await tx`
-      insert into payments (id, tenant_id, invoice_id, amount, method, reference, notes, received_by, receipt_number)
-      values (${paymentId}, ${auth.activeTenant!.id}, ${id}, ${body.amount}, ${body.method}, ${body.reference || null}, ${body.notes || null}, ${auth.user.id}, ${receiptNumber()})
-    `;
-    await refreshInvoice(tx, auth.activeTenant!.id, id, auth.user.id);
-    if (c.get("deps").config.features.universalBilling) receipt = await snapshotReceipt(tx, auth.activeTenant!.id, paymentId, auth.user.id);
-    await writeAudit(tx, c.get("deps").config, requestAudit(c, "payment.receive", {
-      subjectPatientId: String(invoice.patientId), resourceType: "Payment", resourceId: paymentId,
-      metadata: { invoiceId: id, amount: body.amount, method: body.method },
-    }));
-    await writeOutbox(tx, { tenantId: auth.activeTenant!.id, eventType: "payment.received", aggregateId: paymentId, payload: { invoiceId: id, amount: body.amount } });
-  });
+  try {
+    await withStaffActor(c, async (tx) => {
+      const { invoice, totals } = await lockPayableInvoice(tx, tenantId, id);
+      const amount = roundMoney(body.amount);
+      if (amount > totals.balance) throw new ValidationError(`The balance due is ${formatAmount(totals.balance)} ${totals.currency}`);
+      if (!fitsCurrencyPrecision(amount, String(invoice.currency))) {
+        throw new ValidationError(`${invoice.currency} amounts use at most ${String(invoice.currency) === "UGX" ? "whole shillings" : "two decimal places"}`);
+      }
+      await tx`
+        insert into payments (id, tenant_id, invoice_id, amount, method, reference, notes, received_by, receipt_number, idempotency_key)
+        values (${paymentId}, ${tenantId}, ${id}, ${amount}, ${body.method}, ${body.reference || null}, ${body.notes || null}, ${auth.user.id}, ${receiptNumber()}, ${key})
+      `;
+      await refreshInvoice(tx, tenantId, id, auth.user.id);
+      if (c.get("deps").config.features.universalBilling) receipt = await snapshotReceipt(tx, tenantId, paymentId, auth.user.id);
+      await writeAudit(tx, c.get("deps").config, requestAudit(c, "payment.receive", {
+        subjectPatientId: String(invoice.patientId), resourceType: "Payment", resourceId: paymentId,
+        metadata: { invoiceId: id, amount, method: body.method, replayed: false },
+      }));
+      await writeOutbox(tx, { tenantId, eventType: "payment.received", aggregateId: paymentId, payload: { invoiceId: id, amount, method: body.method } });
+    });
+  } catch (error) {
+    if (uniqueViolation(error) === "payments_idempotency") {
+      const raced = await replay();
+      if (raced) return c.json({ ok: true, payment: raced, replayed: true }, 200);
+    }
+    throw error;
+  }
   return c.json({ ok: true, payment: { id: paymentId }, receiptSnapshot: receipt }, 201);
 });
 
@@ -978,7 +1011,10 @@ financeRoutes.post("/invoices/:id/void", async (c) => {
     const lines = await tx`
       select id, recommendation_id, supply_usage_id from invoice_items where invoice_id = ${id} and released_at is null
     `;
-    await tx`update invoice_items set released_at = now() where invoice_id = ${id} and released_at is null`;
+    await tx`
+      update invoice_items set released_at = now(), released_by = ${auth.user.id}, release_reason = ${`Bill voided: ${body.reason}`}
+       where invoice_id = ${id} and released_at is null
+    `;
     for (const line of lines) {
       if (line.recommendationId) {
         await tx`update care_recommendations set billing_status = 'unbilled', updated_at = now() where id = ${line.recommendationId}`;
@@ -1106,7 +1142,7 @@ financeRoutes.get("/finance/summary", async (c) => {
   const auth = c.get("auth")!;
   const rows = await withStaffActor(c, async (tx) => tx`
     select
-      coalesce((select sum(ii.amount) from invoice_items ii join invoices i on i.id = ii.invoice_id where i.tenant_id = ${auth.activeTenant!.id} and i.status <> 'void'), 0) as billed,
+      coalesce((select sum(ii.amount) from invoice_items ii join invoices i on i.id = ii.invoice_id where i.tenant_id = ${auth.activeTenant!.id} and i.status <> 'void' and ii.released_at is null), 0) as billed,
       coalesce((select sum(p.amount) from payments p join invoices i on i.id = p.invoice_id where i.tenant_id = ${auth.activeTenant!.id} and p.reversed_at is null), 0) as collected,
       coalesce((select sum(r.amount) from payment_refunds r where r.tenant_id = ${auth.activeTenant!.id}), 0) as refunded,
       coalesce((select sum(p.amount) from payments p join invoices i on i.id = p.invoice_id where i.tenant_id = ${auth.activeTenant!.id} and p.reversed_at is null), 0)
@@ -1355,7 +1391,7 @@ financeRoutes.get("/payments/:id/receipt", async (c) => {
         join users u on u.id = p.received_by left join mobile_money_requests m on m.id = p.mobile_money_request_id
        where p.id = ${id} and p.tenant_id = ${tenantId}
     `, "Payment not found");
-    const items = await tx`select description, quantity, unit_price, amount from invoice_items where invoice_id = ${payment.invoiceId} order by created_at nulls first, description`;
+    const items = await tx`select description, quantity, unit_price, amount from invoice_items where invoice_id = ${payment.invoiceId} and released_at is null order by created_at nulls first, description`;
     const [paidBefore] = await tx`
       select coalesce(sum(amount), 0) as paid from payments
        where invoice_id = ${payment.invoiceId} and reversed_at is null and (received_at < ${payment.receivedAt} or (received_at = ${payment.receivedAt} and id < ${id}))

@@ -14,7 +14,7 @@ export interface InvoiceTotals {
 export async function invoiceTotals(tx: Tx, tenantId: string, invoiceId: string): Promise<InvoiceTotals | null> {
   const [row] = await tx`
     select i.status, i.currency,
-      coalesce((select sum(ii.amount) from invoice_items ii where ii.invoice_id = i.id), 0) as total,
+      coalesce((select sum(ii.amount) from invoice_items ii where ii.invoice_id = i.id and ii.released_at is null), 0) as total,
       coalesce((select sum(p.amount) from payments p where p.invoice_id = i.id and p.reversed_at is null), 0) as collected,
       coalesce((select sum(r.amount) from payment_refunds r where r.invoice_id = i.id), 0) as refunded
       from invoices i where i.id = ${invoiceId} and i.tenant_id = ${tenantId}
@@ -45,7 +45,7 @@ export async function refreshInvoice(tx: Tx, tenantId: string, invoiceId: string
   const changed = await tx`
     update care_recommendations r set billing_status = ${billing}, updated_at = now()
       from invoice_items ii
-     where ii.invoice_id = ${invoiceId} and ii.recommendation_id = r.id and r.tenant_id = ${tenantId} and r.billing_status <> ${billing}
+     where ii.invoice_id = ${invoiceId} and ii.released_at is null and ii.recommendation_id = r.id and r.tenant_id = ${tenantId} and r.billing_status <> ${billing}
     returning r.id, r.status
   `;
   for (const row of changed) {
@@ -57,7 +57,7 @@ export async function refreshInvoice(tx: Tx, tenantId: string, invoiceId: string
   await tx`
     update care_supply_usages s set billing_status = ${billing}
       from invoice_items ii
-     where ii.invoice_id = ${invoiceId} and ii.supply_usage_id = s.id and s.tenant_id = ${tenantId} and s.billing_status <> ${billing}
+     where ii.invoice_id = ${invoiceId} and ii.released_at is null and ii.supply_usage_id = s.id and s.tenant_id = ${tenantId} and s.billing_status <> ${billing}
   `;
   return totals;
 }

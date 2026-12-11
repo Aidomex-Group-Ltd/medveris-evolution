@@ -38,7 +38,7 @@ What does **not** exist:
 
 The specification describes roughly **8–12 months of product work** at the current team size. It should not be attempted as one release. The proposal below is a gated, six-release path that keeps the existing money path authoritative and never runs a parallel ledger.
 
-**Recommendation:** approve Phase 1 only (schema + RBAC reconciliation, additive migrations 199+, no behaviour change), then decide on Phase 3 (GL) after the Phase 1 schema review. Do not start with dashboards: without an accounting core, a dashboard only re-renders today's derived totals.
+**Recommendation:** approve Phase 1 only (schema + RBAC reconciliation, additive migrations 201+, no behaviour change), then decide on Phase 3 (GL) after the Phase 1 schema review. Do not start with dashboards: without an accounting core, a dashboard only re-renders today's derived totals.
 
 ---
 
@@ -86,7 +86,8 @@ Grouped by the specification's language. Each item is backed by code that is rea
 ### 3.4 Coverage and clearance
 
 - Clearance engine ported from HMS `finance_rules`: `packages/domain/src/clearance.ts` (`evaluateClearance`, `planSchedule`, `planStanding`), backed by `app.department_request_payment_facts` and `…_cover_facts`.
-- Server-side gate `requirePaymentClearance` on laboratory, pharmacy, imaging, procedures and walk-ins.
+- Server-side gate `requirePaymentClearance` (`routes/department-requests.ts:386`), applied when a **department request** starts or advances a stage, for the routing codes a facility lists in `prepayment_routing_codes` (laboratory, imaging, pharmacy, procedure, theatre, …), including walk-in requests logged through `routes/workflow.ts`.
+  **Gap:** the gate covers only the department-request path. The direct clinical routes (`pharmacy.ts` dispensing, `diagnostics.ts`, `radiology.ts`, `procedures.ts`, `theatre.ts`) contain no payment or clearance check, so work started outside a department request is not financially gated. Phase 1 should decide whether to route those through the same gate or to state that the gate is request-only.
 - Insurance authorisations, payment plans, financial exceptions, audited overrides, waivers.
 
 **Terminology correction:** the brief's `ensureServiceBill`, `refreshClearance`, `assertServiceCleared` and `assertInvoiceCleared` do **not** exist under those names. Their responsibilities are split across `createCanonicalInvoice`, `refreshInvoice`, `evaluateClearance` and `requirePaymentClearance`. No code should reintroduce the HMS names as a parallel service.
@@ -400,7 +401,7 @@ Until D1–D4 are answered, GL work would encode guesses into immutable ledgers,
 | Phase | Content | Exit evidence |
 |---|---|---|
 | 0 | This assessment | Approved decisions D1–D12 |
-| 1 | Schema + RBAC + invoice lifecycle; stop line deletes; payment idempotency/overpayment; immutability triggers; auditor read | Migrations 199+ on rehearsal; authz coverage; integration tests |
+| 1 | Schema + RBAC + invoice lifecycle; stop line deletes; payment idempotency/overpayment; immutability triggers; auditor read | Migrations 201+ on rehearsal; authz coverage; integration tests |
 | 2 | Allocations, deposits, claims lifecycle, remittances, cashier sessions | Money-in tests; reconciliation report |
 | 3 | GL, periods, policies, statements; backfill opening balances | Every posting balances; statements tie to trial balance |
 | 4 | Expenses, supplier bills, supplier payments, budget limits | Self-approval denial; no double counting |
@@ -427,12 +428,22 @@ In order of value:
 7. Add `lifecycle_status` with a reviewed backfill.
 8. Renumber the colliding migration branches.
 
+**Status on branch `feat/finance-phase1-integrity`:** items 1, 2, 3, 4 (for `facility_finance_manager`, which now implies `finance`; `billing_officer` gets read-only access) and 5 are implemented in migration `201_finance_integrity.sql` and the matching API and web changes:
+
+- invoice lines are released, not deleted, and every bill total ignores released lines;
+- `POST /invoices/:id/payments` honours an optional `Idempotency-Key` (the web sends one), rejects overpayment and refuses `mobile-money` without the provider flow;
+- update triggers protect the money columns of invoices, invoice lines and payments;
+- the runtime role loses `DELETE` on those three tables;
+- auditors and billing officers can read them.
+
+Items 6–8 remain.
+
 These eight changes reduce financial risk without introducing the GL, and they make Phase 3 safe.
 
 ---
 
 ## 15. Verification statement
 
-This assessment was produced by reading `origin/master` at `e8dc47e`. It did **not** connect to staging or production, run migrations, execute the test suite, or change application code. Statements about "what works" are code-level claims pending Phase 1 staging evidence. The schema reconciliation is in `FINANCE_SCHEMA_RECONCILIATION.md`; where the two documents differ, the reconciliation's table-level detail wins.
+This assessment was produced by reading `origin/master` at `e8dc47e`. It did **not** connect to staging or production, run migrations, or execute the test suite. (The first Phase 1 slice was added later on the same branch; see §14.) Statements about "what works" are code-level claims pending Phase 1 staging evidence. The schema reconciliation is in `FINANCE_SCHEMA_RECONCILIATION.md`; where the two documents differ, the reconciliation's table-level detail wins.
 
 No production system was touched. Implementation awaits explicit approval of the decisions in §12.

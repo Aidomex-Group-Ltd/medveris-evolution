@@ -69,6 +69,9 @@ export const IMPLIED_ROLES: Readonly<Partial<Record<Role, readonly Role[]>>> = O
   medical_director: ["clinician"],
   // The primary owner of a workspace administers it; ownership adds protection against removal.
   owner: ["facility_admin"],
+  // A facility finance manager runs the facility's finance desk: billing, payments, refunds and
+  // reversals under the same separation-of-duties checks as the finance role.
+  facility_finance_manager: ["finance"],
 });
 
 /** Roles whose authority is limited to the department or unit recorded on their membership. */

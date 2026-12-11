@@ -89,7 +89,7 @@ Read-only audit of `origin/master` at `e8dc47e` (2026-12-11). Nothing was migrat
 ## 9. Migration numbering on `origin/master`
 
 - The highest migration is **`196_restart_trials_on_new_packages.sql`** (PR #46, `46183de`).
-- **Collision:** `feat/tenant-price-overrides` adds `196_catalog_tenant_price_fallback.sql`. It must be renumbered before it merges (`197_global_price_list_seed.sql` moves too). `feat/drugshop-pos` holds `198_drugshop_pos.sql` and then also shifts by one. With those three landing first, finance migrations start at **199 at the earliest**, or later if those branches renumber. Confirm on `origin/master` when Phase 1 starts.
+- **Collision (resolved by renumbering):** `feat/tenant-price-overrides` first used `196`. It now holds `199_catalog_tenant_price_fallback` and `200_global_price_list_seed` (PR #48), and `feat/drugshop-pos` holds `198_drugshop_pos` (PR #47). The first finance migration is therefore **`201_finance_integrity.sql`**, with its rollback in `packages/db/rollbacks/`.
 - The runner (`scripts/migrations.ts` `loadMigrations`) sorts by numeric prefix, then by name, and keys on the full filename. Two `196_*` files therefore don't overwrite each other's record, but the ordering against databases that already applied `196_restart…` is ambiguous. Renumbering is the safe fix.
 - Historic gaps (044, 051–097, 114, 153) and the unpadded `98_`/`99_` are harmless, because the sort is numeric.
 - **161–163 drafts:** `.worktree/enhancements` no longer exists, and `origin/feat/enhancements-implementation` carries no migration changes against master. The real 161–163 on master are `161_patient_identification`, `162_rbac_responsibility_shadow` and `163_rbac_responsibility_shadow_backfill`. The CLAUDE.md warning is stale, but harmless.
