@@ -134,6 +134,13 @@ export const ENHANCEMENT_ACTIONS: readonly MatrixEntry[] = [
     requirements: [...staff],
   },
   {
+    ...base, key: "facility.prices.import", domain: "billing", resource: "facility-price", verb: "manage",
+    description: "Import a spreadsheet into this facility's price lists: chunked rows, preview, commit into a DRAFT list, import history and error reports. Facility admin and finance only; RLS limits batches to the facility's own rows.", scope: "tenant",
+    permission: "facility_prices.update", routeFile: "price-list-imports.ts",
+    routePatterns: ["GET /global-catalogue/imports", "POST /global-catalogue/imports", "GET /global-catalogue/imports/:id", "POST /global-catalogue/imports/:id/rows", "GET /global-catalogue/imports/:id/rows", "POST /global-catalogue/imports/:id/validate", "POST /global-catalogue/imports/:id/commit", "POST /global-catalogue/imports/:id/cancel", "GET /global-catalogue/imports/:id/report"],
+    requirements: [...staff],
+  },
+  {
     ...base, tenantBound: false, key: "facility.licence.review", domain: "platform", resource: "facility-licence", verb: "approve",
     description: "Review the facility licence queue and record licence decisions.", scope: "platform",
     permission: "credential.review", routeFile: "facility-licences.ts",

@@ -12,6 +12,7 @@ import { useAction } from "../lib/useAction";
 import { useQuery } from "../lib/useQuery";
 import { MedicineDropdown, type MedicineSelection } from "../components/medicine-dropdown/MedicineDropdown";
 import { CataloguePricesCard } from "../components/catalogue-prices/CataloguePricesCard";
+import { PriceImportHistory, PriceImportWizard } from "../components/price-import/PriceImportWizard";
 
 interface PriceListRow {
   id: string;
@@ -24,6 +25,8 @@ interface PriceListRow {
   approvedAt: string | null;
   active: boolean;
   itemCount: number;
+  referenceCount?: number;
+  supersedesPriceListId?: string | null;
   currency: string | null;
   updatedAt: string | null;
   createdAt: string;
@@ -34,6 +37,9 @@ interface PriceListDetail {
   items: Array<{
     id: string;
     masterPriceCode: string | null;
+    sourceItemCode?: string | null;
+    unitOfMeasure?: string | null;
+    pricingClass?: "indicative_reference" | "approved_operational";
     name: string;
     description: string | null;
     category: string;
@@ -104,6 +110,7 @@ export function PriceListManagerPage() {
   const lists = useQuery<{ lists: PriceListRow[]; canManage: boolean }>("/global-catalogue/lists");
   const [selected, setSelected] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<"all" | PriceListStatus>("all");
+  const [importsVersion, setImportsVersion] = useState(0);
   const action = useAction();
 
   const rows = (lists.data?.lists ?? []).filter((row) => statusFilter === "all" || row.status.toUpperCase() === statusFilter);
@@ -122,7 +129,13 @@ export function PriceListManagerPage() {
       </Notice>
 
       {lists.data?.canManage ? (
-        <CreateListForm onSaved={(id, message) => { action.setMessage(message); lists.reload(); setSelected(id); }} />
+        <>
+          <PriceImportWizard
+            lists={lists.data.lists}
+            onCommitted={(id, message) => { action.setMessage(message); lists.reload(); setSelected(id); setImportsVersion((value) => value + 1); }}
+          />
+          <CreateListForm onSaved={(id, message) => { action.setMessage(message); lists.reload(); setSelected(id); }} />
+        </>
       ) : null}
 
       <Card
@@ -145,7 +158,7 @@ export function PriceListManagerPage() {
               <tr key={row.id}>
                 <td><strong>{row.name}</strong><div className="mv-small mv-muted mv-id">{row.code}</div>{row.description ? <div className="mv-small mv-muted">{row.description}</div> : null}</td>
                 <td><Badge tone={statusTone(row.status)}>{statusLabel(row.status)}</Badge>{row.approvedAt ? <div className="mv-small mv-muted">approved {formatDate(row.approvedAt)}</div> : null}</td>
-                <td className="mv-small">{row.itemCount}{row.currency ? <div className="mv-muted">{row.currency}</div> : null}</td>
+                <td className="mv-small">{row.itemCount}{row.currency ? <div className="mv-muted">{row.currency}</div> : null}{row.referenceCount ? <div className="mv-muted">{row.referenceCount} reference only</div> : null}</td>
                 <td className="mv-small">{formatDate(row.effectiveFrom)}<div className="mv-muted">to {row.effectiveTo ? formatDate(row.effectiveTo) : "open"}</div></td>
                 <td className="mv-small">{row.updatedAt ? formatDateTime(row.updatedAt) : formatDateTime(row.createdAt)}</td>
                 <td><Button size="sm" variant={selected === row.id ? "secondary" : "ghost"} onClick={() => setSelected(selected === row.id ? null : row.id)}>{selected === row.id ? "Close" : "Open"}</Button></td>
@@ -156,6 +169,8 @@ export function PriceListManagerPage() {
       </Card>
 
       <CataloguePricesCard canManage={lists.data?.canManage ?? false} />
+
+      {lists.data?.canManage ? <PriceImportHistory refreshKey={importsVersion} /> : null}
 
       {selected ? (
         <ListDetail
@@ -284,9 +299,10 @@ function ListDetail({ id, canManage, onChanged }: { id: string; canManage: boole
     });
   }
 
-  async function saveItemPrice(itemId: string) {
+  async function saveItemPrice(itemId: string, promote = false) {
     await action.run(itemId, async () => {
-      await api(`/global-catalogue/lists/${id}/items/${itemId}`, { method: "PATCH", body: { price: Number(itemPrice) } });
+      // Setting a verified price on a reference line makes it a billable price once the list is published.
+      await api(`/global-catalogue/lists/${id}/items/${itemId}`, { method: "PATCH", body: { price: Number(itemPrice), ...(promote ? { pricingClass: "approved_operational" } : {}) } });
       setEditingItem(null);
       detail.reload();
       onChanged("Price updated.");
@@ -404,13 +420,13 @@ function ListDetail({ id, canManage, onChanged }: { id: string; canManage: boole
           <Table head={["Item", "Category", "Price", "Approval", editable && canManage ? "" : ""]} caption="Price list items">
             {items.map((item) => (
               <tr key={item.id}>
-                <td><strong>{item.name}</strong><div className="mv-small mv-muted mv-id">{item.masterPriceCode ?? "local item"}</div></td>
+                <td><strong>{item.name}</strong><div className="mv-small mv-muted mv-id">{item.sourceItemCode ?? item.masterPriceCode ?? "local item"}{item.unitOfMeasure ? ` · ${item.unitOfMeasure}` : ""}</div>{item.pricingClass === "indicative_reference" ? <Badge tone="warning">Reference only: not billed</Badge> : null}</td>
                 <td className="mv-small">{item.category}</td>
                 <td className="mv-money">
                   {editingItem === item.id ? (
                     <div className="mv-row">
                       <Input aria-label={`Price for ${item.name}`} type="number" min={0} step="0.01" value={itemPrice} onChange={(event) => setItemPrice(event.target.value)} />
-                      <Button size="sm" onClick={() => void saveItemPrice(item.id)} disabled={action.busy !== null}>Save</Button>
+                      <Button size="sm" onClick={() => void saveItemPrice(item.id, item.pricingClass === "indicative_reference")} disabled={action.busy !== null}>{item.pricingClass === "indicative_reference" ? "Verify and save" : "Save"}</Button>
                       <Button size="sm" variant="ghost" onClick={() => setEditingItem(null)}>Cancel</Button>
                     </div>
                   ) : formatMoney(item.price, item.currency)}

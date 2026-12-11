@@ -620,7 +620,7 @@ const transitionInput = z.object({
 
 async function loadList(tx: Tx, tenantId: string, id: string, lock = false) {
   const rows = await tx`
-    select id, code, name, description, facility_id, tenant_id, source_type, source_reference,
+    select id, code, name, description, facility_id, tenant_id, source_type, source_reference, supersedes_price_list_id,
            status, effective_from, effective_to, approved_by, approved_at, active, created_at, updated_at
       from price_lists
      where id = ${id} and (facility_id = ${tenantId} or tenant_id = ${tenantId})
@@ -631,7 +631,8 @@ async function loadList(tx: Tx, tenantId: string, id: string, lock = false) {
 
 async function listItems(tx: Tx, listId: string) {
   return tx`
-    select id, master_price_code, name, description, category, unit_type, is_service, price, currency,
+    select id, master_price_code, source_item_code, source_price_list_id, name, description, category, subcategory,
+           unit_type, unit_of_measure, is_service, price, currency, pricing_class,
            is_active, approval_status, approved_by, approved_at, effective_from, effective_to, updated_at
       from price_list_prices
      where price_list_id = ${listId}
@@ -647,6 +648,9 @@ globalCatalogueRoutes.get("/global-catalogue/lists", async (c) => {
     select pl.id, pl.code, pl.name, pl.description, pl.facility_id, pl.status, pl.effective_from,
            pl.effective_to, pl.approved_at, pl.active, pl.created_at, pl.updated_at,
            (select count(*)::int from price_list_prices p where p.price_list_id = pl.id and p.is_active) as item_count,
+           (select count(*)::int from price_list_prices p where p.price_list_id = pl.id and p.is_active
+               and p.pricing_class = 'indicative_reference') as reference_count,
+           pl.source_type, pl.source_reference, pl.supersedes_price_list_id,
            (select min(p.currency) from price_list_prices p where p.price_list_id = pl.id) as currency
       from price_lists pl
      where pl.facility_id = ${auth.activeTenant!.id} or pl.tenant_id = ${auth.activeTenant!.id}
@@ -803,12 +807,14 @@ globalCatalogueRoutes.post("/global-catalogue/lists/:id/duplicate", async (c) =>
     `;
     for (const item of items) {
       await tx`
-        insert into price_list_prices (id, price_list_id, master_price_code, name, description, category, unit_type,
-                                       is_service, price, currency, is_active, requires_approval, approval_status,
+        insert into price_list_prices (id, price_list_id, master_price_code, source_item_code, source_price_list_id, name,
+                                       description, category, subcategory, unit_type, unit_of_measure,
+                                       is_service, price, currency, pricing_class, is_active, requires_approval, approval_status,
                                        effective_from, effective_to, created_by)
-        values (${crypto.randomUUID()}, ${newId}, ${item.masterPriceCode ?? null}, ${String(item.name)},
-                ${item.description ?? null}, ${String(item.category)}, ${String(item.unitType)}, ${Boolean(item.isService)},
-                ${Number(item.price)}, ${String(item.currency)}, true, true, 'pending',
+        values (${crypto.randomUUID()}, ${newId}, ${item.masterPriceCode ?? null}, ${item.sourceItemCode ?? null}, ${id},
+                ${String(item.name)}, ${item.description ?? null}, ${String(item.category)}, ${item.subcategory ?? null},
+                ${String(item.unitType)}, ${item.unitOfMeasure ?? null}, ${Boolean(item.isService)},
+                ${Number(item.price)}, ${String(item.currency)}, ${String(item.pricingClass)}, true, true, 'pending',
                 ${isoDay(item.effectiveFrom)}, ${item.effectiveTo ? isoDay(item.effectiveTo) : null}, ${auth.user.id})
       `;
     }
@@ -859,6 +865,8 @@ const patchItemInput = z.object({
   effectiveFrom: isoDate.optional(),
   effectiveTo: isoDate.nullish(),
   note: z.string().trim().max(500).optional(),
+  /** Promote a verified reference line to a billable price, or mark a line as reference only. */
+  pricingClass: z.enum(["indicative_reference", "approved_operational"]).optional(),
 });
 
 globalCatalogueRoutes.patch("/global-catalogue/lists/:id/items/:itemId", async (c) => {
@@ -872,7 +880,7 @@ globalCatalogueRoutes.patch("/global-catalogue/lists/:id/items/:itemId", async (
     const status = normalizePriceListStatus(String(list.status));
     if (!priceListIsEditable(status)) throw new ConflictError("Only a draft or validated price list can be changed");
     const item = await requireRows(await tx`
-      select id, price, currency, is_active, effective_from, effective_to from price_list_prices
+      select id, price, currency, is_active, effective_from, effective_to, pricing_class from price_list_prices
        where id = ${itemId} and price_list_id = ${id} for update
     `, "Price not found in this list");
     const price = body.price ?? Number(item.price);
@@ -881,6 +889,7 @@ globalCatalogueRoutes.patch("/global-catalogue/lists/:id/items/:itemId", async (
       update price_list_prices
          set price = ${price},
              is_active = ${body.isActive ?? Boolean(item.isActive)},
+             pricing_class = ${body.pricingClass ?? String(item.pricingClass)},
              effective_from = ${body.effectiveFrom ?? String(item.effectiveFrom)},
              effective_to = ${body.effectiveTo === undefined ? (item.effectiveTo as string | null) : body.effectiveTo},
              updated_by = ${auth.user.id},
@@ -893,7 +902,7 @@ globalCatalogueRoutes.patch("/global-catalogue/lists/:id/items/:itemId", async (
     await writeAudit(tx, c.get("deps").config, requestAudit(c, "price.list.item.update", {
       resourceType: "PriceList",
       resourceId: id,
-      metadata: { itemId, price, isActive: body.isActive ?? Boolean(item.isActive) },
+      metadata: { itemId, price, isActive: body.isActive ?? Boolean(item.isActive), pricingClass: body.pricingClass ?? String(item.pricingClass) },
     }));
   });
   return c.json({ ok: true });
@@ -994,6 +1003,7 @@ globalCatalogueRoutes.post("/global-catalogue/lists/:id/transition", async (c) =
            set approval_status = 'approved', approved_by = ${auth.user.id}, approved_at = now(),
                updated_by = ${auth.user.id}, updated_at = now()
          where price_list_id = ${id} and is_active and approval_status <> 'approved'
+           and pricing_class = 'approved_operational'
       `;
     }
     await writeAudit(tx, c.get("deps").config, requestAudit(c, `price.list.${action}`, {

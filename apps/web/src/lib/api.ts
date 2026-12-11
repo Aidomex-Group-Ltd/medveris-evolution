@@ -87,3 +87,15 @@ export function errorMessage(error: unknown): string {
   if (error instanceof Error) return error.message;
   return "An unexpected error occurred";
 }
+
+/** Download a file the API produces (a report), with the session's credentials. */
+export async function apiDownload(path: string, fileName: string): Promise<void> {
+  const response = await fetch(`${API_BASE}/api/v1${path}`, { credentials: API_BASE ? "include" : "same-origin" });
+  if (!response.ok) throw new ApiError(response.status, "download_failed", fallbackMessage(response.status));
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1_000);
+}
