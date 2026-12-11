@@ -79,6 +79,26 @@ describe("global fallback", () => {
   });
 });
 
+describe("seeded global price list (migration 197)", () => {
+  it("fills the medicine picker and the catalogue search for every tenant", async () => {
+    for (const session of [kampalaPharmacist, entebbeAdmin]) {
+      const picker = await h.expectOk(await h.call(session, "/api/v1/global-medicines/search?q=Paracetamol"));
+      expect(picker.total).toBeGreaterThan(0);
+      expect(picker.medicines[0]).toMatchObject({ priceSource: "global", currency: "UGX" });
+      const catalogue = await h.expectOk(await h.call(session, "/api/v1/global-catalogue/search?q=Paracetamol&type=MEDICINE"));
+      expect(catalogue.items.some((row: { code: string; minLevel: string | null }) => row.code.startsWith("PHM-") && row.minLevel)).toBe(true);
+    }
+  });
+
+  it("prices seeded procedures and marks unpriced items as needing a price", async () => {
+    const procedures = await h.expectOk(await h.call(kampalaPharmacist, "/api/v1/global-catalogue/search?type=SERVICE&needsPricing=false&limit=5"));
+    expect(procedures.total).toBeGreaterThan(0);
+    for (const row of procedures.items) expect(row.price).toBeGreaterThan(0);
+    const unpriced = await h.expectOk(await h.call(kampalaPharmacist, "/api/v1/global-catalogue/search?type=MEDICINE&needsPricing=true&limit=5"));
+    expect(unpriced.total).toBeGreaterThan(0);
+  });
+});
+
 describe("tenant override", () => {
   it("applies a facility price to that facility only", async () => {
     const saved = await h.expectOk(await setPrice(kampalaAdmin, overridden, 6500));
