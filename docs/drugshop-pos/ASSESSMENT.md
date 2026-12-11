@@ -1,7 +1,7 @@
 # Drugshop POS: assessment, gap analysis and change proposal
 
 Branch: `feat/drugshop-pos` (from `origin/master` f3c0fbc). Status: **assessment only, no code or schema changed.**
-Owner approval is needed for the decisions in section 5, migration 197 (section 6) and the RBAC changes (section 7) before any schema or permission work.
+Owner approval is needed for the decisions in section 5, migration 198 (section 6) and the RBAC changes (section 7) before any schema or permission work.
 
 ## 1. What exists today (traced)
 
@@ -65,14 +65,14 @@ Owner approval is needed for the decisions in section 5, migration 197 (section 
 - **D6. Who sells in a drug shop.** Today the server allows pharmacist, finance, facility_admin and owner. Should drug shop staff with the `nurse` role also be operators? *Recommendation: no change unless you say so.*
 - **D7. "Operators see only their own sales."** This restricts `GET /pharmacy/sales` for a pharmacist without finance, admin or owner to `cashier_id = self`. *Recommendation:* apply it in drug shop workspaces only, so the pharmacy workflow doesn't change.
 
-## 6. Migration proposal: `197_drugshop_pos.sql` (196 reserved for global prices and tenant overrides)
+## 6. Migration proposal: `198_drugshop_pos.sql` (196 catalogue security and fallback, 197 global seed data: both claimed by the price-list session)
 Additive only; no data deleted, no renames.
 - `pharmacy_sales`: `price_list_id uuid null`, `amount_tendered numeric(18,4) null`, `change_given numeric(18,4) null`, `payment_confirmed_by uuid null`, `payment_confirmed_at timestamptz null`.
 - Unique partial index on `(tenant_id, payment_method, lower(payment_reference))` where `status='completed' and payment_method <> 'cash' and payment_reference is not null` (duplicate electronic reference). *Existing duplicates would make this fail, so check staging data first.*
 - `pharmacy_sale_lines`: `price_list_id uuid null`, `price_source text null check in ('override','tenant-list','global','item')`, `list_unit_price numeric(18,4) null`, `price_override_reason text null`, `price_override_by uuid null`.
 - New `pharmacy_sale_returns` (`id`, `tenant_id`, `sale_id`, `return_number`, `reason`, `refund_method`, `refund_amount`, `payment_refund_id` null, `idempotency_key`, `created_by`, `created_at`) and `pharmacy_sale_return_lines` (`return_id`, `sale_line_id`, `allocation_lot_id`, `quantity`, `condition check in ('resaleable','damaged','expired')`, `restocked bool`). Both use forced tenant RLS like 040.
 - Indexes: `pharmacy_sales(tenant_id, cashier_id, created_at)`, `(tenant_id, location_id, created_at)`.
-- Any column that 196 needs to link `inventory_items` to the catalogue belongs in 196 if that session includes it; otherwise it goes here (pending their reply).
+- Any column that 196 needs to link `inventory_items` to the catalogue belongs in 196 if that session includes it; otherwise it goes here. The price-list session's API (`GET /global-catalogue/search`, `PUT|DELETE /global-catalogue/items/:code/facility-price`) is keyed by catalogue code, so stock items still need a code link (asked).
 
 ## 7. RBAC proposal (no new roles)
 | Route (new) | Roles | Matrix file |
@@ -95,6 +95,6 @@ Changed behaviour:
 - **Before running:** check for no other vitest or Playwright run, because the test DB is shared.
 
 ## 9. Blockers
-- Price-list resolution depends on migration 196's item link and override model (asked of local_58953090, no reply yet).
+- Price-list resolution depends on migration 196's item link and override model (196 and 197 claimed by the price-list session; the stock-item-to-code link is still open).
 - The finance-ledger behaviour depends on D1.
 - Staging demonstration needs owner deploy approval after review. Release medveris-93 is in progress; nothing touches staging or production.
