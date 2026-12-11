@@ -65,7 +65,7 @@ export function receiptHtml(receipt: ReceiptData): string {
   const cash = sale.paymentMethod === "cash" && sale.amountTendered !== null
     ? `<tr><td>Amount received</td><td class="r">${money(sale.amountTendered)}</td></tr><tr><td>Change</td><td class="r">${money(sale.changeGiven)}</td></tr>` : "";
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Receipt ${esc(receipt.receiptNumber)}</title>
-<style>body{font:14px system-ui,sans-serif;max-width:380px;margin:16px auto;color:#111}h1{font-size:18px;margin:0}p{margin:2px 0}table{width:100%;border-collapse:collapse;margin-top:8px}td,th{padding:3px 0;border-bottom:1px dashed #bbb;text-align:left;vertical-align:top}.r{text-align:right}.t td{font-weight:700;border-bottom:0}small{color:#555}</style></head><body>
+<style>body{font:14px system-ui,sans-serif;max-width:380px;margin:16px auto;color:#111}h1{font-size:18px;margin:0}p{margin:2px 0}table{width:100%;border-collapse:collapse;margin-top:8px}td,th{padding:3px 0;border-bottom:1px dashed #bbb;text-align:left;vertical-align:top}.r{text-align:right;white-space:nowrap;padding-left:8px}th{white-space:nowrap}.t td{font-weight:700;border-bottom:0}small{color:#555}</style></head><body>
 <h1>${esc(facility.name)}</h1>${facility.address ? `<p>${esc(facility.address)}</p>` : ""}${facility.phone || facility.email ? `<p>${esc([facility.phone, facility.email].filter(Boolean).join(" · "))}</p>` : ""}${facility.licence ? `<p>Licence ${esc(facility.licence)}</p>` : ""}
 <p><strong>Receipt ${esc(receipt.receiptNumber)}</strong>${receipt.receiptNumber !== sale.saleNumber ? ` · Sale ${esc(sale.saleNumber)}` : ""}</p>
 <p>${esc(formatDateTime(sale.createdAt))} · ${esc(sale.locationName)} · Served by ${esc(sale.cashierName)}</p>

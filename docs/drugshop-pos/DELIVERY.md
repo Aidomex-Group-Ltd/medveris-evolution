@@ -104,11 +104,38 @@ Behaviour changes:
 - **D7:** drug shop operators see only their own sales.
 - **Auditor:** can open `/pharmacy-pos` (history and reports, read-only).
 
-## 6. Test results
-See section 9.
+## 6. Test results (local test database, 2026-12-11)
+| Suite | Result |
+|---|---|
+| `tests/integration/drugshop-pos.test.ts` (new) | 22/22 pass |
+| `tests/integration/pharmacy-pos.test.ts` | 7/7 pass |
+| `tests/integration/universal-billing.test.ts` | 11/11 pass |
+| `facility-experience`, `clinical-safety`, `inventory`, `billing`, `clinical-register-dispense`, `authz-enforcement` | All pass |
+| Authz route coverage (`tests/unit/authz-route-coverage`, `route-authz-coverage`) | 77/77 pass |
+| Web: `PosCart` (10) and `PosCheckout` (9) | 19/19 pass |
+| Full web component suite | 62/65 in a run under heavy machine load. The 3 failures were 10 s timeouts; each passes on a re-run. |
+| `tests/e2e/drugshop-pos.spec.ts` (new) and `tests/e2e/pharmacy-pos.spec.ts` (updated) | 2/2 pass |
+| Typecheck of every changed file (scoped `tsc --noEmit`) | Clean |
+| ESLint of every changed file | Clean |
+
+**Failures from test data, not this change:**
+- `rls.test.ts` hit a duplicate patient number.
+- `global-catalog.test.ts` and `catalog-security.test.ts` hit "No unique facility prefix", because fixed facility names exhaust their prefixes in the shared test database. These are known issues of the test database; see the note in `tests/e2e/names.ts`.
+
+**Not run:** the full-repository `npm run typecheck` (it timed out on this machine), and the whole e2e suite (only the two POS specs ran).
+
+Spec §15 coverage: the integration test names carry the spec test numbers.
+- Tests 1–5 and 8–23 are server-side.
+- Tests 4–7 and 25 are covered by the cart and checkout component tests.
+- Test 24 (phone and tablet) is covered by the Playwright journey, which asserts no sideways scroll at 820 px and 390 px.
 
 ## 7. Screenshots
-`docs/drugshop-pos/screenshots/` is produced by `tests/e2e/drugshop-pos.spec.ts`. See section 9 for whether it ran.
+`docs/drugshop-pos/screenshots/` is produced by `tests/e2e/drugshop-pos.spec.ts` on a newly registered synthetic drug shop:
+- checkout on desktop (`01`)
+- receipt (`02`)
+- sales history (`03`)
+- reports (`04`)
+- checkout on tablet and on phone (`05`)
 
 ## 8. Staging demonstration and reconciliation
 Not done. Staging needs the owner's explicit deploy approval after review, and release medveris-93 is in progress. The Playwright journey above is the same script to run on staging against a test drug shop. Its assertions are the reconciliation:
@@ -119,5 +146,31 @@ Not done. Staging needs the owner's explicit deploy approval after review, and r
 
 The integration tests also check that one stock movement is written per batch allocation.
 
-## 9. Limitations, blockers and test evidence
-To be completed below.
+## 9. Limitations and blockers
+- **Facility price overrides (migration 196, price-list session):** not yet used. Once 196 is on master, the "global" source should read `v_effective_catalog_price`:
+  - `needs_pricing` blocks the sale;
+  - `isFreeItem` sells at 0.
+
+  Until then it reads `master_prices` only. In the seeded catalogue, medicines carry price 0, so they show "no price" under the global source. That is correct; the shop's own price or a published list prices them.
+- **Wholesale and promotional lists:** any published list can be chosen. There is no list type, so wholesale prices have no separate permission. This needs a list-type column, which is a schema change requiring approval.
+- **Payment methods:** fixed to Cash, Mobile Money, Card and Bank transfer, not configured per shop. Electronic payments are confirmed by the operator, not by a provider check (D4).
+- **Credit and partial payment:** not supported; every sale must be paid in full.
+- **Refunds:** with universal billing off, the refund is recorded on the return, not in a finance ledger. With it on, Finance refunds the original payment.
+- **Till sessions and cash-up:** not built (D5).
+- **Receipt logo:** none, because the workspace has no logo field.
+- **Offline sales:** not supported, by design. A sale is shown complete only when the server confirms it.
+- **Stock page:** the "my locations" view still hides a drug shop's counter that has no department or custodian. The POS no longer depends on it; a Stock-page fix would change inventory scope, so it is left for a separate decision.
+- **Staging:** no demonstration, reconciliation evidence or production steps yet. They need the owner's deploy approval after review, and the medveris-93 release has priority.
+
+## 10. Production recommendation
+Do not release yet.
+1. Review and approve this branch.
+2. Merge it to master.
+3. On staging:
+   - check for duplicate payment references with the query in section 4;
+   - apply migration 198;
+   - run `tests/e2e/drugshop-pos.spec.ts` against a test drug shop;
+   - reconcile the sale with stock and payment records.
+4. Release to production only after that, as its own approved step.
+
+Migration 198 is additive. The POS still accepts the old cash-sale request shape, but electronic sales now need `paymentConfirmed`. Rollback is a code revert. The new columns can stay in place.

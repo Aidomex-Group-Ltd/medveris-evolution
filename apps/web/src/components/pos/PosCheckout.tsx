@@ -538,7 +538,7 @@ function CartRow({ line, locationId, isDrugshop, canOverride, busy, dispatch }: 
         {firstLot ? <div className="mv-muted">Next batch {firstLot.lotNumber}{firstLot.expiresOn ? `, expires ${formatDate(firstLot.expiresOn)}` : ""}</div> : null}
       </td>
       <td data-label="Unit price">
-        {price === null ? <Badge tone="warning">{line.product.priceMissingReason ?? "No price"}</Badge> : formatMoney(price, line.product.currency)}
+        {price === null ? <Badge tone="warning">{line.product.priceMissingReason ?? "No price"}</Badge> : <div className="mv-pos__money">{formatMoney(price, line.product.currency)}</div>}
         {line.overridePrice !== null ? <div className="mv-muted">List: {line.product.price === null ? "none" : formatMoney(line.product.price, line.product.currency)}</div> : null}
         {canOverride ? (
           editingPrice ? (
@@ -570,7 +570,7 @@ function CartRow({ line, locationId, isDrugshop, canOverride, busy, dispatch }: 
       </td>
       <td data-label="Line total"><strong>{formatMoney(totals.total, line.product.currency)}</strong></td>
       <td data-label="Action">
-        <Button size="sm" variant="ghost" aria-label={`Remove ${line.product.name}`} disabled={busy} onClick={() => dispatch({ type: "remove", productId: id })}>Remove</Button>
+        <Button size="sm" variant="ghost" className="mv-pos__remove" aria-label={`Remove ${line.product.name}`} title="Remove" disabled={busy} onClick={() => dispatch({ type: "remove", productId: id })}><span aria-hidden="true">✕</span></Button>
       </td>
     </tr>
   );

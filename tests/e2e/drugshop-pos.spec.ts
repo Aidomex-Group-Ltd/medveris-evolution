@@ -41,7 +41,8 @@ async function registerDrugshop(page: Page, facilityName: string): Promise<void>
   await page.locator("#ws-confirm").fill(password);
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: "Create workspace", exact: true }).click();
-  await expect(page).toHaveURL(/\/mfa-setup(?:\?welcome=1)?$/);
+  // Creating a workspace provisions roles, numbering and settings: allow for a slow shared test machine.
+  await expect(page).toHaveURL(/\/mfa-setup(?:\?welcome=1)?$/, { timeout: 60_000 });
   await page.getByRole("button", { name: "Set up authenticator" }).click();
   const secret = (await page.getByLabel("Setup key").inputValue()).replace(/\s/g, "");
   await page.getByLabel("Verification code").fill(await totpCode(secret));
