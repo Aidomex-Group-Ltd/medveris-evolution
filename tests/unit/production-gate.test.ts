@@ -522,8 +522,13 @@ describe("production smoke rules", () => {
 });
 
 describe("production gate telehealth rules", () => {
-  it("keeps telehealth off in the repository config", () => {
-    expect(requiredProductionSecrets(repoConfig().env.production)).not.toContain("JITSI_APP_SECRET");
+  it("ships live telehealth on the self-hosted Jitsi server with the signing secret declared, never in vars", () => {
+    const production = repoConfig().env.production;
+    expect(production.vars).toMatchObject({ FEATURE_TELEMEDICINE: "true", TELEMEDICINE_MODE: "live", JITSI_BASE_URL: "https://meet.medveris.online", JITSI_APP_ID: "medveris-production" });
+    expect(production.vars).not.toHaveProperty("JITSI_APP_SECRET");
+    expect(production.secrets.required).toContain("JITSI_APP_SECRET");
+    expect(requiredProductionSecrets(production)).toContain("JITSI_APP_SECRET");
+    expect(checkProductionConfig(repoConfig()).filter((problem) => /TELEMEDICINE|JITSI/.test(problem))).toEqual([]);
   });
 
   it("refuses the public sandbox server and requires the declared signing secret for live", () => {
@@ -532,6 +537,7 @@ describe("production gate telehealth rules", () => {
     expect(checkProductionConfig(sandbox)).toContain("TELEMEDICINE_MODE=sandbox uses public meet.jit.si rooms and is not allowed here; use live with a self-hosted Jitsi server");
     const live = readyConfig();
     Object.assign(live.env.production.vars, { FEATURE_TELEMEDICINE: "true", TELEMEDICINE_MODE: "live", JITSI_BASE_URL: "https://meet.example.org", JITSI_APP_ID: "medveris-production" });
+    live.env.production.secrets.required = live.env.production.secrets.required.filter((name: string) => name !== "JITSI_APP_SECRET");
     expect(requiredProductionSecrets(live.env.production)).toContain("JITSI_APP_SECRET");
     expect(checkProductionConfig(live)).toContain("FEATURE_TELEMEDICINE=true requires the JITSI_APP_SECRET secret to be declared");
   });

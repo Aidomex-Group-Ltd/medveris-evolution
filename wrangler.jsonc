@@ -238,10 +238,11 @@
 				"DICOMWEB_TIMEOUT_MS": "15000",
 				"DICOMWEB_MAX_IMAGE_BYTES": "20971520",
 				"DICOMWEB_VERIFICATION_MAX_AGE_DAYS": "30",
-				// Telehealth video on the self-hosted Jitsi server with server-signed room tokens. Off until
-				// the server at JITSI_BASE_URL runs JWT auth with the same app id and secret. JITSI_APP_SECRET
-				// is a Worker secret (wrangler secret put), never a var. See docs/12_TELEMEDICINE_AND_IOT.md.
-				"FEATURE_TELEMEDICINE": "false",
+				// Telehealth video on the self-hosted Jitsi server with server-signed room tokens (on from
+				// 2026-12-11, owner decision). The server accepts this app id as a token issuer and shares one
+				// signing secret with production; JITSI_APP_SECRET is a Worker secret, never a var.
+				// See docs/12_TELEMEDICINE_AND_IOT.md and docs/operations/JITSI_SERVER_RUNBOOK.md.
+				"FEATURE_TELEMEDICINE": "true",
 				"TELEMEDICINE_MODE": "live",
 				"JITSI_BASE_URL": "https://meet.medveris.online",
 				"JITSI_APP_ID": "medveris-staging"
@@ -250,7 +251,8 @@
 				"required": [
 					"SESSION_SECRET",
 					"AUDIT_SIGNING_KEY",
-					"MFA_ENCRYPTION_KEY"
+					"MFA_ENCRYPTION_KEY",
+					"JITSI_APP_SECRET"
 				]
 			}
 		},
@@ -392,7 +394,12 @@
 				"DICOMWEB_VERIFICATION_MAX_AGE_DAYS": "30",
 				"FEATURE_LAB": "false",
 				"FEATURE_PHARMACY": "false",
-				"FEATURE_TELEMEDICINE": "false",
+				// Telehealth video (owner decision 2026-12-11): the self-hosted Jitsi server admits only
+				// Medveris-signed room tokens (issuer medveris-production). JITSI_APP_SECRET is a Worker secret.
+				"FEATURE_TELEMEDICINE": "true",
+				"TELEMEDICINE_MODE": "live",
+				"JITSI_BASE_URL": "https://meet.medveris.online",
+				"JITSI_APP_ID": "medveris-production",
 				"FEATURE_DEVICES": "false",
 				"FEATURE_AI": "false",
 				"AI_BASE_URL": "https://ollama.medveris.online",
@@ -429,7 +436,8 @@
 					"RESEND_API_KEY",
 					"LIVEPAY_API_KEY",
 					"LIVEPAY_WEBHOOK_SECRET",
-					"DICOMWEB_BEARER_TOKEN"
+					"DICOMWEB_BEARER_TOKEN",
+					"JITSI_APP_SECRET"
 				]
 			}
 		}
