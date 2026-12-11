@@ -35,8 +35,8 @@ All runs used a private, freshly rebuilt Postgres 14 test database (`medveris-jo
 | Lint | `npm run lint` | passed (0 warnings) |
 | Full vitest suite | `npm test` on a fresh DB | 1726 passed, 2 failed, 3 todo (192 files). Both failures were mine: `patient-workspace-domain` expected the old projection without `activeEncounter`, and `migration-177-exchange-acls` caught 204 revoking privileges on an exchange-owned function without acting as the owner (a hosted-only defect). Both fixed; the two files plus the journey suites re-run 42/42. |
 | 204 rollback and re-apply under hosted role limits | rollback SQL, ledger row removed, `db:migrate` with `medveris_migrator` NOINHERIT | Rollback dropped both triggers; re-migration recreated them; the link guard is owned by `medveris_exchange`, and neither guard function grants EXECUTE to PUBLIC |
-| E2E (Playwright) | `npm run test:e2e` | Not run locally (shared local ports with other sessions); runs in CI on the PR |
-| CI | `ci.yml` on PR #55 | First push: `verify` failed on the same two tests as the local full run (secret scan passed). Re-run on the fix commit: see the PR checks. |
+| E2E (Playwright) | `npm run test:e2e` | Not run locally (shared local ports with other sessions); passed in CI on `2c9cc77` |
+| CI | `ci.yml` on PR #55 | First push: `verify` failed on the same two tests as the local full run (secret scan passed). On fix commit `2c9cc77`, both `verify` jobs passed (lint, typecheck, full `npm test`, worker smoke, Playwright e2e and build in about 14 minutes), and both secret scans passed. |
 | Migration 204 under hosted role limits | `db:migrate` with `medveris_migrator` set to `NOINHERIT` | Applied (first version, then the owner-role version above). A re-seed failed under NOINHERIT for an unrelated pre-existing reason: the seeder calls `suggest_facility_prefix`, which needs exchange inheritance. The seeder never runs on hosted DBs. |
 
 ## Release plan (needs approval, step by step)
