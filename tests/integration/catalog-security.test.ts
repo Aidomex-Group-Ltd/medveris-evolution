@@ -1,6 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createSql, withContext } from "@medveris/db";
 
+// Tenant prefixes are the name's initials and must be unique; test leftovers can exhaust a fixed
+// name's prefixes, so each run starts tenant names with three random initials.
+const initials = () => Array.from({ length: 3 }, () => String.fromCharCode(65 + Math.floor(Math.random() * 26)) + "x").join(" ");
+
 const url = process.env.DATABASE_URL;
 const migrationUrl = process.env.MIGRATION_DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for catalogue security tests");
@@ -26,14 +30,19 @@ beforeAll(async () => {
   await migrationSql.begin(async (tx) => {
     await tx`
       insert into catalog_version (version, is_current, notes)
-      values ('MVR-UG-2026.11.0', true, 'Synthetic test version')
-      on conflict (version) do update set is_current = true
+      values ('MVR-UG-2026.11.0', false, 'Synthetic test version')
+      on conflict (version) do nothing
+    `;
+    // Keep whichever version is current (the seeded global list, migration 197); only fill a gap.
+    await tx`
+      update catalog_version set is_current = true
+       where version = 'MVR-UG-2026.11.0' and not exists (select 1 from catalog_version where is_current)
     `;
     await tx`
       insert into tenants (id, name, slug, facility_type, city, country, email,
         workspace_kind, service_category, ownership, level_status,
         enabled_modules, created_by)
-      values (${facilityA}, 'Security Facility A', ${crypto.randomUUID()}, 'hospital',
+      values (${facilityA}, ${`${initials()} Security Facility A`}, ${crypto.randomUUID()}, 'hospital',
         'Kampala', 'UG', null, 'facility', 'hospital', 'public', 'not-yet-assigned',
         ARRAY[]::text[], ${adminA})
     `;
@@ -41,11 +50,16 @@ beforeAll(async () => {
       insert into tenants (id, name, slug, facility_type, city, country, email,
         workspace_kind, service_category, ownership, level_status,
         enabled_modules, created_by)
-      values (${facilityB}, 'Security Facility B', ${crypto.randomUUID()}, 'hospital',
+      values (${facilityB}, ${`${initials()} Security Facility B`}, ${crypto.randomUUID()}, 'hospital',
         'Entebbe', 'UG', null, 'facility', 'hospital', 'public', 'not-yet-assigned',
         ARRAY[]::text[], ${adminA})
     `;
   });
+  // Facility catalogue rows are written by an active facility_admin or finance member (migration 196).
+  await withContext(migrationSql, { tenantId: facilityA, actorKind: "system", roles: ["facility_admin"] }, async (tx) => tx`
+    insert into memberships (id, tenant_id, user_id, roles, status)
+    values (${crypto.randomUUID()}, ${facilityA}, ${adminA}, ${["facility_admin"]}, 'active')
+  `);
 });
 
 describe("catalogue RLS and FORCE security", () => {

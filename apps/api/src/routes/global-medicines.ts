@@ -36,11 +36,17 @@ globalMedicinesRoutes.get("/global-medicines/search", async (c) => {
   const category = query.category?.trim() || null;
 
   const result = await withStaffActor(c, async (tx) => {
+    // The tenant's own price (published price list or catalogue override) replaces the global
+    // default for this tenant only; v_effective_catalog_price resolves it under the session tenant.
     const rows = await tx`
       select mp.id, mp.code, mp.name, mp.description, mp.category, mp.subcategory,
              mp.unit_type, mp.is_service, mp.base_price, mp.currency,
-             mp.effective_from, mp.effective_to, mp.active
+             mp.effective_from, mp.effective_to, mp.active,
+             coalesce(v.effective_price, mp.base_price) as effective_price,
+             coalesce(v.price_source, 'global') as price_source,
+             coalesce(v.needs_pricing, false) as needs_pricing
         from master_prices mp
+        left join v_effective_catalog_price v on v.item_code = mp.code and v.is_active
        where mp.active = true
          ${category ? tx`and mp.category = ${category}` : tx``}
          ${term ? tx`and (mp.name ilike ${term} or mp.code ilike ${term}

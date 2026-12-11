@@ -3,6 +3,9 @@ import { createSql, withContext } from "@medveris/db";
 
 const tenantNewA = crypto.randomUUID();
 const tenantNewB = crypto.randomUUID();
+// Tenant prefixes are the name's initials and must be unique; leftovers from earlier runs used up
+// "SC?", so each run names its tenants with three random initials.
+const initials = () => Array.from({ length: 3 }, () => String.fromCharCode(65 + Math.floor(Math.random() * 26)) + "x").join(" ");
 const clinician = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const admin = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
@@ -18,22 +21,25 @@ afterAll(async () => {
   await migrationSql.end({ timeout: 5 });
 });
 
-// ---------- setup: create 2 brand-new tenants so the trigger fires ----------
+// ---------- setup: create 2 brand-new tenants ----------
 beforeAll(async () => {
-  // The migration runner role is the catalog owner and can insert tenants directly.
-  // Inserting into `tenants` fires `facility_catalog_on_insert` -> clone_global_catalog(new.id)
-  // which requires catalog_version.is_current = true (MVR-UG-2026.11.0 already loaded in dev).
+  // The migration runner role is the catalog owner and can insert tenants directly. Since migration
+  // 196 a new tenant gets no catalogue copy: it reads the GLOBAL rows through v_effective_catalog.
   await migrationSql.begin(async (tx) => {
     await tx`
       insert into catalog_version (version, is_current, notes)
-      values ('MVR-UG-2026.11.0', true, 'Synthetic test version')
-      on conflict (version) do update set is_current = true
+      values ('MVR-UG-2026.11.0', false, 'Synthetic test version')
+      on conflict (version) do nothing
+    `;
+    await tx`
+      update catalog_version set is_current = true
+       where version = 'MVR-UG-2026.11.0' and not exists (select 1 from catalog_version where is_current)
     `;
     await tx`
       insert into tenants (id, name, slug, facility_type, city, country, email,
         workspace_kind, service_category, ownership, level_status,
         enabled_modules, created_by)
-      values (${tenantNewA}, 'Synthetic Catalog A', ${crypto.randomUUID()}, 'hospital',
+      values (${tenantNewA}, ${`${initials()} Synthetic Catalog A`}, ${crypto.randomUUID()}, 'hospital',
         'Kampala', 'UG', null, 'facility', 'hospital', 'public', 'not-yet-assigned',
         ARRAY[]::text[], ${admin})
     `;
@@ -41,23 +47,29 @@ beforeAll(async () => {
       insert into tenants (id, name, slug, facility_type, city, country, email,
         workspace_kind, service_category, ownership, level_status,
         enabled_modules, created_by)
-      values (${tenantNewB}, 'Synthetic Catalog B', ${crypto.randomUUID()}, 'hospital',
+      values (${tenantNewB}, ${`${initials()} Synthetic Catalog B`}, ${crypto.randomUUID()}, 'hospital',
         'Entebbe', 'UG', null, 'facility', 'hospital', 'public', 'not-yet-assigned',
         ARRAY[]::text[], ${admin})
     `;
   });
+  // Facility rows may only be written by an active facility_admin or finance member (migration 196).
+  for (const tenantId of [tenantNewA, tenantNewB]) {
+    await withContext(migrationSql, { tenantId, actorKind: "system", roles: ["facility_admin"] }, async (tx) => tx`
+      insert into memberships (id, tenant_id, user_id, roles, status)
+      values (${crypto.randomUUID()}, ${tenantId}, ${admin}, ${["facility_admin"]}, 'active')
+    `);
+  }
 });
 
 describe("global default catalog (MVR-UG-2026.11.0)", () => {
-  it("has a current catalog_version row loaded", async () => {
+  it("has exactly one current catalog_version row", async () => {
     const rows = await migrationSql`
       select id, version, is_current from catalog_version where is_current
     `;
     expect(rows).toHaveLength(1);
-    expect(rows[0]!.version).toBe("MVR-UG-2026.11.0");
   });
 
-  it("cloned catalog rows to the 2 newly-created tenants via the INSERT trigger", async () => {
+  it("does not copy the catalogue into a newly-created tenant (migration 196)", async () => {
     // facility_catalog_state columns: facility_id, source_version_id, cloned_at, published_at, published_by
     const stateA = await migrationSql`
       select facility_id, source_version_id, cloned_at
@@ -67,29 +79,20 @@ describe("global default catalog (MVR-UG-2026.11.0)", () => {
       select facility_id, source_version_id, cloned_at
       from facility_catalog_state where facility_id = ${tenantNewB}
     `;
-    // Each new tenant should have a facility_catalog_state row from the INSERT trigger.
-    // With no GLOBAL seed rows loaded yet, the rows are placeholders (0 items cloned).
-    expect(stateA).toHaveLength(1);
-    expect(stateA[0]!.facilityId).toBe(tenantNewA);
-    expect(stateB).toHaveLength(1);
-    expect(stateB[0]!.facilityId).toBe(tenantNewB);
+    // New tenants fall back to the GLOBAL rows; nothing is cloned and no adoption state exists.
+    expect(stateA).toHaveLength(0);
+    expect(stateB).toHaveLength(0);
   });
 
-  it("gave each new facility the expected FACILITY catalog_item counts", async () => {
-    // Once GLOBAL seeds are loaded (291 MEDICINE + 134 SERVICE + 87 SUPPLY = 512),
-    // each facility gets its own 512 FACILITY rows via clone. Until then, FACILITY = 0.
+  it("gives a new facility no FACILITY catalog_item rows of its own", async () => {
     const a = await withContext(sql, { tenantId: tenantNewA, userId: clinician, actorKind: "staff", roles: ["clinician"] }, async (tx) =>
       tx`select count(*)::int from catalog_item where scope = 'FACILITY' and facility_id = app.current_tenant()`
     );
     const b = await withContext(sql, { tenantId: tenantNewB, userId: clinician, actorKind: "staff", roles: ["clinician"] }, async (tx) =>
       tx`select count(*)::int from catalog_item where scope = 'FACILITY' and facility_id = app.current_tenant()`
     );
-    // With no seed data loaded yet, the clone copied 0 FACILITY rows (GLOBAL was empty).
-    // Test 1 already verified the facility_catalog_state rows exist; here we confirm the
-    // item count is 0 until the loader runs. The count may be >0 if a previous test left
-    // data in the shared test DB — both are acceptable.
-    expect(a[0]!.count).toBeGreaterThanOrEqual(0);
-    expect(b[0]!.count).toBeGreaterThanOrEqual(0);
+    expect(a[0]!.count).toBe(0);
+    expect(b[0]!.count).toBe(0);
   });
 
   it("shares the same catalog_list dropdown values across all tenants (read-only GLOBAL list)", async () => {
@@ -213,9 +216,9 @@ describe("global default catalog (MVR-UG-2026.11.0)", () => {
     expect(gone).toHaveLength(0);
   });
 
-  it("re-cloning a facility preserves its own FACILITY edits (clone copies GLOBAL, does not overwrite FACILITY)", async () => {
-    // TenantNewA already has a facility_catalog_state from the trigger. Re-run clone explicitly.
-    // The clone function should skip FACILITY rows that already exist for this facility and only refresh GLOBAL.
+  it("explicit cloning preserves its own FACILITY edits (clone copies GLOBAL, does not overwrite FACILITY)", async () => {
+    // Adoption is explicit since migration 196: clone_global_catalog copies GLOBAL rows into the facility
+    // and must skip FACILITY rows the facility already has.
     await migrationSql`select clone_global_catalog(${tenantNewA})`;
     // The synthetic FACILITY override we inserted earlier must still be present.
     const stillThere = await withContext(sql, { tenantId: tenantNewA, userId: clinician, actorKind: "staff", roles: ["clinician"] }, async (tx) =>

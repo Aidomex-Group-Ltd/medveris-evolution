@@ -13,6 +13,15 @@ import { api, errorMessage } from "../../lib/api";
  * catalogue code, strength, form, route and category it actually needs.
  */
 
+const PRICE_SOURCE_LABEL = { global: "Global default", facility: "Facility price", price_list: "Facility price list" } as const;
+
+/** One-line price summary for a catalogue row, e.g. "UGX 5,000 · Facility price". */
+export function describeCataloguePrice(medicine: Pick<MedicineSelection, "basePrice" | "effectivePrice" | "priceSource" | "needsPricing" | "currency">): string {
+  if (medicine.needsPricing) return "Needs a price before it can be billed";
+  const amount = Number(medicine.effectivePrice ?? medicine.basePrice ?? 0);
+  return `${medicine.currency ?? "UGX"} ${amount.toLocaleString("en-UG")} · ${PRICE_SOURCE_LABEL[medicine.priceSource ?? "global"]}`;
+}
+
 export interface MedicineSelection {
   id: string;
   code: string;
@@ -27,6 +36,11 @@ export interface MedicineSelection {
   unitType: string | null;
   isService: boolean;
   basePrice: string | number | null;
+  /** The price this facility charges: its own price where it set one, otherwise the global default. */
+  effectivePrice?: string | number | null;
+  priceSource?: "global" | "facility" | "price_list";
+  /** True while the item has no price anywhere (global default 0, no facility price). */
+  needsPricing?: boolean;
   currency: string | null;
   effectiveFrom: string | null;
   effectiveTo: string | null;
@@ -218,6 +232,7 @@ export function MedicineDropdown({
                     .join(" · ") || "No strength, form or route recorded in the catalogue"}
                 </div>
                 {selected.category ? <div className="mv-small mv-muted">Category: {selected.category}</div> : null}
+                <div className="mv-small">{describeCataloguePrice(selected)}</div>
                 <div className="mv-small mv-muted">
                   Regulatory source: not recorded. No registration number is shown because none is verified.
                 </div>
@@ -300,6 +315,7 @@ export function MedicineDropdown({
                       <div className="mv-small">
                         {[medicine.strength, medicine.form, medicine.route].filter(Boolean).join(" · ") || medicine.category}
                       </div>
+                      <div className="mv-small mv-muted">{describeCataloguePrice(medicine)}</div>
                     </div>
                     <Badge tone="warning">Unverified</Badge>
                   </div>
