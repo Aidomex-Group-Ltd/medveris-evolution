@@ -4,7 +4,7 @@ import { api, ApiError, errorMessage } from "../../lib/api";
 import { formatDate, formatMoney } from "../../lib/format";
 import { useQuery } from "../../lib/useQuery";
 import { patientDisplayId } from "../PatientIdentifier";
-import { ALLERGY_CONFLICT_MESSAGE, AllergyConflictPanel, allergyConflictsOf, type AllergyConflict } from "../AllergyConflictPanel";
+import { ALLERGY_CONFLICT_MESSAGE, allergyConflictsOf, type AllergyConflict } from "../AllergyConflictPanel";
 import {
   PAYMENT_METHODS,
   LINE_ISSUE_TEXT,
@@ -106,9 +106,10 @@ export function PosCheckout({ tenantId, shopName, operatorName, isDrugshop, canM
   const [receiptOpen, setReceiptOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
 
-  const locations = useQuery<{ locations: Location[] }>("/inventory/locations");
+  // The counters a sale accepts for this operator, not the Stock page's "my locations" view.
+  const locations = useQuery<{ counters: Location[] }>("/pharmacy/pos/counters");
   const priceLists = useQuery<{ priceLists: PriceListOption[]; canOverridePrice: boolean }>("/pharmacy/pos/price-lists");
-  const counters = locations.data?.locations.filter((location) => location.status === "active") ?? [];
+  const counters = locations.data?.counters ?? [];
   const lists = priceLists.data?.priceLists ?? [];
   const canOverride = canManagePrices && (priceLists.data?.canOverridePrice ?? false);
 
@@ -286,7 +287,7 @@ export function PosCheckout({ tenantId, shopName, operatorName, isDrugshop, canM
 
   if (locations.loading && !locations.data) return <LoadingState label="Loading counters" />;
   if (locations.error) return <ErrorState message={locations.error} onRetry={locations.reload} />;
-  if (!counters.length) return <EmptyState title="No counter yet" description="Create a stock location for your counter in Stock, receive products into it, then come back to sell." />;
+  if (!counters.length) return <EmptyState title="No counter yet" description="No active stock location is available to you. Create one for your counter in Stock (or ask a manager to), receive products into it, then come back to sell." />;
 
   const state = SALE_STATE_TEXT[displayState];
 
@@ -301,7 +302,12 @@ export function PosCheckout({ tenantId, shopName, operatorName, isDrugshop, canM
       </header>
 
       {error ? <Notice tone={saleState === "unconfirmed" ? "warning" : "danger"} title={saleState === "unconfirmed" ? "Sale not confirmed" : "Sale not completed"}>{error}</Notice> : null}
-      {allergyConflicts ? <AllergyConflictPanel conflicts={allergyConflicts} /> : null}
+      {allergyConflicts ? (
+        // Only a prescriber can accept an allergy risk, on a prescription; the counter cannot override it.
+        <Notice tone="danger" title="Recorded allergy">
+          <ul>{allergyConflicts.map((conflict) => <li key={`${conflict.allergy}-${conflict.reason}`}><strong>{conflict.allergy}</strong>: {conflict.reason}</li>)}</ul>
+        </Notice>
+      ) : null}
       {completed ? (
         <Notice tone="success" title={`Sale ${completed.saleNumber} completed`}>
           Stock was deducted from the earliest-expiring batches and the payment was recorded.

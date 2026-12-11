@@ -443,7 +443,7 @@ export const FINANCE_ACTIONS: readonly MatrixEntry[] = [
     scope: "tenant",
     permission: "finance.po.catalog.read",
     routeFile: "pharmacy-pos.ts",
-    routePatterns: ["GET /pharmacy/pos/catalog", "GET /pharmacy/pos/price-lists"],
+    routePatterns: ["GET /pharmacy/pos/catalog", "GET /pharmacy/pos/price-lists", "GET /pharmacy/pos/counters"],
     enforcement: "session-permission",
     tenantBound: true,
     rls: true,

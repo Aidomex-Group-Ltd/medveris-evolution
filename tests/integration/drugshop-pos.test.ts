@@ -174,6 +174,21 @@ afterAll(async () => {
   await h.sql.end({ timeout: 5 });
 });
 
+describe("Drugshop POS counters", () => {
+  it("offers a plain counter to the owner and operator even though Stock's own list hides it", async () => {
+    // A department store with no department or custodian is outside the Stock page's "my locations" view.
+    const stock = await h.expectOk(await h.call(owner, "/api/v1/inventory/locations"));
+    expect(stock.locations.map((location: { id: string }) => location.id)).not.toContain(locationId);
+    for (const session of [owner, operator]) {
+      const { counters } = await h.expectOk(await h.call(session, "/api/v1/pharmacy/pos/counters"));
+      expect(counters).toEqual(expect.arrayContaining([expect.objectContaining({ id: locationId, name: "Front counter", status: "active" })]));
+    }
+    // Another workspace never sees it.
+    const foreign = await h.expectOk(await h.call(otherTenantPharmacist, "/api/v1/pharmacy/pos/counters"));
+    expect(foreign.counters.map((location: { id: string }) => location.id)).not.toContain(locationId);
+  });
+});
+
 describe("Drugshop POS price lists", () => {
   it("offers the shop price, the global catalogue and the published list, and prices products from the chosen one (1, 2, 3)", async () => {
     const lists = await h.expectOk(await h.call(operator, "/api/v1/pharmacy/pos/price-lists"));
@@ -248,7 +263,7 @@ describe("Drugshop POS stock", () => {
     expect(await available(paracetamolId)).toBe(before - 4);
     const detail = await h.expectOk(await h.call(owner, `/api/v1/pharmacy/sales/${sale.sale.id}`));
     expect(detail.sale.lines[0].allocations).toEqual([expect.objectContaining({ lotNumber: `PARA-SOON-${run}`, quantity: 4 })]);
-    const movements = await asOwner((tx) => tx`
+    const movements = await asOwner<any[]>((tx) => tx`
       select count(*)::int as n, sum(quantity)::float8 as quantity from inventory_movements where reference_id = ${sale.sale.saleNumber}
     `);
     expect(movements[0]).toMatchObject({ n: 1, quantity: 4 });

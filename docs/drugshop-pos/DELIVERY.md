@@ -17,6 +17,7 @@ Additionally, following the spec's "authorized discounts": in a drug shop, line 
 
 ## 2. Architecture and UI changes
 - **API** (`apps/api/src/routes/pharmacy-pos.ts`, extended, not replaced):
+  - `GET /pharmacy/pos/counters`: the counters this operator can sell from, which are exactly the locations a sale accepts (`assertLocationInScope`). A workspace-wide user gets every active location; a department or unit user gets only their own. The checkout previously used the Stock page's "my locations" list. That list hides a store with no department or custodian, so a new drug shop's counter never appeared, even to its owner.
   - `GET /pharmacy/pos/price-lists`: shop retail price, global catalogue, and published in-date facility lists.
   - `GET /pharmacy/pos/catalog`: takes `priceBasis`, `priceListId` and `currency`. It returns `price`, `priceSource`, `priceMissingReason` and `categories`, and searches brand names and exact barcodes.
   - `POST /pharmacy/sales`:
@@ -92,7 +93,7 @@ Additive only: nothing is renamed or deleted, and no existing row changes.
 
 ## 5. RBAC changes
 No new roles and no new permission keys. The new routes were added to existing matrix entries in `finance.ts`:
-- `GET /pharmacy/pos/price-lists` → `finance.po.catalog.read`
+- `GET /pharmacy/pos/price-lists` and `GET /pharmacy/pos/counters` → `finance.po.catalog.read`
 - `GET /pharmacy/sales/:id/receipt` and `GET /pharmacy/sales/:id/returns` → `finance.sale.read`
 - `POST /pharmacy/sales/:id/returns` → `pharmacy.pos.payment` (pharmacist, facility_admin, owner)
 

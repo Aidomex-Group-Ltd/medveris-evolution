@@ -23,7 +23,7 @@ export function PosHistory({ canVoid, canReturn }: { canVoid: boolean; canReturn
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
-  const locations = useQuery<{ locations: Location[] }>("/inventory/locations");
+  const locations = useQuery<{ counters: Location[] }>("/pharmacy/pos/counters");
   const params = new URLSearchParams({ status });
   if (q.trim()) params.set("q", q.trim());
   if (method) params.set("paymentMethod", method);
@@ -51,7 +51,7 @@ export function PosHistory({ canVoid, canReturn }: { canVoid: boolean; canReturn
           <Field label="Counter" htmlFor="sale-location">
             <Select id="sale-location" value={locationId} onChange={(event) => setLocationId(event.target.value)}>
               <option value="">Any</option>
-              {(locations.data?.locations ?? []).map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}
+              {(locations.data?.counters ?? []).map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}
             </Select>
           </Field>
           <Field label="From" htmlFor="sale-from"><Input id="sale-from" type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></Field>

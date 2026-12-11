@@ -19,7 +19,7 @@ import { allergyConflicts, canonicalPaymentMethod, dispensingDecision, roundToCu
 import type { Tx } from "@medveris/db";
 import { allocateDocumentNumber, createCanonicalInvoice, refreshCanonicalStatus, snapshotReceipt } from "../services/care-billing.js";
 import { facilityDispensingPolicy } from "../lib/facility-policy.js";
-import { assertLocationInScope } from "../lib/scope.js";
+import { actorScope, assertLocationInScope } from "../lib/scope.js";
 import { postMovement } from "./inventory.js";
 import type { AppEnv } from "../types.js";
 import { activeAllergyNames, AllergyConflictError } from "../services/allergy-check.js";
@@ -239,6 +239,29 @@ pharmacyPosRoutes.get("/pharmacy/pos/price-lists", async (c) => {
   const tenantId = c.get("auth")!.activeTenant!.id;
   const lists = await withStaffActor(c, async (tx) => posPriceLists(tx, tenantId));
   return c.json({ priceLists: lists, canOverridePrice: hasAnyRole(c, PRICE_OVERRIDE_ROLES) });
+});
+
+/**
+ * The counters this operator can sell from: exactly the locations a sale accepts (`assertLocationInScope`).
+ * A workspace-wide actor may sell from any active location; a department or unit actor only from its own.
+ * The Stock page's narrower "my locations" view hid a new Drugshop's counter from its own owner.
+ */
+pharmacyPosRoutes.get("/pharmacy/pos/counters", async (c) => {
+  requireStaff(c);
+  requireAnyRole(c, [...POS_ROLES, "auditor"], "Point-of-sale access is required");
+  const tenantId = c.get("auth")!.activeTenant!.id;
+  const counters = await withStaffActor(c, async (tx) => {
+    const scope = await actorScope(tx, c);
+    return tx`
+      select l.id, l.code, l.name, l.location_type, l.status
+        from inventory_locations l
+       where l.tenant_id = ${tenantId} and l.status = 'active'
+         ${scope.kind === "workspace" ? tx`` : tx`and l.department_id = ${scope.departmentId}`}
+         ${scope.kind === "unit" ? tx`and l.unit_id = ${scope.unitId}` : tx``}
+       order by l.name
+    `;
+  });
+  return c.json({ counters });
 });
 
 pharmacyPosRoutes.get("/pharmacy/pos/catalog", async (c) => {
@@ -976,7 +999,8 @@ async function loadSaleDetail(tx: SaleTx, tenantId: string, id: string, ownOnly:
      where s.id = ${id} and s.tenant_id = ${tenantId}
        ${ownOnly ? tx`and s.cashier_id = ${ownOnly}` : tx``}
   `;
-  const loaded = await requireRows(rows, "Sale not found");
+  // The sale row is returned as stored, with every column; callers read the fields they need.
+  const loaded = (await requireRows(rows, "Sale not found")) as Record<string, any>;
   const lines = await tx`
     select l.*, l.quantity::float8 as quantity, l.unit_price::float8 as unit_price, l.discount::float8 as discount,
            l.tax::float8 as tax, l.line_total::float8 as line_total, l.list_unit_price::float8 as list_unit_price,
@@ -999,7 +1023,7 @@ async function loadSaleDetail(tx: SaleTx, tenantId: string, id: string, ownOnly:
       from pharmacy_sale_returns r join users u on u.id = r.created_by
      where r.sale_id = ${id} and r.tenant_id = ${tenantId} order by r.created_at
   `;
-  return { ...loaded, lines, returns };
+  return Object.assign(loaded, { lines, returns });
 }
 
 pharmacyPosRoutes.get("/pharmacy/sales/:id", async (c) => {

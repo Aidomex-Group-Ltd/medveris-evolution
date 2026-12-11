@@ -28,7 +28,7 @@ function mockApi() {
       const next = saleResponses.shift();
       return next ? next() : Promise.resolve({ sale: { id: "s-1", saleNumber: "SALE-2026-00001" } });
     }
-    if (path === "/inventory/locations") return Promise.resolve({ locations: [{ id: "loc-1", name: "Front counter", locationType: "department-store", status: "active" }] });
+    if (path === "/pharmacy/pos/counters") return Promise.resolve({ counters: [{ id: "loc-1", name: "Front counter", locationType: "department-store", status: "active" }] });
     if (path === "/pharmacy/pos/price-lists") {
       return Promise.resolve({
         canOverridePrice,
@@ -174,7 +174,7 @@ describe("Drugshop POS checkout", () => {
   it("marks prescription-only products as not sellable at a drug shop", async () => {
     api.mockImplementation(((path: string) => {
       if (path.startsWith("/pharmacy/pos/catalog")) return Promise.resolve({ items: [{ ...item, prescriptionOnly: true }], categories: [] });
-      if (path === "/inventory/locations") return Promise.resolve({ locations: [{ id: "loc-1", name: "Front counter", locationType: "department-store", status: "active" }] });
+      if (path === "/pharmacy/pos/counters") return Promise.resolve({ counters: [{ id: "loc-1", name: "Front counter", locationType: "department-store", status: "active" }] });
       if (path === "/pharmacy/pos/price-lists") return Promise.resolve({ canOverridePrice: false, priceLists: [{ basis: "item", id: null, name: "Shop retail price", description: "", effectiveFrom: null, effectiveTo: null }] });
       return Promise.resolve({});
     }) as never);
