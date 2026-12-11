@@ -17,6 +17,7 @@ import {
   rollbackTarget,
   uploadedVersionId,
   versionOverrideHeader,
+  webShellEntry,
 } from "../../scripts/staging-gate.mjs";
 
 const RUNTIME_ID = "0123456789abcdef0123456789abcdef";
@@ -466,5 +467,19 @@ describe("staging gate telehealth rules", () => {
     Object.assign(config.env.staging.vars, { FEATURE_TELEMEDICINE: "true", TELEMEDICINE_MODE: "sandbox" });
     expect(requiredSecrets(config.env.staging)).not.toContain("JITSI_APP_SECRET");
     expect(checkStagingConfig(config)).toEqual([]);
+  });
+});
+
+describe("webShellEntry", () => {
+  it("finds the root-relative entry the web build emits (vite base \"/\")", () => {
+    const html = '<script type="module" crossorigin src="/assets/index-C2UY7ncr.js"></script><link rel="stylesheet" href="/assets/index-x.css">';
+    expect(webShellEntry(html)).toBe("/assets/index-C2UY7ncr.js");
+  });
+  it("still finds the relative entry the Capacitor build emits (vite base \"./\")", () => {
+    expect(webShellEntry('<script type="module" crossorigin src="./assets/index-Ab12.js"></script>')).toBe("./assets/index-Ab12.js");
+  });
+  it("returns undefined when the shell has no entry bundle", () => {
+    expect(webShellEntry('<script src="/assets/vendor-1.js"></script><img src="/assets/index-logo.png">')).toBeUndefined();
+    expect(webShellEntry("")).toBeUndefined();
   });
 });

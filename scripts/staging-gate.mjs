@@ -557,3 +557,12 @@ export function pendingMigrationTag(envConfig, remoteTag) {
   if (!latest || latest === remoteTag) return null;
   return latest;
 }
+
+/**
+ * The web shell's entry bundle path as index.html references it, e.g. "/assets/index-abc.js".
+ * Vite emits a root-relative "/assets/..." for the web build and "./assets/..." for the Capacitor
+ * build (apps/web/vite.config.ts `base`); both are accepted. Undefined when there is no entry script.
+ */
+export function webShellEntry(html) {
+  return /<script\b[^>]*\bsrc="((?:\.)?\/assets\/index-[^"]+\.js)"/.exec(html)?.[1];
+}
