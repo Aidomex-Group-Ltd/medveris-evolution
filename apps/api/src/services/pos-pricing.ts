@@ -11,7 +11,7 @@ import { ValidationError } from "../lib/errors.js";
  *   - "list":   a published, in-date facility price list (`price_list_prices`), matched the same way.
  *
  * A missing price is reported as missing, never invented: a zero or absent price is not a price, and
- * the purchase cost is never used. Facility overrides of the global catalogue (migration 196) slot
+ * the purchase cost is never used. Facility overrides of the global catalogue (price-list session, migration 199: v_effective_catalog_price) slot
  * into the "global" branch when that work lands; until then the global branch reads `master_prices`.
  */
 export type PosPriceBasis = "item" | "global" | "list";

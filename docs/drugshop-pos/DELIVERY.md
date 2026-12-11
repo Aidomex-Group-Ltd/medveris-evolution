@@ -147,7 +147,7 @@ Not done. Staging needs the owner's explicit deploy approval after review, and r
 The integration tests also check that one stock movement is written per batch allocation.
 
 ## 9. Limitations and blockers
-- **Facility price overrides (migration 196, price-list session):** not yet used. Once 196 is on master, the "global" source should read `v_effective_catalog_price`:
+- **Facility price overrides (price-list session, now migrations 199 and 200 after master took 196):** not yet used. Once 199 is on master, the "global" source should read `v_effective_catalog_price`:
   - `needs_pricing` blocks the sale;
   - `isFreeItem` sells at 0.
 
