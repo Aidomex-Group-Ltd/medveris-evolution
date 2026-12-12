@@ -55,6 +55,31 @@ interface IntegrationResponse {
     lastVerificationOutcome: string;
     effectWhileUnavailable: string;
     remediation: string;
+    lifecycle: {
+      state: string;
+      label: string;
+      operational: boolean;
+      verified: boolean;
+      missingPreconditions: string[];
+      nextAction: string;
+    };
+    configurationProblems: string[];
+    capabilities: Array<{ capability: string }>;
+    disabledByOperator: boolean;
+    disableReason: string | null;
+    lastHealthCheckAt: string | null;
+    lastConformanceAt: string | null;
+    failedChecks: Array<{ name: string; detail: string }>;
+    lastFailure: string | null;
+    verificationHistory: Array<{
+      id: string;
+      outcome: string;
+      finishedAt: string;
+      mode: string | null;
+      runByName: string | null;
+      failedChecks: Array<{ name: string; detail: string }>;
+    }>;
+    operatorActions: string[];
   }>;
   terminology: { mode: string; label: string };
 }
@@ -68,6 +93,16 @@ const INTEGRATION_TONE: Record<string, "success" | "warning" | "danger" | "neutr
   not_requested: "neutral",
   misconfigured: "danger",
   verification_failed: "danger",
+};
+
+const LIFECYCLE_TONE: Record<string, "success" | "warning" | "danger" | "neutral" | "info"> = {
+  OPERATIONAL: "success",
+  AVAILABLE: "info",
+  CONFIGURED_NOT_VERIFIED: "warning",
+  VERIFICATION_FAILED: "danger",
+  DEGRADED: "warning",
+  NOT_CONFIGURED: "neutral",
+  DISABLED: "neutral",
 };
 
 interface DuplicateCandidate {
@@ -254,64 +289,129 @@ function Memberships() {
   );
 }
 
-interface VerificationResult { outcome: "passed" | "failed"; checks: Array<{ name: string; passed: boolean; detail: string; durationMs: number }> }
+interface ActionCheck { name: string; passed: boolean; detail: string }
+interface ActionResult { integration: string; supported?: boolean; outcome?: string; checks: ActionCheck[]; valid?: boolean; problems?: string[]; note?: string }
 
 export function Integrations() {
   const integrations = useQuery<IntegrationResponse>("/admin/integrations");
   const { me } = useAuth();
   const operator = me?.platformRoles.includes("platform_operator") ?? false;
   const [sampleUid, setSampleUid] = useState("");
-  const [verifying, setVerifying] = useState(false);
-  const [verification, setVerification] = useState<VerificationResult | null>(null);
-  const [verifyError, setVerifyError] = useState<string | null>(null);
+  const [nhfrFacilityId, setNhfrFacilityId] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [result, setResult] = useState<ActionResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<string | null>(null);
   if (integrations.loading) return <LoadingState />;
   if (integrations.error) return <ErrorState message={integrations.error} onRetry={integrations.reload} />;
-  const dicomweb = integrations.data?.integrations.find((integration) => integration.id === "dicomweb");
+  const rows = integrations.data?.integrations ?? [];
 
-  async function verify(event: FormEvent) {
-    event.preventDefault();
-    setVerifying(true);
-    setVerifyError(null);
+  async function act(id: string, action: "validate" | "test-connection" | "enable" | "disable" | "verify") {
+    let body: Record<string, unknown> | undefined;
+    if (action === "disable") {
+      const reason = window.prompt("Why is this adapter being disabled for this deployment?");
+      if (!reason || reason.trim().length < 5) return;
+      body = { reason: reason.trim() };
+    }
+    if (action === "verify" && id === "dicomweb") body = sampleUid.trim() ? { sampleStudyInstanceUid: sampleUid.trim() } : {};
+    if (action === "verify" && id === "nhfr") body = { facilityId: nhfrFacilityId.trim() };
+    setBusy(`${id}:${action}`);
+    setError(null);
+    setResult(null);
     try {
-      setVerification(await api<VerificationResult>("/admin/integrations/dicomweb/verify", { method: "POST", body: sampleUid.trim() ? { sampleStudyInstanceUid: sampleUid.trim() } : {} }));
+      const response = await api<ActionResult>(`/admin/integrations/${id}/${action}`, { method: "POST", body });
+      setResult(response);
       integrations.reload();
     } catch (cause) {
-      setVerifyError(errorMessage(cause));
+      setError(errorMessage(cause));
     } finally {
-      setVerifying(false);
+      setBusy(null);
     }
   }
 
   return (
     <div className="mv-stack">
-      <Notice tone="warning" title="No simulated successes">{integrations.data?.terminology.label}. Unavailable integrations are explicitly disabled.</Notice>
-      {operator && dicomweb?.requested ? (
-        <Card title="DICOMweb conformance run" description="Runs QIDO-RS and WADO-RS checks against the configured PACS from this runtime. Only a passing run makes the PACS available.">
-          <form className="mv-row" onSubmit={verify}>
-            <Field label="Sample Study Instance UID (optional)" htmlFor="dicomweb-sample"><Input id="dicomweb-sample" value={sampleUid} onChange={(event) => setSampleUid(event.target.value)} maxLength={64} /></Field>
-            <Button type="submit" disabled={verifying}>{verifying ? "Verifying…" : "Run verification"}</Button>
-          </form>
-          {verifyError ? <ErrorState message={verifyError} /> : null}
-          {verification ? (
-            <Table head={["Check", "Result", "Detail"]} caption={`Verification ${verification.outcome}`}>
-              {verification.checks.map((check) => (
+      <Notice tone="warning" title="No simulated successes">{integrations.data?.terminology.label}. A configured endpoint is never reported as OPERATIONAL until its required conformance or connection test passes.</Notice>
+      {error ? <ErrorState message={error} /> : null}
+      {result ? (
+        <Card title={`${result.integration}: ${result.outcome ?? (result.valid ? "valid" : "action")}`} description={result.note}>
+          {result.problems?.length ? <ul className="mv-small">{result.problems.map((problem) => <li key={problem}>{problem}</li>)}</ul> : null}
+          {result.checks?.length ? (
+            <Table head={["Check", "Result", "Detail"]} caption={`${result.integration} action result`}>
+              {result.checks.map((check) => (
                 <tr key={check.name}><td>{check.name}</td><td><Badge tone={check.passed ? "success" : "danger"}>{check.passed ? "passed" : "failed"}</Badge></td><td className="mv-small">{check.detail}</td></tr>
               ))}
             </Table>
           ) : null}
         </Card>
       ) : null}
+      {operator ? (
+        <Card title="Conformance evidence" description="Use real evidence only. DICOMweb can prove retrieval of a known Study UID. NHFR needs a real registry facility ID. Ledger submits a digest-only anchor proof (no PHI).">
+          <div className="mv-form-grid">
+            <Field label="DICOMweb sample Study Instance UID (optional)" htmlFor="dicomweb-sample"><Input id="dicomweb-sample" value={sampleUid} onChange={(event) => setSampleUid(event.target.value)} maxLength={64} /></Field>
+            <Field label="NHFR facility ID (for NHFR conformance)" htmlFor="nhfr-id"><Input id="nhfr-id" value={nhfrFacilityId} onChange={(event) => setNhfrFacilityId(event.target.value)} maxLength={120} placeholder="registry facility identifier" /></Field>
+          </div>
+        </Card>
+      ) : null}
       <Card title="External adapters">
-        <Table head={["Integration", "Mode", "State", "Reason and effect", "Missing prerequisites", "Last verification", "Operator action"]} caption="Server-reported integration availability">
-          {integrations.data?.integrations.map((integration) => (
+        <Table head={["Integration", "Lifecycle", "Mode", "Health and failures", "Capabilities", "Last check", "Operator actions"]} caption="Server-reported adapter lifecycle; only a platform operator may change configuration or activation">
+          {rows.map((integration) => (
             <tr key={integration.id}>
-              <td><strong>{integration.name}</strong>{integration.requested ? <div className="mv-small mv-muted">requested by environment flag</div> : null}</td>
+              <td>
+                <strong>{integration.name}</strong>
+                {integration.requested ? <div className="mv-small mv-muted">requested by environment flag</div> : <div className="mv-small mv-muted">not requested</div>}
+                {integration.disabledByOperator ? <div className="mv-small"><Badge tone="neutral">disabled by operator</Badge>{integration.disableReason ? <span className="mv-muted"> {integration.disableReason}</span> : null}</div> : null}
+              </td>
+              <td>
+                <Badge tone={LIFECYCLE_TONE[integration.lifecycle.state] ?? "warning"}>{
+                  integration.state === "sandbox" ? "SANDBOX" :
+                  integration.lifecycle.state === "OPERATIONAL" ? "LIVE VERIFIED" :
+                  integration.lifecycle.state === "CONFIGURED_NOT_VERIFIED" ? "PENDING VERIFICATION" :
+                  integration.lifecycle.state === "VERIFICATION_FAILED" ? "FAILED" :
+                  integration.lifecycle.state === "DEGRADED" ? "FAILED / DEGRADED" :
+                  integration.lifecycle.state === "AVAILABLE" && integration.id === "ehmis" ? "PENDING AUTHORIZATION / FACILITY VERIFICATION" :
+                  integration.lifecycle.state === "DISABLED" ? "DISABLED" :
+                  integration.lifecycle.state === "NOT_CONFIGURED" ? "NOT CONFIGURED" :
+                  integration.lifecycle.label
+                }</Badge>
+                <div className="mv-small mv-muted">{integration.lifecycle.state}{integration.lifecycle.operational ? " · live verified" : ""}</div>
+              </td>
               <td><Badge tone={integration.state === "sandbox" ? "warning" : INTEGRATION_TONE[integration.state] ?? "warning"}>{integration.modeLabel}</Badge></td>
-              <td><Badge tone={INTEGRATION_TONE[integration.state] ?? "warning"}>{integration.state.replace("_", " ")}</Badge></td>
-              <td className="mv-small">{integration.reason}<div className="mv-muted" style={{ marginTop: 4 }}>{integration.effectWhileUnavailable}</div></td>
-              <td className="mv-small"><ul style={{ margin: 0, paddingLeft: 16 }}>{integration.missingPrerequisites.map((item) => <li key={item}>{item}</li>)}</ul></td>
-              <td className="mv-small">{integration.lastSuccessfulVerificationAt ? new Date(integration.lastSuccessfulVerificationAt).toLocaleString() : "Never verified"}</td>
-              <td className="mv-small">{integration.remediation}</td>
+              <td className="mv-small">
+                {integration.reason}
+                {integration.configurationProblems.length ? <ul style={{ margin: "4px 0 0", paddingLeft: 16 }}>{integration.configurationProblems.map((problem) => <li key={problem}>{problem}</li>)}</ul> : null}
+                {integration.lastFailure ? <div className="mv-muted" style={{ marginTop: 4 }}>Failed: {integration.lastFailure}</div> : null}
+                <div className="mv-muted" style={{ marginTop: 4 }}>{integration.effectWhileUnavailable}</div>
+              </td>
+              <td className="mv-small">{integration.capabilities.length ? <ul style={{ margin: 0, paddingLeft: 16 }}>{integration.capabilities.map((capability) => <li key={capability.capability}>{capability.capability}</li>)}</ul> : "None declared"}</td>
+              <td className="mv-small">
+                <div>{integration.lastHealthCheckAt ? new Date(integration.lastHealthCheckAt).toLocaleString() : "Never"}</div>
+                <div className="mv-muted">conformance: {integration.lastConformanceAt ? new Date(integration.lastConformanceAt).toLocaleString() : "none"}</div>
+                <div className="mv-muted">verification: {integration.lastSuccessfulVerificationAt ? new Date(integration.lastSuccessfulVerificationAt).toLocaleString() : "never passed"}</div>
+              </td>
+              <td className="mv-small">
+                {!operator ? <span className="mv-muted">Platform operator only</span> : (
+                  <div className="mv-row" style={{ flexWrap: "wrap", gap: 6 }}>
+                    <Button size="sm" variant="secondary" disabled={busy !== null} onClick={() => void act(integration.id, "validate")}>{busy === `${integration.id}:validate` ? "Validating…" : "Validate"}</Button>
+                    <Button size="sm" variant="secondary" disabled={busy !== null || !integration.requested} onClick={() => void act(integration.id, "test-connection")}>{busy === `${integration.id}:test-connection` ? "Testing…" : "Test connection"}</Button>
+                    {integration.id === "dicomweb" || integration.id === "ai" || integration.id === "nhfr" || integration.id === "ledgerAnchoring" ? (
+                      <Button size="sm" variant="secondary" disabled={busy !== null || !integration.requested} onClick={() => void act(integration.id, "verify")}>{busy === `${integration.id}:verify` ? "Running…" : "Conformance"}</Button>
+                    ) : null}
+                    {integration.disabledByOperator
+                      ? <Button size="sm" disabled={busy !== null} onClick={() => void act(integration.id, "enable")}>Enable</Button>
+                      : <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => void act(integration.id, "disable")}>Disable</Button>}
+                    <Button size="sm" variant="ghost" onClick={() => setExpanded(expanded === integration.id ? null : integration.id)}>{expanded === integration.id ? "Hide history" : "History"}</Button>
+                  </div>
+                )}
+                <div className="mv-muted" style={{ marginTop: 4 }}>{integration.lifecycle.nextAction}</div>
+                {expanded === integration.id ? (
+                  <ol style={{ margin: "6px 0 0", paddingLeft: 16 }}>
+                    {integration.verificationHistory.length ? integration.verificationHistory.map((run) => (
+                      <li key={run.id}>{new Date(run.finishedAt).toLocaleString()} · {run.outcome} · {run.mode ?? "live"}{run.runByName ? ` · ${run.runByName}` : ""}{run.failedChecks.length ? ` — ${run.failedChecks.map((check) => `${check.name}: ${check.detail}`).join("; ")}` : ""}</li>
+                    )) : <li>No verification runs recorded.</li>}
+                  </ol>
+                ) : null}
+              </td>
             </tr>
           ))}
         </Table>

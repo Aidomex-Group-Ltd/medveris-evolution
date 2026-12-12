@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { departmentForCategory, WORKFLOW_DEPARTMENTS } from "@medveris/domain";
-import { Button, Card, EmptyState, ErrorState, Field, Input, LoadingState, Notice, Select, Textarea } from "@medveris/ui";
+import { Button, Card, EmptyState, ErrorState, Field, Input, LoadingState, Notice, SearchSelect, Select, Textarea } from "@medveris/ui";
 import { api, errorMessage } from "../lib/api";
 import { formatDateTime, formatMoney } from "../lib/format";
 import { useAction } from "../lib/useAction";
@@ -65,7 +65,7 @@ export function VisitWorkflowPanel({ encounterId, compact = false }: { encounter
         ) : (
           <div className="mv-stack" style={{ marginTop: showForm ? 16 : 0 }}>
             {data.recommendations.map((row) => (
-              <RecommendationRow key={row.id} row={row} compact={compact} onChanged={(message) => { action.setMessage(message); workflow.reload(); }} onError={action.setError} />
+              <RecommendationRow key={row.id} row={row} compact={compact} catalogue={catalogue.data?.services ?? []} onChanged={(message) => { action.setMessage(message); workflow.reload(); }} onError={action.setError} />
             ))}
           </div>
         )}
@@ -125,12 +125,15 @@ export function VisitWorkflowPanel({ encounterId, compact = false }: { encounter
   );
 }
 
-function RecommendationRow({ row, compact, onChanged, onError }: { row: Recommendation; compact: boolean; onChanged: (message: string) => void; onError: (message: string) => void }) {
+function RecommendationRow({ row, compact, catalogue, onChanged, onError }: { row: Recommendation; compact: boolean; catalogue: CatalogueItem[]; onChanged: (message: string) => void; onError: (message: string) => void }) {
   const [history, setHistory] = useState<HistoryEvent[] | null>(null);
   const [editing, setEditing] = useState(false);
+  const [mapping, setMapping] = useState(false);
+  const [mapItemId, setMapItemId] = useState("");
   const [busy, setBusy] = useState(false);
   const [priority, setPriority] = useState(row.priority);
   const [instructions, setInstructions] = useState(row.instructions ?? "");
+  const mapItems = useMemo(() => catalogue.filter((item) => item.itemType !== "supply" && departmentForCategory(item.category) === row.department), [catalogue, row.department]);
 
   async function call(fn: () => Promise<void>, message: string) {
     setBusy(true);
@@ -178,6 +181,15 @@ function RecommendationRow({ row, compact, onChanged, onError }: { row: Recommen
     }, "Request updated.");
   }
 
+  function mapCatalogue(itemId: string) {
+    if (!itemId) return;
+    void call(async () => {
+      await api(`/recommendations/${row.id}/catalogue`, { method: "PATCH", body: { expectedVersion: row.version, catalogItemId: itemId } });
+      setMapping(false);
+      setMapItemId("");
+    }, "Request mapped to the price list.");
+  }
+
   return (
     <div className={`mv-queue-item${row.priority === "emergency" ? " mv-queue-item--emergency" : row.priority === "urgent" ? " mv-queue-item--urgent" : ""}`}>
       <div className="mv-spread">
@@ -189,6 +201,14 @@ function RecommendationRow({ row, compact, onChanged, onError }: { row: Recommen
         </div>
         <div className="mv-row"><PriorityBadge priority={row.priority} /><RequestStatusBadge status={row.status} /><BillingBadge status={row.billingStatus} /></div>
       </div>
+      {row.unitPrice != null ? (
+        <p className="mv-small mv-muted" style={{ margin: 0 }}>
+          {formatMoney(row.estimatedTotal ?? row.unitPrice * row.quantity, row.currency ?? "UGX")}
+          {row.quantity !== 1 ? ` · ${formatMoney(row.unitPrice, row.currency ?? "UGX")} each` : ""}
+          {row.priceStatus === "test" ? " · test price, not billable yet" : ""}
+        </p>
+      ) : null}
+      {row.catalogueMappingRequired ? <p className="mv-small mv-muted" style={{ margin: 0 }}>Not on the price list. Map it to a priced item before it can be billed.</p> : null}
       {row.instructions && !compact ? <p className="mv-small" style={{ margin: 0, whiteSpace: "pre-wrap" }}>{row.instructions}</p> : null}
       {row.instructionsRestricted ? <p className="mv-small mv-muted" style={{ margin: 0 }}>Clinical instructions are visible to clinicians and the receiving department.</p> : null}
       {row.statusNote && ["declined", "cancelled", "completed"].includes(row.status) ? <p className="mv-small" style={{ margin: 0 }}><strong>{row.status === "completed" ? "Note" : "Reason"}:</strong> {row.statusNote}</p> : null}
@@ -206,10 +226,31 @@ function RecommendationRow({ row, compact, onChanged, onError }: { row: Recommen
           <div className="mv-row"><Button type="submit" size="sm" disabled={busy}>{busy ? "Saving…" : "Save changes"}</Button><Button size="sm" variant="ghost" onClick={() => setEditing(false)}>Cancel</Button></div>
         </form>
       ) : null}
+      {mapping ? (
+        <div className="mv-stack">
+          <Field label="Map to a price-list item" htmlFor={`map-${row.id}`} hint={mapItems.length ? "The facility-approved price is captured now and used for billing." : "This department has no priced items yet; ask finance to add them."}>
+            <SearchSelect
+              id={`map-${row.id}`}
+              value={mapItemId}
+              onChange={setMapItemId}
+              placeholder="Search the price list…"
+              emptyMessage="No matching price-list item"
+              options={mapItems.map((item) => ({
+                value: item.id,
+                label: `${item.name} (${item.code})`,
+                description: `${formatMoney(Number(item.price), item.currency)}${item.priceStatus === "test" ? " · test price" : ""}`,
+                disabled: item.priceStatus !== "approved",
+              }))}
+            />
+          </Field>
+          <div className="mv-row"><Button size="sm" disabled={busy || !mapItemId} onClick={() => mapCatalogue(mapItemId)}>{busy ? "Mapping…" : "Map item"}</Button><Button size="sm" variant="ghost" onClick={() => { setMapping(false); setMapItemId(""); }}>Cancel</Button></div>
+        </div>
+      ) : null}
       <div className="mv-row mv-no-print">
         {row.canProgress ? (DEPARTMENT_ACTIONS[row.status] ?? []).map((next) => (
           <Button key={next.status} size="sm" variant={next.status === "declined" ? "ghost" : "secondary"} disabled={busy} onClick={() => transition(next.status, next.label, next.needsNote)}>{next.label}</Button>
         )) : null}
+        {row.canMapCatalogue && !mapping ? <Button size="sm" variant="secondary" disabled={busy} onClick={() => setMapping(true)}>Map to price list</Button> : null}
         {row.canEdit && !editing ? <Button size="sm" variant="ghost" disabled={busy} onClick={() => setEditing(true)}>Edit</Button> : null}
         {row.canCancel ? <Button size="sm" variant="ghost" disabled={busy} onClick={() => transition("cancelled", "Cancel")}>Cancel request</Button> : null}
         <Button size="sm" variant="ghost" onClick={() => void toggleHistory()}>{history ? "Hide history" : "History"}</Button>
@@ -243,6 +284,7 @@ function RecommendationForm({ encounterId, departments, consultation, catalogue,
   // Stable while the form is open, so a double click or retry records the request once.
   const key = useRef(crypto.randomUUID());
   const items = useMemo(() => catalogue.filter((item) => item.itemType !== "supply" && departmentForCategory(item.category) === department), [catalogue, department]);
+  const selected = useMemo(() => items.find((item) => item.id === catalogItemId) ?? null, [items, catalogItemId]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -279,13 +321,28 @@ function RecommendationForm({ encounterId, departments, consultation, catalogue,
             {departments.map((value) => <option key={value} value={value}>{departmentLabel(value)}</option>)}
           </Select>
         </Field>
-        <Field label="Service or procedure" htmlFor="rec-item" hint={items.length ? "From the price list." : "No priced items for this department yet; describe it below."}>
-          <Select id="rec-item" value={catalogItemId} onChange={(event) => setCatalogItemId(event.target.value)}>
-            <option value="">{items.length ? "Choose an item, or describe it below" : "Not on the price list"}</option>
-            {items.map((item) => <option key={item.id} value={item.id}>{item.name} ({item.code})</option>)}
-          </Select>
+        <Field label="Service or procedure" htmlFor="rec-item" hint={items.length ? "Search the facility price list." : "No priced items for this department yet; describe it below."}>
+          <SearchSelect
+            id="rec-item"
+            value={catalogItemId}
+            onChange={setCatalogItemId}
+            placeholder={items.length ? "Search the price list…" : "No priced items"}
+            emptyMessage="No matching price-list item"
+            options={items.map((item) => ({
+              value: item.id,
+              label: `${item.name} (${item.code})`,
+              description: `${formatMoney(Number(item.price), item.currency)}${item.priceStatus === "test" ? " · test price" : ""}`,
+            }))}
+          />
         </Field>
       </div>
+      {selected ? (
+        <Notice tone={selected.priceStatus === "approved" ? "info" : "warning"}>
+          {selected.name} · {formatMoney(Number(selected.price), selected.currency)}
+          {selected.priceStatus === "approved" ? " (approved facility price, captured on this request)" : " (test price — the till cannot bill it until finance approves it)"}
+          {" "}<Button type="button" size="sm" variant="ghost" onClick={() => setCatalogItemId("")}>Clear</Button>
+        </Notice>
+      ) : null}
       {!catalogItemId ? (
         <Field label="Describe the request" htmlFor="rec-description" hint="Unpriced requests must be priced at the till before billing.">
           <Input id="rec-description" value={description} onChange={(event) => setDescription(event.target.value)} maxLength={300} placeholder="Enter a description" />

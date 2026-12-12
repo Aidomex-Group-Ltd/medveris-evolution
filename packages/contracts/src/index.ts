@@ -1269,6 +1269,13 @@ export const recommendationTransitionSchema = z.object({
   note: z.string().trim().max(4000).optional().or(z.literal("")),
 });
 
+/** Maps a free-text request to a priced catalogue item before it can be billed. */
+export const recommendationCatalogueMapSchema = z.object({
+  expectedVersion: z.number().int().min(1),
+  catalogItemId: uuidSchema,
+  note: z.string().trim().max(1000).optional().or(z.literal("")),
+}).strict();
+
 export const workQueueQuerySchema = z.object({
   status: z.enum(["open", "completed", "closed", "all"]).default("open"),
   limit: z.coerce.number().int().min(1).max(200).default(100),

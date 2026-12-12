@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { subscriptionCheckoutCancelSchema, subscriptionCheckoutQuoteSchema, subscriptionCheckoutSchema } from "@medveris/contracts";
 import { maskMsisdn, normalizeUgandaMsisdn, ugandaMobileNetwork } from "@medveris/domain";
 import { requireStaff, withStaffActor } from "../auth/middleware.js";
-import { assertIntegrationAvailable } from "../integrations/registry.js";
+import { assertAdapterOperational } from "../integrations/adapter-guard.js";
 import { createLivePayClient, LivePayTransportError } from "../integrations/livepay.js";
 import { createYoClient, YoTransportError, yoOutcome } from "../integrations/yo.js";
 import { writeAudit } from "../lib/audit.js";
@@ -79,7 +79,7 @@ subscriptionCheckoutRoutes.post("/billing/subscription-checkout", async (c) => {
   const auth = requireStaff(c);
   const deps = c.get("deps");
   await enforceRateLimit(c, "subscriptions.checkout", auth.user.id);
-  assertIntegrationAvailable(deps.config, "payments", "subscription.checkout", "no payment prompt was sent; the subscription can still be paid once mobile money is configured");
+  await assertAdapterOperational(deps.sql, deps.config, "payments", "subscription.checkout", "no payment prompt was sent; the subscription can still be paid once mobile money is configured");
   const body = await parseJson(c, subscriptionCheckoutSchema);
   const key = idempotencyKey(c);
   if (!key) throw new ValidationError("An Idempotency-Key header is required so a retried request does not prompt the payer twice");
@@ -299,7 +299,7 @@ subscriptionCheckoutRoutes.post("/billing/subscription-checkout/:id/check", asyn
   });
   if (!checkout) return c.json({ error: { code: "not_found", message: "Checkout not found" } }, 404);
   if (checkout.status === "succeeded" || checkout.status === "cancelled") return c.json({ checkout: checkoutView(checkout) });
-  assertIntegrationAvailable(deps.config, "payments", "subscription.checkout", "the prompt status cannot be checked until mobile money is configured");
+  await assertAdapterOperational(deps.sql, deps.config, "payments", "subscription.checkout", "the prompt status cannot be checked until mobile money is configured");
   let evidence;
   if (deps.config.payments.provider === "livepay") {
     try {

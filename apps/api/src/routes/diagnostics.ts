@@ -25,7 +25,7 @@ import { ensureMatch, parseJson } from "../lib/http.js";
 import { writeAudit, writeOutbox } from "../lib/audit.js";
 import { writeJourneyEvent } from "../lib/journey-events.js";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../lib/errors.js";
-import { assertIntegrationAvailable } from "../integrations/registry.js";
+import { assertAdapterOperational } from "../integrations/adapter-guard.js";
 import { loadVerifications } from "../integrations/verification.js";
 import { validateClinicalCoding, validateUnit } from "../services/clinical.js";
 import { LOINC_SYSTEM, UCUM_SYSTEM } from "../terminology/index.js";
@@ -426,7 +426,7 @@ diagnosticsRoutes.post("/imaging-studies", async (c) => {
   const body = await parseJson(c, imagingStudySchema);
   if (body.pacsState !== "not-configured") {
     const deps = c.get("deps");
-    assertIntegrationAvailable(deps.config, "dicomweb", "imaging-study.pacs-state",
+    await assertAdapterOperational(deps.sql, deps.config, "dicomweb", "imaging-study.pacs-state",
       `the study was not recorded; PACS state '${body.pacsState}' requires a verified PACS connection`, (await loadVerifications(deps.sql, deps.config)).dicomweb);
     throw new ConflictError("PACS links are made from the radiology study page, after the PACS study is found and the patient identity is compared");
   }
