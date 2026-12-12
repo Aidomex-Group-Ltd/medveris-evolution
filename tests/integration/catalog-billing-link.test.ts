@@ -207,4 +207,68 @@ describe("catalogue billing link", () => {
       await migrationSql`delete from catalog_item where scope = 'GLOBAL' and item_code = 'BILL-FREE-001'`;
     }
   });
+
+  it("recommendation price snapshots are complete or absent, and free text is flagged for mapping", async () => {
+    const patientId = crypto.randomUUID();
+    const encounterId = crypto.randomUUID();
+    const serviceId = crypto.randomUUID();
+    const recommendationId = crypto.randomUUID();
+    const textRecommendationId = crypto.randomUUID();
+    await withContext(sql, { tenantId: facilityA, userId: adminA, actorKind: "staff", roles: ["facility_admin"] }, async (tx) => {
+      await tx`insert into patients (id, public_id, given_name, family_name, date_of_birth, sex, created_tenant_id) values (${patientId}, ${crypto.randomUUID()}, 'Snapshot', 'Billing', ${new Date('1991-02-03')}, 'unknown', ${facilityA})`;
+      await tx`insert into tenant_patient_links (id, tenant_id, patient_id) values (${crypto.randomUUID()}, ${facilityA}, ${patientId})`;
+      await tx`insert into encounters (id, tenant_id, patient_id, state, reason, opened_at, created_by) values (${encounterId}, ${facilityA}, ${patientId}, 'in-progress', 'snapshot test', now(), ${adminA})`;
+      await tx`
+        insert into service_catalog (id, tenant_id, code, name, category, price, currency, price_status, active, created_by, created_at)
+        values (${serviceId}, ${facilityA}, 'BILL-SNAP-001', 'Snapshot price item', 'laboratory', 12000, 'UGX', 'approved', true, ${adminA}, now())
+      `;
+    });
+
+    try {
+      await withContext(sql, { tenantId: facilityA, userId: adminA, actorKind: "staff", roles: ["facility_admin"] }, async (tx) => {
+        await tx`
+          insert into care_recommendations (id, tenant_id, patient_id, encounter_id, target_department, catalog_item_id,
+            description, ordered_unit_price, ordered_currency, ordered_price_status, price_source, catalogue_mapping_required, created_by)
+          values (${recommendationId}, ${facilityA}, ${patientId}, ${encounterId}, 'laboratory', ${serviceId},
+            'Snapshot price item', 12000, 'UGX', 'approved', 'facility-price-list', false, ${adminA})
+        `;
+        await tx`
+          insert into care_recommendations (id, tenant_id, patient_id, encounter_id, target_department,
+            description, catalogue_mapping_required, created_by)
+          values (${textRecommendationId}, ${facilityA}, ${patientId}, ${encounterId}, 'laboratory',
+            'Free text request awaiting mapping', true, ${adminA})
+        `;
+      });
+
+      const rows = await withContext(sql, { tenantId: facilityA, userId: adminA, actorKind: "staff", roles: ["facility_admin"] }, async (tx) =>
+        tx`select id, ordered_unit_price, ordered_currency, ordered_price_status, catalogue_mapping_required from care_recommendations where id in (${recommendationId}, ${textRecommendationId})`
+      );
+      const priced = rows.find((row) => row.id === recommendationId)!;
+      const text = rows.find((row) => row.id === textRecommendationId)!;
+      expect(Number(priced.orderedUnitPrice)).toBe(12000);
+      expect(priced.orderedCurrency).toBe("UGX");
+      expect(priced.catalogueMappingRequired).toBe(false);
+      expect(text.catalogueMappingRequired).toBe(true);
+
+      let error: Error | null = null;
+      try {
+        await withContext(sql, { tenantId: facilityA, userId: adminA, actorKind: "staff", roles: ["facility_admin"] }, async (tx) => {
+          await tx`
+            insert into care_recommendations (id, tenant_id, patient_id, encounter_id, target_department, catalog_item_id,
+              description, ordered_unit_price, ordered_currency, ordered_price_status, price_source, created_by)
+            values (${crypto.randomUUID()}, ${facilityA}, ${patientId}, ${encounterId}, 'laboratory', ${serviceId},
+              'Snapshot price item', 9000, null, 'approved', 'facility-price-list', ${adminA})
+          `;
+        });
+      } catch (cause) {
+        error = cause as Error;
+      }
+      expect(error).not.toBeNull();
+    } finally {
+      await migrationSql`delete from care_recommendations where id in (${recommendationId}, ${textRecommendationId})`;
+      await migrationSql`delete from service_catalog where id = ${serviceId}`;
+      await migrationSql`delete from encounters where id = ${encounterId}`;
+      await migrationSql`delete from patients where id = ${patientId}`;
+    }
+  });
 });

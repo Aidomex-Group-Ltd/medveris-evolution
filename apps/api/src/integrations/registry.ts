@@ -1,8 +1,10 @@
 import type { AppConfig, IntegrationMode } from "../config.js";
-import { AppError } from "../lib/errors.js";
-import { SANDBOX_JITSI_BASE_URL } from "@medveris/domain";
+import { AppError, NotFoundError } from "../lib/errors.js";
+import { resolveAdapterLifecycle, SANDBOX_JITSI_BASE_URL, type AdapterLifecycle } from "@medveris/domain";
 import { dicomwebConfigProblems } from "./dicomweb.js";
 import { paymentsConfigProblems } from "./livepay.js";
+import { nhfrConfigProblems } from "./nhfr.js";
+import { ledgerConfigProblems } from "./ledger-anchoring.js";
 
 export type { IntegrationMode };
 
@@ -83,7 +85,9 @@ export interface IntegrationStatus {
  * they share. Each one reports `available` only when it is requested, fully configured and (where a
  * conformance run is required) has a passing, unexpired run against the configured endpoint.
  */
-export const IMPLEMENTED_ADAPTERS: ReadonlySet<IntegrationId> = new Set<IntegrationId>(["dicomweb", "payments", "telemedicine", "ledgerAnchoring", "ai"]);
+// Live adapters implemented in this codebase. Lab/pharmacy/devices currently have signed sandbox
+// simulators only; live vendor adapters remain unimplemented until real endpoints/specs are provided.
+export const IMPLEMENTED_ADAPTERS: ReadonlySet<IntegrationId> = new Set<IntegrationId>(["dicomweb", "payments", "telemedicine", "ledgerAnchoring", "ai", "nhfr"]);
 
 /** Integrations with a sandbox adapter. Sandbox state is reachable only through these, and never in production. */
 export const SANDBOX_ADAPTERS: ReadonlySet<IntegrationId> = new Set<IntegrationId>([
@@ -91,7 +95,7 @@ export const SANDBOX_ADAPTERS: ReadonlySet<IntegrationId> = new Set<IntegrationI
 ]);
 
 /** Integrations that need a passing, unexpired conformance run before they report available. */
-export const VERIFICATION_REQUIRED: ReadonlySet<IntegrationId> = new Set<IntegrationId>(["dicomweb", "ai"]);
+export const VERIFICATION_REQUIRED: ReadonlySet<IntegrationId> = new Set<IntegrationId>(["dicomweb", "ai", "nhfr", "ledgerAnchoring"]);
 
 export const INTEGRATIONS: readonly IntegrationDefinition[] = Object.freeze([
   {
@@ -117,11 +121,11 @@ export const INTEGRATIONS: readonly IntegrationDefinition[] = Object.freeze([
     flag: "FEATURE_LAB",
     baseline: "unavailable",
     baselineReason: "No LIS or analyzer interface is configured",
-    requiredConfiguration: ["LIS/analyzer endpoint", "message specification", "test and unit mappings"],
-    prerequisites: ["laboratory adapter implementation", "order/result exchange tests including duplicates, invalid messages and corrections"],
-    capabilities: ["electronic order transmission", "analyzer result import"],
+    requiredConfiguration: ["LAB_GATEWAY_SECRET (sandbox signed HL7 simulator) or approved vendor LIS endpoint/specification + credentials for live"],
+    prerequisites: ["vendor interface specification (FHIR/HL7v2/analyzer API)", "test/order/result mapping approval", "order/result exchange tests including duplicates, invalid messages and corrections"],
+    capabilities: ["electronic order submission (sandbox)", "specimen registration/status updates (sandbox)", "result receipt/verification/publication (sandbox)", "correction/amendment history"],
     effectWhileUnavailable: "Internal laboratory orders, specimens and manually entered results work; nothing is sent to or received from an external LIS or analyzer.",
-    remediation: "Agree the LIS interface specification, implement the adapter and pass exchange tests in a non-production environment.",
+    remediation: "For sandbox, set LAB_MODE=sandbox and LAB_GATEWAY_SECRET. For live, provide the vendor LIS contract/endpoint/credentials and run verified exchange tests; live remains NOT CONFIGURED until that real endpoint exists.",
     sandboxConfigurationProblems: (config) => config.lab.gatewaySecret
       ? []
       : ["LAB_GATEWAY_SECRET is not set (32+ characters), so signed simulator messages cannot be verified"],
@@ -132,11 +136,11 @@ export const INTEGRATIONS: readonly IntegrationDefinition[] = Object.freeze([
     flag: "FEATURE_PHARMACY",
     baseline: "unavailable",
     baselineReason: "No external prescribing or dispensing system is configured",
-    requiredConfiguration: ["external pharmacy endpoint", "catalogue mapping"],
-    prerequisites: ["pharmacy adapter implementation", "clinically approved medication safety rules", "authorized non-production integration tests"],
-    capabilities: ["external prescription transmission", "external dispensing confirmation"],
+    requiredConfiguration: ["PHARMACY_GATEWAY_SECRET (sandbox signed simulator) or approved external pharmacy endpoint/credentials for live"],
+    prerequisites: ["vendor pharmacy interface specification", "catalogue/medication mapping approval", "clinically approved medication safety rules", "authorized non-production integration tests"],
+    capabilities: ["prescription transmission (sandbox)", "dispensing/acknowledgement updates (sandbox)", "partial dispense/reconciliation (sandbox)"],
     effectWhileUnavailable: "Internal pharmacy records and stock movements work; no prescription is transmitted to, or confirmed by, an external system.",
-    remediation: "Approve the external pharmacy interface and safety rules, implement the adapter and verify it in a non-production environment.",
+    remediation: "For sandbox, set PHARMACY_MODE=sandbox and PHARMACY_GATEWAY_SECRET. For live, provide the approved pharmacy endpoint/credentials and verified exchange evidence; live remains NOT CONFIGURED until then.",
     sandboxConfigurationProblems: (config) => config.pharmacy.gatewaySecret
       ? []
       : ["PHARMACY_GATEWAY_SECRET is not set (32+ characters), so signed simulator messages cannot be verified"],
@@ -167,11 +171,11 @@ export const INTEGRATIONS: readonly IntegrationDefinition[] = Object.freeze([
     flag: "FEATURE_DEVICES",
     baseline: "unavailable",
     baselineReason: "No device gateway with verified device identity and provenance is configured",
-    requiredConfiguration: ["device gateway endpoint", "device identity credentials"],
-    prerequisites: ["gateway adapter implementation", "patient association, unit, timestamp and provenance checks"],
-    capabilities: ["automated device observations"],
+    requiredConfiguration: ["DEVICES_GATEWAY_SECRET (sandbox signed FHIR-observation simulator) or approved device gateway endpoint/credentials for live"],
+    prerequisites: ["confirmed device manufacturer/model/protocol", "device identity + patient association rules", "unit/timestamp/provenance validation and duplicate detection tests"],
+    capabilities: ["device registration/identity (platform)", "signed observation ingestion (sandbox)", "observation normalization + duplicate rejection (sandbox)"],
     effectWhileUnavailable: "Device registry and mappings can be maintained; no observation is stored as device-originated.",
-    remediation: "Provide a supported device gateway, implement the adapter and verify provenance and unit handling.",
+    remediation: "For sandbox, set DEVICES_MODE=sandbox and DEVICES_GATEWAY_SECRET. For live, provide the real device/gateway protocol and credentials; live remains NOT CONFIGURED until a real gateway is verified.",
     sandboxConfigurationProblems: (config) => config.devices.gatewaySecret
       ? []
       : ["DEVICES_GATEWAY_SECRET is not set (32+ characters), so signed simulator messages cannot be verified"],
@@ -262,11 +266,13 @@ export const INTEGRATIONS: readonly IntegrationDefinition[] = Object.freeze([
     flag: "FEATURE_NHFR",
     baseline: "unavailable",
     baselineReason: "No approved NHFR interface specification, endpoint or credentials are configured",
-    requiredConfiguration: ["approved NHFR interface specification", "endpoint", "credentials"],
-    prerequisites: ["NHFR adapter implementation", "Ministry of Health approval", "conformance testing"],
-    capabilities: ["facility identity lookup", "facility record synchronisation"],
+    requiredConfiguration: ["NHFR_BASE_URL (approved registry API endpoint)", "NHFR_TOKEN if the registry requires authentication"],
+    prerequisites: ["Ministry of Health/registry approval", "confirmed read/write operations from official NHFR documentation", "conformance test against the real registry or an approved sandbox"],
+    capabilities: ["facility lookup by registry identifier", "facility identity verification"],
     effectWhileUnavailable: "NHFR IDs are entered manually and shown as recorded, not verified against the registry.",
-    remediation: "Obtain the Ministry's NHFR interface specification and approval, implement and verify the adapter.",
+    remediation: "Configure the approved NHFR endpoint/credentials and run a real lookup verification. Write/update operations remain unavailable until the official registry grants and documents them.",
+    configurationProblems: nhfrConfigProblems,
+    availableWhenConfigured: false,
   },
   {
     id: "ledgerAnchoring",
@@ -274,12 +280,14 @@ export const INTEGRATIONS: readonly IntegrationDefinition[] = Object.freeze([
     flag: "FEATURE_LEDGER_ANCHORING",
     baseline: "not_requested",
     baselineReason: "External anchoring has not been requested; integrity checkpoints are local and unanchored",
-    requiredConfiguration: ["anchoring service endpoint"],
-    prerequisites: ["approved anchoring design and privacy assessment", "independent verification procedure"],
-    capabilities: ["external checkpoint anchoring"],
+    requiredConfiguration: ["LEDGER_ANCHOR_MODE=live and reachable OpenTimestamps calendar URLs (LEDGER_ANCHOR_CALENDARS), or sandbox anchor dir for local proof"],
+    prerequisites: ["approved anchoring design and privacy assessment", "independent verification procedure", "digest-only payload (no PHI)"],
+    capabilities: ["checkpoint digest anchoring", "receipt verification"],
     effectWhileUnavailable: "Audit checkpoints are signed locally and labelled unanchored; no external immutability is claimed.",
-    remediation: "Obtain explicit approval for anchoring, define the committed data and verification procedure, then implement the adapter.",
-    configurationProblems: () => [],
+    remediation: "Obtain explicit approval for anchoring, configure calendars, then run a verification that submits and confirms a digest.",
+    availableWhenConfigured: false,
+    availableReason: () => "Ledger anchor adapter is configured; a digest submission/verification run is required before reporting operational.",
+    configurationProblems: (config) => ledgerConfigProblems(config),
     sandboxConfigurationProblems: () => [],
   },
 ]);
@@ -571,6 +579,68 @@ function statusFor(config: AppConfig, definition: IntegrationDefinition, verific
 /** Without `verifications`, an implemented adapter is reported as never verified and is not available. */
 export function listIntegrations(config: AppConfig, verifications: VerificationLookup = {}): IntegrationStatus[] {
   return INTEGRATIONS.map((definition) => statusFor(config, definition, verifications[definition.id]));
+}
+
+export interface AdapterLifecycleOptions {
+  /** A platform operator locally disabled the adapter. */
+  disabledByOperator?: boolean;
+  /** A passing run exists before the latest failed or expired run. */
+  hadPriorSuccess?: boolean;
+}
+
+/**
+ * The canonical lifecycle for one integration: NOT_CONFIGURED, CONFIGURED_NOT_VERIFIED,
+ * VERIFICATION_FAILED, AVAILABLE, OPERATIONAL, DEGRADED or DISABLED. A set environment variable or a
+ * configured endpoint alone never yields OPERATIONAL.
+ */
+export function integrationLifecycle(
+  config: AppConfig,
+  id: IntegrationId,
+  verification?: VerificationRecord | null,
+  options: AdapterLifecycleOptions = {},
+): AdapterLifecycle {
+  const definition = INTEGRATIONS.find((candidate) => candidate.id === id);
+  if (!definition) throw new Error(`Unknown integration ${id}`);
+  const mode = resolveMode(config, definition);
+  const requested = Boolean(config.features[definition.id]);
+  const problems = requested ? problemsFor(config, definition, mode) : [];
+  return resolveAdapterLifecycle({
+    requested,
+    mode,
+    adapterImplemented: adapterImplementedFor(mode, definition.id),
+    configurationProblems: problems,
+    requiresVerification: VERIFICATION_REQUIRED.has(id),
+    availableWhenConfigured: Boolean(definition.availableWhenConfigured),
+    facilityScoped: Boolean(definition.facilityScoped),
+    disabledByOperator: Boolean(options.disabledByOperator),
+    verification: verification
+      ? { outcome: verification.outcome, finishedAt: verification.finishedAt, mode: verification.mode, failure: verification.failure }
+      : null,
+    verificationMaxAgeMs: config.dicomweb.verificationMaxAgeDays * 86_400_000,
+    hadPriorSuccess: Boolean(options.hadPriorSuccess),
+  });
+}
+
+/** Configuration problems as reported by the adapter, for the validate-configuration action. */
+export function integrationConfigurationProblems(config: AppConfig, id: IntegrationId): string[] {
+  const definition = INTEGRATIONS.find((candidate) => candidate.id === id);
+  if (!definition) throw new Error(`Unknown integration ${id}`);
+  const mode = resolveMode(config, definition);
+  if (!Boolean(config.features[definition.id])) return [`the environment feature flag ${definition.flag} does not request this integration`];
+  return problemsFor(config, definition, mode);
+}
+
+/** The adapter's supported capabilities, independent of whether it is currently available. */
+export function integrationCapabilities(id: IntegrationId): string[] {
+  const definition = INTEGRATIONS.find((candidate) => candidate.id === id);
+  if (!definition) throw new Error(`Unknown integration ${id}`);
+  return [...definition.capabilities];
+}
+
+export function requireIntegrationId(value: string): IntegrationId {
+  const definition = INTEGRATIONS.find((candidate) => candidate.id === value);
+  if (!definition) throw new NotFoundError(`Unknown integration ${value}`);
+  return definition.id;
 }
 
 export function integrationStatus(config: AppConfig, id: IntegrationId, verification?: VerificationRecord | null): IntegrationStatus {

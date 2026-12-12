@@ -39,7 +39,8 @@ import { AppError, ConflictError, DependencyError, ForbiddenError, NotFoundError
 import { idempotencyKey, uniqueViolation } from "../lib/idempotency.js";
 import { enforceRateLimit } from "../lib/rate-limit.js";
 import { resolveAttribution } from "../lib/scope.js";
-import { assertIntegrationAvailable, integrationStatus, isIntegrationOperational } from "../integrations/registry.js";
+import { integrationStatus, isIntegrationOperational } from "../integrations/registry.js";
+import { assertAdapterOperational } from "../integrations/adapter-guard.js";
 import { createYoClient, yoConfigProblems, yoOutcome, YoTransportError, type YoClient } from "../integrations/yo.js";
 import { createFxProvider, FxUnavailableError } from "../integrations/fx.js";
 import { invoiceNumber, invoiceTotals, receiptNumber, refreshInvoice } from "../services/billing.js";
@@ -446,6 +447,7 @@ financeRoutes.get("/encounters/:id/billable", async (c) => {
     `, "Visit not found");
     const recommendations = await tx`
       select r.id, r.description, r.quantity, r.status, r.billing_status, r.target_department, r.priority, r.catalog_item_id,
+             r.ordered_unit_price, r.ordered_currency, r.ordered_price_status, r.catalogue_mapping_required, r.price_source,
              s.code, s.price, s.currency, s.active as item_active, s.price_status, ii.invoice_id, i.number as invoice_number
         from care_recommendations r
         left join service_catalog s on s.id = r.catalog_item_id
@@ -472,15 +474,25 @@ financeRoutes.get("/encounters/:id/billable", async (c) => {
     `;
     return { encounter, recommendations, supplies, invoices };
   });
-  const line = (row: Record<string, unknown>, kind: "recommendation" | "supply") => ({
-    kind, id: row.id, description: row.description, quantity: Number(row.quantity), status: row.status ?? null,
-    department: row.targetDepartment ?? null, billingStatus: row.billingStatus, code: row.code ?? null,
-    unitPrice: row.price == null ? null : Number(row.price), currency: row.currency ?? null,
-    amount: row.price == null ? null : roundMoney(Number(row.price) * Number(row.quantity)),
-    priced: row.price != null && row.itemActive !== false && row.priceStatus === "approved",
-    priceStatus: row.priceStatus ?? null,
-    invoice: row.invoiceId ? { id: row.invoiceId, number: row.invoiceNumber } : null,
-  });
+  const line = (row: Record<string, unknown>, kind: "recommendation" | "supply") => {
+    // A recommendation uses the facility price captured when it was ordered; a supply uses the current
+    // catalogue price. The order-time snapshot is what protects the patient from silent price drift.
+    const snapshot = kind === "recommendation" && row.orderedUnitPrice != null;
+    const unitPrice = snapshot ? Number(row.orderedUnitPrice) : row.price == null ? null : Number(row.price);
+    const currency = snapshot ? String(row.orderedCurrency ?? row.currency ?? "") || null : (row.currency ?? null);
+    const priceStatus = snapshot ? String(row.orderedPriceStatus ?? row.priceStatus ?? "") || null : (row.priceStatus ?? null);
+    const mappingRequired = kind === "recommendation" && row.catalogueMappingRequired === true;
+    return {
+      kind, id: row.id, description: row.description, quantity: Number(row.quantity), status: row.status ?? null,
+      department: row.targetDepartment ?? null, billingStatus: row.billingStatus, code: row.code ?? null,
+      unitPrice, currency,
+      amount: unitPrice == null ? null : roundMoney(unitPrice * Number(row.quantity)),
+      priced: unitPrice != null && !mappingRequired && (snapshot || row.itemActive !== false) && priceStatus === "approved",
+      priceStatus, priceSource: snapshot ? (row.priceSource ?? "facility-price-list") : "facility-price-list",
+      catalogueMappingRequired: mappingRequired,
+      invoice: row.invoiceId ? { id: row.invoiceId, number: row.invoiceNumber } : null,
+    };
+  };
   const recommendations = data.recommendations.map((row) => line(row, "recommendation"));
   const supplies = data.supplies.map((row) => line(row, "supply"));
   const all = [...recommendations, ...supplies];
@@ -528,7 +540,9 @@ financeRoutes.post("/encounters/:id/bill", async (c) => {
       `, "Visit not found");
       if (["cancelled", "entered-in-error"].includes(String(encounter.state))) throw new ConflictError(`This visit is ${encounter.state} and cannot be billed`);
       const recommendations = body.recommendationIds.length ? await tx`
-        select r.id, r.description, r.quantity, r.status, r.billing_status, r.catalog_item_id, s.price, s.currency, s.active as item_active, s.price_status
+        select r.id, r.description, r.quantity, r.status, r.billing_status, r.catalog_item_id,
+               r.ordered_unit_price, r.ordered_currency, r.ordered_price_status, r.catalogue_mapping_required,
+               s.price, s.currency, s.active as item_active, s.price_status
           from care_recommendations r left join service_catalog s on s.id = r.catalog_item_id
          where r.tenant_id = ${tenantId} and r.encounter_id = ${encounterId} and r.id = any(${body.recommendationIds}::uuid[])
          for update of r
@@ -546,13 +560,18 @@ financeRoutes.post("/encounters/:id/bill", async (c) => {
       const skipped: Array<{ id: string; description: string; reason: string }> = [];
       const lines: Array<{ source: "recommendation" | "supply"; id: string; serviceId: string; description: string; quantity: number; unitPrice: number; currency: string }> = [];
       for (const row of recommendations) {
+        const snapshot = row.orderedUnitPrice != null;
+        const unitPrice = snapshot ? Number(row.orderedUnitPrice) : row.price == null ? null : Number(row.price);
+        const currency = snapshot ? String(row.orderedCurrency ?? row.currency) : (row.currency == null ? null : String(row.currency));
+        const priceStatus = snapshot ? String(row.orderedPriceStatus ?? row.priceStatus) : String(row.priceStatus);
         if (row.billingStatus !== "unbilled") skipped.push({ id: String(row.id), description: String(row.description), reason: "already on a bill" });
         else if (["cancelled", "declined"].includes(String(row.status))) skipped.push({ id: String(row.id), description: String(row.description), reason: `request ${row.status}` });
-        else if (!row.catalogItemId || row.price == null) skipped.push({ id: String(row.id), description: String(row.description), reason: "no price-list item; add a priced line instead" });
-        else if (row.priceStatus !== "approved") skipped.push({ id: String(row.id), description: String(row.description), reason: "test price, not approved for billing" });
+        else if (row.catalogueMappingRequired || !row.catalogItemId) skipped.push({ id: String(row.id), description: String(row.description), reason: "not mapped to a priced catalogue item" });
+        else if (unitPrice == null || !currency) skipped.push({ id: String(row.id), description: String(row.description), reason: "no facility price was recorded for this request" });
+        else if (priceStatus !== "approved") skipped.push({ id: String(row.id), description: String(row.description), reason: "test price, not approved for billing" });
         else if (!row.itemActive) skipped.push({ id: String(row.id), description: String(row.description), reason: "price-list item is inactive" });
         else if (await catalogItemFreeBasis(tx, String(row.catalogItemId))) skipped.push({ id: String(row.id), description: String(row.description), reason: "Free item, cannot be charged" });
-        else lines.push({ source: "recommendation", id: String(row.id), serviceId: String(row.catalogItemId), description: String(row.description), quantity: Number(row.quantity), unitPrice: Number(row.price), currency: String(row.currency) });
+        else lines.push({ source: "recommendation", id: String(row.id), serviceId: String(row.catalogItemId), description: String(row.description), quantity: Number(row.quantity), unitPrice, currency });
       }
       for (const row of supplies) {
         if (row.voidedAt) skipped.push({ id: String(row.id), description: String(row.description), reason: "voided" });
@@ -1258,7 +1277,7 @@ financeRoutes.post("/invoices/:id/mobile-money", async (c) => {
   const tenantId = auth.activeTenant!.id;
   const id = uuidSchema.parse(c.req.param("id"));
   await enforceRateLimit(c, "payments.mobile-money", auth.user.id);
-  assertIntegrationAvailable(deps.config, "payments", "mobile-money.collect", "no prompt was sent; take cash or try again once mobile money is configured");
+  await assertAdapterOperational(deps.sql, deps.config, "payments", "mobile-money.collect", "no prompt was sent; take cash or try again once mobile money is configured");
   const body = await parseJson(c, mobileMoneyRequestSchema);
   const key = idempotencyKey(c);
   if (!key) throw new ValidationError("An Idempotency-Key header is required so a retried request does not prompt the payer twice");

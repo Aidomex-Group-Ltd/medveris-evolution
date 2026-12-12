@@ -370,9 +370,15 @@ export interface Recommendation {
   completedByName: string | null;
   unitPrice: number | null;
   currency: string | null;
+  /** Price snapshot × quantity, captured when the request was made. */
+  estimatedTotal: number | null;
+  priceStatus: string | null;
+  priceSource: string | null;
+  catalogueMappingRequired: boolean;
   canProgress: boolean;
   canCancel: boolean;
   canEdit: boolean;
+  canMapCatalogue: boolean;
 }
 
 export interface SupplyUsage {

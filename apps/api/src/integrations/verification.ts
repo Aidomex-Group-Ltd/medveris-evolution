@@ -23,21 +23,40 @@ export function clearVerificationCache(): void {
   cache.clear();
 }
 
+async function sha256Hex(value: string): Promise<string> {
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return [...new Uint8Array(hash)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 async function cacheKey(config: AppConfig, id: IntegrationId): Promise<{ key: string; fingerprint: string }> {
   if (id === "ai") {
-    const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([config.appEnv, config.ai.baseUrl ?? "", config.aiModel.model ?? "", config.ai.token ? "set" : "unset"])));
-    const fingerprint = [...new Uint8Array(hash)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+    const fingerprint = await sha256Hex(JSON.stringify([config.appEnv, config.ai.baseUrl ?? "", config.aiModel.model ?? "", config.ai.token ? "set" : "unset"]));
     return { key: `${id}|${config.appEnv}|${config.ai.baseUrl ?? ""}|${config.aiModel.model ?? ""}`, fingerprint };
   }
-  const fingerprint = await dicomwebFingerprint(config.dicomweb);
-  return { key: `${id}|${config.appEnv}|${fingerprint}`, fingerprint };
+  if (id === "dicomweb") {
+    const fingerprint = await dicomwebFingerprint(config.dicomweb);
+    return { key: `${id}|${config.appEnv}|${fingerprint}`, fingerprint };
+  }
+  if (id === "nhfr") {
+    const fingerprint = await sha256Hex(JSON.stringify([config.appEnv, config.nhfr.baseUrl ?? "", config.nhfr.token ? "set" : "unset"]));
+    return { key: `${id}|${config.appEnv}|${config.nhfr.baseUrl ?? ""}`, fingerprint };
+  }
+  if (id === "ledgerAnchoring") {
+    const fingerprint = await sha256Hex(JSON.stringify([config.appEnv, config.modes.ledgerAnchoring ?? "off", config.ledgerAnchor.anchorDir, config.ledgerAnchor.calendars]));
+    return { key: `${id}|${config.appEnv}|${config.modes.ledgerAnchoring ?? "off"}`, fingerprint };
+  }
+  const fingerprint = await sha256Hex(JSON.stringify([config.appEnv, id]));
+  return { key: `${id}|${config.appEnv}`, fingerprint };
 }
 
 function needsLookup(config: AppConfig, id: IntegrationId): boolean {
   if (!VERIFICATION_REQUIRED.has(id)) return false;
   if (!Boolean(config.features[id])) return false;
   if (id === "ai") return aiConfiguredForVerification(config);
-  return dicomwebConfigProblems(config).length === 0;
+  if (id === "dicomweb") return dicomwebConfigProblems(config).length === 0;
+  if (id === "nhfr") return Boolean(config.nhfr.baseUrl);
+  if (id === "ledgerAnchoring") return (config.modes.ledgerAnchoring ?? "off") !== "off";
+  return true;
 }
 
 function aiConfiguredForVerification(config: AppConfig): boolean {

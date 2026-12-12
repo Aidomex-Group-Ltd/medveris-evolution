@@ -321,6 +321,7 @@ export const PERMISSIONS = [
   "workforce.specialty.read",
   "organization.facility.read",
   "organization.integration.read",
+  "organization.integration.manage",
   "organization.invitation.read",
   "organization.integration.ai.verify",
   "organization.integration.dicomweb.verify",
@@ -667,6 +668,7 @@ const contentEditorCore: Permission[] = [
  */
 const adminCore: Permission[] = [
   "organization.membership.manage",
+  "organization.integration.manage",
   "inventory.catalogue.read",
   "inventory.catalogue.manage",
   "inventory.stock.read",

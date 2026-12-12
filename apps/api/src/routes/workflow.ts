@@ -1,6 +1,7 @@
 import { Hono, type Context } from "hono";
 import { hmacHex } from "@medveris/auth";
 import {
+  recommendationCatalogueMapSchema,
   recommendationCreateSchema,
   recommendationTransitionSchema,
   recommendationUpdateSchema,
@@ -29,6 +30,7 @@ import {
   merkleRootOf,
   OPEN_DEPARTMENT_REQUEST_STATUSES,
   OPEN_RECOMMENDATION_STATUSES,
+  orderPriceSnapshot,
   primaryDepartmentForCategory,
   WORKFLOW_DEPARTMENTS,
   type DepartmentRequestRoutingCode,
@@ -118,12 +120,26 @@ interface RecommendationRow {
   unitPrice?: string | number | null;
   currency?: string | null;
   itemCode?: string | null;
+  orderedUnitPrice?: string | number | null;
+  orderedCurrency?: string | null;
+  orderedPriceStatus?: string | null;
+  itemPriceStatus?: string | null;
+  priceSource?: string | null;
+  catalogueMappingRequired?: boolean;
 }
 
-/** Shapes a request for the caller: instructions only for clinicians and the receiving department, prices only for the till. */
+/**
+ * Shapes a request for the caller. Instructions are restricted to the clinical team and receiving
+ * department; the facility-approved price snapshot is shown to anyone who can act on the visit,
+ * because ordering staff must be able to see the price they are committing the patient to.
+ */
 function present(row: RecommendationRow, actor: ActorContext) {
   const department = row.targetDepartment as QueueDepartment;
   const showInstructions = canReadRequestInstructions(actor, department);
+  const showPrice = canTakePayments(actor) || canRecommend(actor) || canWorkQueue(actor, department) || hasRole(actor, "nurse", "receptionist", "facility_admin", "finance");
+  // The snapshot taken at order time wins; legacy rows fall back to the current price-list entry.
+  const unitPrice = row.orderedUnitPrice != null ? Number(row.orderedUnitPrice) : row.unitPrice != null ? Number(row.unitPrice) : null;
+  const currency = row.orderedCurrency ?? row.currency ?? null;
   return {
     id: row.id,
     encounterId: row.encounterId,
@@ -150,11 +166,16 @@ function present(row: RecommendationRow, actor: ActorContext) {
     updatedByName: row.updatedByName ?? null,
     completedAt: row.completedAt,
     completedByName: row.completedByName ?? null,
-    unitPrice: canTakePayments(actor) && row.unitPrice != null ? Number(row.unitPrice) : null,
-    currency: canTakePayments(actor) ? row.currency ?? null : null,
+    unitPrice: showPrice ? unitPrice : null,
+    currency: showPrice ? currency : null,
+    estimatedTotal: showPrice && unitPrice != null ? Math.round(unitPrice * Number(row.quantity) * 100) / 100 : null,
+    priceStatus: showPrice ? row.orderedPriceStatus ?? row.itemPriceStatus ?? null : null,
+    priceSource: showPrice ? row.priceSource ?? null : null,
+    catalogueMappingRequired: Boolean(row.catalogueMappingRequired),
     canProgress: canWorkQueue(actor, department),
     canCancel: (canRecommend(actor) || row.createdBy === actor.userId) && ["requested", "accepted"].includes(row.status),
     canEdit: (canRecommend(actor) || row.createdBy === actor.userId) && row.status === "requested",
+    canMapCatalogue: canRecommend(actor) && (row.catalogueMappingRequired || !row.catalogItemId) && !["completed", "declined", "cancelled"].includes(row.status),
   };
 }
 
@@ -162,7 +183,8 @@ const RECOMMENDATION_SELECT = (tx: Tx) => tx`
   r.id, r.encounter_id, r.patient_id, r.target_department, r.department_id, r.catalog_item_id, r.description, r.quantity, r.priority,
   r.instructions, r.source, r.external_referrer, r.status, r.status_note, r.billing_status, r.version, r.created_at, r.created_by,
   r.updated_at, r.completed_at, cu.display_name as created_by_name, uu.display_name as updated_by_name, ku.display_name as completed_by_name,
-  s.price as unit_price, s.currency, s.code as item_code
+  r.ordered_unit_price, r.ordered_currency, r.ordered_price_status, r.price_source, r.catalogue_mapping_required,
+  s.price as unit_price, s.currency, s.price_status as item_price_status, s.code as item_code
 `;
 
 async function loadRecommendation(tx: Tx, tenantId: string, id: string, lock = false): Promise<RecommendationRow> {
@@ -301,9 +323,14 @@ workflowRoutes.post("/encounters/:id/recommendations", async (c) => {
     await withStaffActor(c, async (tx) => {
       const encounter = await openEncounter(tx, tenantId, encounterId);
       let description = body.description?.trim() ?? "";
+      let orderedUnitPrice: number | null = null;
+      let orderedCurrency: string | null = null;
+      let orderedPriceStatus: string | null = null;
+      let priceSource = "unpriced";
       if (body.catalogItemId) {
         const item = await requireRows(await tx`
-          select id, name, category, active from service_catalog where id = ${body.catalogItemId} and tenant_id = ${tenantId}
+          select id, name, category, active, price, currency, price_status
+            from service_catalog where id = ${body.catalogItemId} and tenant_id = ${tenantId}
         `, "Price-list item not found");
         if (!item.active) throw new ValidationError("This price-list item is inactive; choose another or ask finance to reactivate it");
         const itemDepartment = departmentForCategory(String(item.category));
@@ -311,22 +338,35 @@ workflowRoutes.post("/encounters/:id/recommendations", async (c) => {
           throw new ValidationError(`${item.name} is a ${itemDepartment} item; send it to that department`);
         }
         description ||= String(item.name);
+        // Capture the facility-approved selling price exactly as it is now. A later price change must
+        // not silently change what this patient was ordered, and billing uses this snapshot.
+        const snapshot = orderPriceSnapshot({ price: item.price, currency: item.currency, priceStatus: item.priceStatus });
+        orderedUnitPrice = snapshot.unitPrice;
+        orderedCurrency = snapshot.currency;
+        orderedPriceStatus = snapshot.priceStatus;
+        priceSource = snapshot.priceSource;
       }
       if (description.length < 2) throw new ValidationError("Describe the requested service or procedure, or choose it from the price list");
+      const catalogueMappingRequired = !body.catalogItemId;
       if (body.departmentId) {
         await requireRows(await tx`select id from departments where id = ${body.departmentId} and tenant_id = ${tenantId}`, "Department not found");
       }
       await tx`
         insert into care_recommendations (id, tenant_id, patient_id, encounter_id, target_department, department_id, catalog_item_id, description,
-          quantity, priority, instructions, source, external_referrer, idempotency_key, created_by, updated_by)
+          quantity, priority, instructions, source, external_referrer, idempotency_key, created_by, updated_by,
+          ordered_unit_price, ordered_currency, ordered_price_status, price_source, catalogue_mapping_required)
         values (${id}, ${tenantId}, ${encounter.patientId}, ${encounterId}, ${body.department}, ${body.departmentId ?? null},
           ${body.catalogItemId ?? null}, ${description}, ${body.quantity}, ${body.priority}, ${body.instructions || null},
-          ${consultation ? "consultation" : "direct-request"}, ${body.externalReferrer || null}, ${key}, ${auth.user.id}, ${auth.user.id})
+          ${consultation ? "consultation" : "direct-request"}, ${body.externalReferrer || null}, ${key}, ${auth.user.id}, ${auth.user.id},
+          ${orderedUnitPrice}, ${orderedCurrency}, ${orderedPriceStatus}, ${priceSource}, ${catalogueMappingRequired})
       `;
       await recordEvent(tx, c, { recommendationId: id, event: "created", toStatus: "requested", note: body.instructions || null });
       await writeAudit(tx, c.get("deps").config, requestAudit(c, "care.recommendation.create", {
         subjectPatientId: String(encounter.patientId), resourceType: "CareRecommendation", resourceId: id,
-        metadata: { encounterId, department: body.department, catalogItemId: body.catalogItemId ?? null, priority: body.priority, source: consultation ? "consultation" : "direct-request" },
+        metadata: {
+          encounterId, department: body.department, catalogItemId: body.catalogItemId ?? null, priority: body.priority,
+          source: consultation ? "consultation" : "direct-request", priceSource, catalogueMappingRequired,
+        },
       }));
       await writeOutbox(tx, { tenantId, eventType: "care.recommendation.created", aggregateId: id, aggregateVersion: 1, payload: { encounterId, department: body.department } });
     });
@@ -403,6 +443,58 @@ workflowRoutes.patch("/recommendations/:id", async (c) => {
     await recordEvent(tx, c, { recommendationId: id, event: "updated", fromStatus: row.status, toStatus: row.status, changes });
     await writeAudit(tx, c.get("deps").config, requestAudit(c, "care.recommendation.update", {
       subjectPatientId: row.patientId, resourceType: "CareRecommendation", resourceId: id, metadata: { fields: Object.keys(changes) },
+    }));
+  });
+  const row = await withStaffActor(c, (tx) => loadRecommendation(tx, tenantId, id));
+  return c.json({ ok: true, recommendation: present(row, actor) });
+});
+
+/**
+ * Maps a free-text request to a facility-priced catalogue item. A request without a catalogue item
+ * cannot be billed; this is the controlled fallback that closes that gap without inventing a price.
+ */
+workflowRoutes.patch("/recommendations/:id/catalogue", async (c) => {
+  const actor = requireVisitAccess(c);
+  const auth = c.get("auth")!;
+  const tenantId = tenantOf(c);
+  const id = uuidSchema.parse(c.req.param("id"));
+  if (!canRecommend(actor)) throw new ForbiddenError("Only a clinician can map a request to a priced catalogue item");
+  const body = await parseJson(c, recommendationCatalogueMapSchema);
+  await withStaffActor(c, async (tx) => {
+    const row = await loadRecommendation(tx, tenantId, id, true);
+    ensureMatch(body.expectedVersion, Number(row.version));
+    if (["completed", "declined", "cancelled"].includes(row.status)) throw new ConflictError("This request is closed and cannot be remapped");
+    if (row.billingStatus !== "unbilled") throw new ConflictError("This request is already on a bill; remove it from the bill before changing its catalogue item");
+    const item = await requireRows(await tx`
+      select id, code, name, category, active, price, currency, price_status
+        from service_catalog where id = ${body.catalogItemId} and tenant_id = ${tenantId}
+    `, "Price-list item not found");
+    if (!item.active) throw new ValidationError("This price-list item is inactive; choose another or ask finance to reactivate it");
+    const itemDepartment = departmentForCategory(String(item.category));
+    if (itemDepartment !== row.targetDepartment && itemDepartment !== "other") {
+      throw new ValidationError(`${item.name} is a ${itemDepartment} item; this request is routed to ${row.targetDepartment}`);
+    }
+    const snapshot = orderPriceSnapshot({ price: item.price, currency: item.currency, priceStatus: item.priceStatus });
+    const orderedUnitPrice = snapshot.unitPrice;
+    const orderedCurrency = snapshot.currency;
+    const orderedPriceStatus = snapshot.priceStatus;
+    await tx`
+      update care_recommendations
+         set catalog_item_id = ${body.catalogItemId}, description = ${String(item.name)},
+             ordered_unit_price = ${orderedUnitPrice}, ordered_currency = ${orderedCurrency},
+             ordered_price_status = ${orderedPriceStatus}, price_source = ${snapshot.priceSource},
+             catalogue_mapping_required = false, catalogue_mapped_at = now(), catalogue_mapped_by = ${auth.user.id},
+             version = version + 1, updated_by = ${auth.user.id}, updated_at = now()
+       where id = ${id}
+    `;
+    await recordEvent(tx, c, {
+      recommendationId: id, event: "catalogue-mapped", fromStatus: row.status, toStatus: row.status,
+      note: body.note?.trim() || `Mapped to ${item.name} (${item.code ?? body.catalogItemId})`,
+      changes: { catalogItemId: { from: row.catalogItemId, to: body.catalogItemId }, price: { from: null, to: orderedUnitPrice } },
+    });
+    await writeAudit(tx, c.get("deps").config, requestAudit(c, "care.recommendation.catalogue.map", {
+      subjectPatientId: row.patientId, resourceType: "CareRecommendation", resourceId: id,
+      metadata: { catalogItemId: body.catalogItemId, orderedUnitPrice, orderedCurrency, orderedPriceStatus },
     }));
   });
   const row = await withStaffActor(c, (tx) => loadRecommendation(tx, tenantId, id));

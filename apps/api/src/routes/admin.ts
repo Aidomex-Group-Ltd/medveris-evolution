@@ -14,9 +14,11 @@ import type { AppConfig } from "../config.js";
 import { createPlatformRoleRequest, approvePlatformRoleRequest, denyPlatformRoleRequest, cancelPlatformRoleRequest, revokePlatformRoleGrant, legacyGrantPlatformRole, legacyRevokePlatformRole } from "../lib/platform-roles.js";
 import { adminInvitationStatus, assertInvitable, INVITATION_TTL_MS, invitationEmail } from "../services/invitations.js";
 import { assertStaffCapacity, staffSeatUsage, workspaceCapacity } from "../services/capacity.js";
-import { integrationStatus, listIntegrations } from "../integrations/registry.js";
+import { integrationConfigurationProblems, integrationCapabilities, integrationLifecycle, integrationStatus, listIntegrations, requireIntegrationId, VERIFICATION_REQUIRED, type IntegrationId } from "../integrations/registry.js";
 import { dicomwebClientFor } from "../integrations/dicomweb.js";
 import { loadVerifications, recordVerification, runDicomwebVerification } from "../integrations/verification.js";
+import { runNhfrVerification } from "../integrations/nhfr-verification.js";
+import { ledgerConfigProblems, ledgerAnchorClientFor, checkpointAnchorDigest } from "../integrations/ledger-anchoring.js";
 import { runAiVerification } from "../integrations/ai-verification.js";
 import { UNAVAILABLE_LABEL } from "../terminology/unavailable.js";
 import { createLiveOllamaClient } from "../integrations/ollama.js";
@@ -369,12 +371,111 @@ adminRoutes.post("/duplicate-candidates/:id/review", async (c) => {
   return c.json({ ok: true, automaticMerge: false });
 });
 
+interface AdapterHistoryRow {
+  id: string;
+  outcome: string;
+  finishedAt: Date;
+  mode: string | null;
+  checks: Array<{ name: string; passed: boolean; detail: string; durationMs: number }>;
+  runByName: string | null;
+}
+
+async function adapterHistory(tx: Tx, appEnv: string, id: string, limit = 5): Promise<AdapterHistoryRow[]> {
+  return await tx`
+    select v.id, v.outcome, v.finished_at, v.mode, v.checks, u.display_name as run_by_name
+      from integration_verifications v
+      left join users u on u.id = v.run_by
+     where v.integration_id = ${id} and v.app_env = ${appEnv}
+     order by v.finished_at desc
+     limit ${limit}
+  ` as unknown as AdapterHistoryRow[];
+}
+
+function operatorActions(id: IntegrationId, lifecycleState: string, adapterImplemented: boolean, verificationRequired: boolean): string[] {
+  const actions = ["validate-configuration", "view-logs"];
+  if (adapterImplemented) actions.push("test-connectivity");
+  if (adapterImplemented && verificationRequired) actions.push("run-conformance");
+  actions.push(lifecycleState === "DISABLED" ? "enable" : "disable");
+  actions.push("view-verification-history");
+  return actions;
+}
+
 adminRoutes.get("/integrations", async (c) => {
   // Platform operators monitor adapter state without needing a facility membership.
   if (!isPlatformOperator(c)) assertMembershipAdmin(actor(c));
   const config = c.get("deps").config;
+  const platform = isPlatformOperator(c);
+  const load = async (tx: Tx) => {
+    const verifications = await loadVerifications(tx, config);
+    const overrides = await tx`select integration_id, enabled, reason, updated_at from integration_adapter_state`;
+    const integrations = listIntegrations(config, verifications);
+    const out = [];
+    for (const integration of integrations) {
+      const id = integration.id;
+      const override = overrides.find((row) => row.integrationId === id);
+      const history = await adapterHistory(tx, config.appEnv, id, 5);
+      const latest = history[0];
+      const hadPriorSuccess = history.some((row, index) => index > 0 && row.outcome === "passed");
+      const lifecycle = integrationLifecycle(config, id, verifications[id], {
+        disabledByOperator: override ? !Boolean(override.enabled) : false,
+        hadPriorSuccess,
+      });
+      const failed = latest ? (latest.checks ?? []).filter((check) => !check.passed) : [];
+      let exchangeSummary = { lastSuccessfulExchangeAt: null as string | null, pending: 0, failed: 0, deadLetter: 0 };
+      try {
+        const [summary] = await tx`
+          select
+            max(case when status in ('submitted','acknowledged','confirmed') then finished_at end) as last_successful_exchange_at,
+            count(*) filter (where status in ('pending','submitted'))::int as pending,
+            count(*) filter (where status = 'failed')::int as failed,
+            count(*) filter (where status = 'dead-letter')::int as dead_letter
+          from integration_exchanges where integration_id = ${id}
+        `;
+        if (summary) exchangeSummary = {
+          lastSuccessfulExchangeAt: summary.lastSuccessfulExchangeAt ? new Date(String(summary.lastSuccessfulExchangeAt)).toISOString() : null,
+          pending: Number(summary.pending ?? 0),
+          failed: Number(summary.failed ?? 0),
+          deadLetter: Number(summary.deadLetter ?? 0),
+        };
+      } catch {
+        /* migration 206 may not be applied in every environment yet */
+      }
+      out.push({
+        ...integration,
+        enabled: integration.state === "available" && lifecycle.state !== "DISABLED",
+        lifecycle,
+        configurationProblems: integrationConfigurationProblems(config, id),
+        capabilities: integrationCapabilities(id).map((capability) => ({ capability })),
+        disabledByOperator: override ? !Boolean(override.enabled) : false,
+        disableReason: override?.reason ?? null,
+        disabledAt: override?.updatedAt ?? null,
+        lastHealthCheckAt: latest?.finishedAt ?? null,
+        lastConformanceAt: latest?.mode === "live" ? latest.finishedAt : null,
+        lastVerificationMode: latest?.mode ?? null,
+        failedChecks: failed,
+        lastFailure: failed[0]?.detail ?? null,
+        lastSuccessfulExchangeAt: exchangeSummary.lastSuccessfulExchangeAt,
+        pendingEvents: exchangeSummary.pending,
+        failedEvents: exchangeSummary.failed,
+        deadLetterEvents: exchangeSummary.deadLetter,
+        verificationHistory: history.map((row) => ({
+          id: row.id,
+          outcome: row.outcome,
+          finishedAt: row.finishedAt,
+          mode: row.mode,
+          runByName: row.runByName,
+          failedChecks: (row.checks ?? []).filter((check) => !check.passed).map((check) => ({ name: check.name, detail: check.detail })),
+        })),
+        operatorActions: operatorActions(id, lifecycle.state, integration.adapterImplemented, VERIFICATION_REQUIRED.has(id)),
+      });
+    }
+    return out;
+  };
+  const integrations = platform
+    ? await withPlatformActor(c, load)
+    : await withStaffActor(c, load);
   return c.json({
-    integrations: listIntegrations(config, await loadVerifications(c.get("deps").sql, config)).map((integration) => ({ ...integration, enabled: integration.state === "available" })),
+    integrations,
     terminology: {
       mode: config.terminologyMode,
       label: config.terminologyMode === "synthetic"
@@ -386,6 +487,149 @@ adminRoutes.get("/integrations", async (c) => {
             : "Production terminology provider",
     },
   });
+});
+
+/** Read-only configuration validation. Never attempts a network connection. */
+adminRoutes.post("/integrations/:id/validate", async (c) => {
+  if (!isPlatformOperator(c)) throw new ForbiddenError("Platform operator permission is required");
+  const id = requireIntegrationId(c.req.param("id"));
+  const config = c.get("deps").config;
+  const problems = integrationConfigurationProblems(config, id);
+  const lifecycle = await withPlatformActor(c, async (tx) => {
+    const verifications = await loadVerifications(tx, config);
+    const [override] = await tx`select enabled from integration_adapter_state where integration_id = ${id}`;
+    return integrationLifecycle(config, id, verifications[id], { disabledByOperator: override ? !Boolean(override.enabled) : false });
+  });
+  return c.json({
+    integration: id,
+    valid: problems.length === 0,
+    problems,
+    lifecycle,
+    note: "Validation reads configuration only. It does not prove connectivity; run the connectivity test and, where required, conformance.",
+  });
+});
+
+/** Connectivity test for adapters with a safe, non-transactional probe. No fabricated success. */
+adminRoutes.post("/integrations/:id/test-connection", async (c) => {
+  if (!isPlatformOperator(c)) throw new ForbiddenError("Platform operator permission is required");
+  const id = requireIntegrationId(c.req.param("id"));
+  const config = c.get("deps").config;
+  const started = Date.now();
+  const problems = integrationConfigurationProblems(config, id);
+  if (problems.length) {
+    return c.json({ integration: id, supported: true, outcome: "failed", durationMs: 0, checks: [{ name: "configuration", passed: false, detail: problems.join("; ") }] });
+  }
+  if (id === "dicomweb") {
+    const client = dicomwebClientFor(config, c.get("deps").dicomweb);
+    if (!client) return c.json({ integration: id, supported: true, outcome: "failed", durationMs: 0, checks: [{ name: "client", passed: false, detail: "No DICOMweb client could be created from the configuration" }] });
+    try {
+      const studies = await client.searchStudies({ limit: 1 });
+      return c.json({ integration: id, supported: true, outcome: "passed", durationMs: Date.now() - started, checks: [{ name: "qido-rs-connectivity", passed: true, detail: `QIDO-RS answered; ${studies.length} study result(s) returned. No identifiers or demographics are logged.` }] });
+    } catch (error) {
+      return c.json({ integration: id, supported: true, outcome: "failed", durationMs: Date.now() - started, checks: [{ name: "qido-rs-connectivity", passed: false, detail: error instanceof Error ? error.message : "unexpected failure" }] });
+    }
+  }
+  if (id === "ai") {
+    if (!config.ai.baseUrl) return c.json({ integration: id, supported: true, outcome: "failed", durationMs: 0, checks: [{ name: "endpoint", passed: false, detail: "AI_BASE_URL is not configured" }] });
+    const client = createLiveOllamaClient({
+      baseUrl: config.ai.baseUrl, token: config.ai.token, ollamaUsername: config.ai.ollamaUsername,
+      ollamaPassword: config.ai.ollamaPassword, model: config.aiModel.model, timeoutMs: config.aiModel.timeoutMs, provider: "ollama",
+    });
+    const status = await client.verifyConnection();
+    const ok = status.lastVerifiedAt !== null;
+    return c.json({ integration: id, supported: true, outcome: ok ? "passed" : "failed", durationMs: Date.now() - started, checks: [{ name: "ollama-connectivity", passed: ok, detail: ok ? "The configured Ollama endpoint answered; this proves connectivity only, not clinical validity." : "The configured Ollama endpoint did not answer the version probe." }] });
+  }
+  if (id === "telemedicine") {
+    if (!config.telemedicine.baseUrl) return c.json({ integration: id, supported: true, outcome: "failed", durationMs: 0, checks: [{ name: "endpoint", passed: false, detail: "JITSI_BASE_URL is not configured" }] });
+    try {
+      const response = await fetch(`${config.telemedicine.baseUrl.replace(/\/+$/, "")}/config.js`, { signal: AbortSignal.timeout(10_000) });
+      return c.json({ integration: id, supported: true, outcome: response.ok ? "passed" : "failed", durationMs: Date.now() - started, checks: [{ name: "jitsi-config", passed: response.ok, detail: response.ok ? "The Jitsi server served its config.js. This proves the web server is reachable, not that room tokens are accepted." : `The Jitsi server answered HTTP ${response.status}` }] });
+    } catch (error) {
+      return c.json({ integration: id, supported: true, outcome: "failed", durationMs: Date.now() - started, checks: [{ name: "jitsi-config", passed: false, detail: error instanceof Error ? error.message : "unexpected failure" }] });
+    }
+  }
+  if (id === "payments") {
+    return c.json({
+      integration: id,
+      supported: false,
+      outcome: "not_supported",
+      durationMs: Date.now() - started,
+      checks: [{
+        name: "provider-probe",
+        passed: false,
+        detail: config.payments.provider === "livepay"
+          ? "LivePay has no non-transactional connectivity endpoint. Do not claim payment connectivity from configuration alone; use a genuinely non-transactional sandbox or a supervised low-value verification."
+          : "The configured provider has no safe connectivity probe in this release.",
+      }],
+    });
+  }
+  return c.json({
+    integration: id,
+    supported: false,
+    outcome: "not_supported",
+    durationMs: Date.now() - started,
+    checks: [{ name: "adapter", passed: false, detail: "No connectivity test is implemented for this adapter in this release; no success is inferred." }],
+  });
+});
+
+/** Verification history for one adapter, for the dashboard's evidence panel. */
+adminRoutes.get("/integrations/:id/verifications", async (c) => {
+  if (!isPlatformOperator(c)) assertMembershipAdmin(actor(c));
+  const id = requireIntegrationId(c.req.param("id"));
+  const config = c.get("deps").config;
+  const rows = isPlatformOperator(c)
+    ? await withPlatformActor(c, async (tx) => adapterHistory(tx, config.appEnv, id, 20))
+    : await withStaffActor(c, async (tx) => adapterHistory(tx, config.appEnv, id, 20));
+  return c.json({
+    integration: id,
+    runs: rows.map((row) => ({
+      id: row.id, outcome: row.outcome, finishedAt: row.finishedAt, mode: row.mode, runByName: row.runByName,
+      checks: row.checks ?? [], failedChecks: (row.checks ?? []).filter((check) => !check.passed),
+    })),
+  });
+});
+
+const adapterDisableSchema = z.object({ reason: z.string().trim().min(5).max(500) });
+
+/** Local disable. This never changes the environment flag and cannot enable an unconfigured adapter. */
+adminRoutes.post("/integrations/:id/disable", async (c) => {
+  if (!isPlatformOperator(c)) throw new ForbiddenError("Platform operator permission is required");
+  const id = requireIntegrationId(c.req.param("id"));
+  const body = await parseJson(c, adapterDisableSchema);
+  const auth = c.get("auth")!;
+  await withPlatformActor(c, async (tx) => {
+    await tx`
+      insert into integration_adapter_state (integration_id, enabled, reason, updated_by, updated_at)
+      values (${id}, false, ${body.reason}, ${auth.user.id}, now())
+      on conflict (integration_id) do update
+        set enabled = false, reason = excluded.reason, updated_by = excluded.updated_by, updated_at = now()
+    `;
+    await writeAudit(tx, c.get("deps").config, {
+      actorUserId: auth.user.id, actorKind: "staff", action: "integration.disable", resourceType: "IntegrationAdapter",
+      resourceId: id, ...auditMeta(c), metadata: { reason: body.reason },
+    });
+  });
+  return c.json({ ok: true, integration: id, disabled: true, note: "This is a local operator disable; the deployment environment flag is unchanged." });
+});
+
+/** Removes a local disable. A still-misconfigured adapter remains NOT_CONFIGURED. */
+adminRoutes.post("/integrations/:id/enable", async (c) => {
+  if (!isPlatformOperator(c)) throw new ForbiddenError("Platform operator permission is required");
+  const id = requireIntegrationId(c.req.param("id"));
+  const auth = c.get("auth")!;
+  await withPlatformActor(c, async (tx) => {
+    await tx`
+      insert into integration_adapter_state (integration_id, enabled, reason, updated_by, updated_at)
+      values (${id}, true, null, ${auth.user.id}, now())
+      on conflict (integration_id) do update
+        set enabled = true, reason = null, updated_by = excluded.updated_by, updated_at = now()
+    `;
+    await writeAudit(tx, c.get("deps").config, {
+      actorUserId: auth.user.id, actorKind: "staff", action: "integration.enable", resourceType: "IntegrationAdapter",
+      resourceId: id, ...auditMeta(c), metadata: {},
+    });
+  });
+  return c.json({ ok: true, integration: id, disabled: false, note: "The environment flag and configured endpoint still decide whether the adapter is requested and reachable." });
 });
 
 /**
@@ -469,6 +713,56 @@ adminRoutes.post("/integrations/ai/verify", async (c) => {
   });
   const connectionStatus = await client.verifyConnection();
   return c.json({ id: recordId, outcome: run.outcome, checks: run.checks, status, connection: connectionStatus });
+});
+
+const nhfrVerifySchema = z.object({ facilityId: z.string().trim().min(1).max(120) });
+adminRoutes.post("/integrations/nhfr/verify", async (c) => {
+  if (!isPlatformOperator(c)) throw new ForbiddenError("Platform operator permission is required");
+  const deps = c.get("deps");
+  const auth = c.get("auth")!;
+  const body = await parseJson(c, nhfrVerifySchema);
+  const startedAt = new Date();
+  const run = await runNhfrVerification(deps.config, body.facilityId);
+  const id = await withPlatformActor(c, async (tx) => {
+    const recordId = await recordVerification(tx, deps.config, "nhfr", run, auth.user.id, startedAt);
+    await writeAudit(tx, deps.config, { tenantId: null, actorKind: "staff", actorUserId: auth.user.id, actorRoles: [], action: "integration.verify", resourceType: "IntegrationVerification", resourceId: recordId, ...auditMeta(c), metadata: { integration: "nhfr", outcome: run.outcome, facilityId: body.facilityId } });
+    return recordId;
+  });
+  const status = integrationStatus(deps.config, "nhfr", (await loadVerifications(deps.sql, deps.config)).nhfr);
+  return c.json({ id, outcome: run.outcome, checks: run.checks, status });
+});
+
+adminRoutes.post("/integrations/ledgerAnchoring/verify", async (c) => {
+  if (!isPlatformOperator(c)) throw new ForbiddenError("Platform operator permission is required");
+  const deps = c.get("deps");
+  const auth = c.get("auth")!;
+  const startedAt = new Date();
+  const checks: Array<{ name: string; passed: boolean; detail: string; durationMs: number }> = [];
+  const problems = ledgerConfigProblems(deps.config);
+  checks.push({ name: "configuration", passed: problems.length === 0, detail: problems.length ? problems.join("; ") : "Ledger anchor configuration present", durationMs: 0 });
+  let outcome: "passed" | "failed" = problems.length ? "failed" : "passed";
+  if (problems.length === 0) {
+    const t0 = Date.now();
+    try {
+      const client = ledgerAnchorClientFor(deps.config);
+      const digest = checkpointAnchorDigest({ tenantId: "platform-verification", checkpointId: crypto.randomUUID(), merkleRoot: "0".repeat(64), signature: "verification", batchNumber: 0 });
+      const receipt = await client.submit({ digest, checkpointId: "verification", tenantId: "platform-verification" });
+      const passed = receipt.status === "submitted" || receipt.status === "confirmed";
+      checks.push({ name: "digest-submission", passed, detail: receipt.detail, durationMs: Date.now() - t0 });
+      outcome = passed ? "passed" : "failed";
+    } catch (error) {
+      checks.push({ name: "digest-submission", passed: false, detail: error instanceof Error ? error.message : "submission failed", durationMs: Date.now() - t0 });
+      outcome = "failed";
+    }
+  }
+  const run = { outcome, checks };
+  const id = await withPlatformActor(c, async (tx) => {
+    const recordId = await recordVerification(tx, deps.config, "ledgerAnchoring", run, auth.user.id, startedAt);
+    await writeAudit(tx, deps.config, { tenantId: null, actorKind: "staff", actorUserId: auth.user.id, actorRoles: [], action: "integration.verify", resourceType: "IntegrationVerification", resourceId: recordId, ...auditMeta(c), metadata: { integration: "ledgerAnchoring", outcome: run.outcome } });
+    return recordId;
+  });
+  const status = integrationStatus(deps.config, "ledgerAnchoring", (await loadVerifications(deps.sql, deps.config)).ledgerAnchoring);
+  return c.json({ id, outcome: run.outcome, checks: run.checks, status });
 });
 
 /**

@@ -11,7 +11,8 @@ import { writeAudit, writeOutbox } from "../lib/audit.js";
 import { DependencyError, ForbiddenError, NotFoundError, ValidationError } from "../lib/errors.js";
 import { enforceRateLimit } from "../lib/rate-limit.js";
 import { aiDependencies } from "../lib/ai.js";
-import { assertIntegrationAvailable, isIntegrationOperational } from "../integrations/registry.js";
+import { isIntegrationOperational } from "../integrations/registry.js";
+import { assertAdapterOperational } from "../integrations/adapter-guard.js";
 import type { AppConfig } from "../config.js";
 import type { AppEnv } from "../types.js";
 
@@ -46,7 +47,7 @@ aiRoutes.post("/ai/jobs", async (c) => {
   requireStaff(c);
   assertClinicalWrite(requestActor(c));
   const deps = c.get("deps");
-  assertIntegrationAvailable(deps.config, "ai", "ai.job.create",
+  await assertAdapterOperational(deps.sql, deps.config, "ai", "ai.job.create",
     "no request was sent and no clinical inference was produced");
   const auth = c.get("auth")!;
   const body = await parseJson(c, aiJobSchema);
@@ -233,7 +234,7 @@ aiRoutes.post("/ai/chat", async (c) => {
     });
   }
 
-  assertIntegrationAvailable(deps.config, "ai", "ai.chat",
+  await assertAdapterOperational(deps.sql, deps.config, "ai", "ai.chat",
     "no request was sent and no inference was produced");
 
   const transcript = body.messages

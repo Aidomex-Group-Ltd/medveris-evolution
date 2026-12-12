@@ -153,6 +153,7 @@ export interface AppConfig {
   erpnext: ErpnextConfig;
   /** Deployment-level gate for the facility-scoped eHMIS/DHIS2 connector. */
   ehmis: EhmisConfig;
+  nhfr: NhfrConfig;
   /** Yo! Payments mobile money collections for point-of-sale bills. */
   yo: YoConfig;
   billing: BillingConfig;
@@ -400,10 +401,20 @@ export interface LedgerAnchorConfig {
   mode: IntegrationMode;
   /** Directory the local append-only sandbox anchor appends to; never claimed as an external anchor. */
   anchorDir: string;
+  /** OpenTimestamps calendar URLs (comma-separated) used for live digest submissions. */
+  calendars: string[];
+  timeoutMs: number;
 }
 
 function ledgerAnchorConfig(env: EnvLike): LedgerAnchorConfig {
-  return { mode: modeVar(env, "LEDGER_ANCHOR_MODE"), anchorDir: (env.LEDGER_ANCHOR_DIR ?? "").trim() || ".data/anchors" };
+  const calendars = (env.LEDGER_ANCHOR_CALENDARS ?? "https://a.pool.opentimestamps.org,https://b.pool.opentimestamps.org,https://a.pool.eternitywall.com")
+    .split(",").map((v) => v.trim()).filter(Boolean);
+  return {
+    mode: modeVar(env, "LEDGER_ANCHOR_MODE"),
+    anchorDir: (env.LEDGER_ANCHOR_DIR ?? "").trim() || ".data/anchors",
+    calendars,
+    timeoutMs: Math.max(1_000, Math.min(integer(env.LEDGER_ANCHOR_TIMEOUT_MS, 15_000), 120_000)),
+  };
 }
 
 export interface LivePayConfig {
@@ -506,6 +517,12 @@ export interface EhmisConfig {
   credentialsKey: string | null;
   /** Hosts a facility may point its DHIS2 base URL at; empty refuses live connections outside development and tests. */
   allowedHosts: string[];
+  timeoutMs: number;
+}
+
+export interface NhfrConfig {
+  baseUrl: string | null;
+  token: string | null;
   timeoutMs: number;
 }
 
@@ -845,6 +862,11 @@ export function loadConfig(env: EnvLike = process.env): AppConfig {
       credentialsKey: env.EHMIS_CREDENTIALS_KEY && env.EHMIS_CREDENTIALS_KEY.length >= 32 ? env.EHMIS_CREDENTIALS_KEY : null,
       allowedHosts: (env.EHMIS_ALLOWED_HOSTS ?? "").split(",").map((host) => host.trim().toLowerCase()).filter(Boolean),
       timeoutMs: Math.max(1_000, Math.min(integer(env.EHMIS_TIMEOUT_MS, 20_000), 60_000)),
+    },
+    nhfr: {
+      baseUrl: (env.NHFR_BASE_URL ?? "").trim().replace(/\/+$/, "") || null,
+      token: (env.NHFR_TOKEN ?? "").trim() || null,
+      timeoutMs: Math.max(1_000, Math.min(integer(env.NHFR_TIMEOUT_MS, 15_000), 120_000)),
     },
     yo: yoConfig(env, appEnv, origin),
     billing: {

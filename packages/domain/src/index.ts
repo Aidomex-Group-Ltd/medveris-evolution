@@ -22,6 +22,8 @@ export * from "./patient-workspace.js";
 export * from "./care-billing.js";
 export * from "./department-workflow.js";
 export * from "./journey-events.js";
+export * from "./integration-lifecycle.js";
+export * from "./integration-adapter.js";
 export type EncounterState =
   | "planned"
   | "arrived"

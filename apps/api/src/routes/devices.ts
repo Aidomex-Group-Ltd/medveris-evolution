@@ -13,7 +13,7 @@ import { parseJson } from "../lib/http.js";
 import { writeAudit } from "../lib/audit.js";
 import { enforceRateLimit } from "../lib/rate-limit.js";
 import { ConflictError, ForbiddenError, ValidationError } from "../lib/errors.js";
-import { assertIntegrationAvailable } from "../integrations/registry.js";
+import { assertAdapterOperational } from "../integrations/adapter-guard.js";
 import { validateClinicalCoding, validateUnit } from "../services/clinical.js";
 import { LOINC_SYSTEM, UCUM_SYSTEM } from "../terminology/index.js";
 import type { AppEnv } from "../types.js";
@@ -106,7 +106,8 @@ deviceRoutes.post("/devices/:id/assign", async (c) => {
 deviceRoutes.post("/devices/:id/ingest", async (c) => {
   requireStaff(c);
   assertWardAccess(requestActor(c));
-  assertIntegrationAvailable(c.get("deps").config, "devices", "devices.ingest", "no observation was stored");
+  const deps = c.get("deps");
+  await assertAdapterOperational(deps.sql, deps.config, "devices", "devices.ingest", "no observation was stored");
   await enforceRateLimit(c, "device.ingest", c.get("auth")!.user.id);
   const auth = c.get("auth")!;
   const id = uuidSchema.parse(c.req.param("id"));

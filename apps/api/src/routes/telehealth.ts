@@ -13,7 +13,8 @@ import { requestActor, requestAudit, requireRows } from "../lib/actor.js";
 import { parseJson } from "../lib/http.js";
 import { writeAudit } from "../lib/audit.js";
 import { AppError, ConflictError, NotFoundError, ValidationError } from "../lib/errors.js";
-import { assertIntegrationAvailable, integrationStatus, isIntegrationOperational } from "../integrations/registry.js";
+import { integrationStatus, isIntegrationOperational } from "../integrations/registry.js";
+import { assertAdapterOperational } from "../integrations/adapter-guard.js";
 import { signJitsiToken, type JitsiRole } from "../integrations/jitsi-token.js";
 import type { AppConfig } from "../config.js";
 import type { AppEnv } from "../types.js";
@@ -167,8 +168,9 @@ telehealthRoutes.post("/telehealth/sessions/:id/consent", async (c) => {
 telehealthRoutes.post("/telehealth/sessions/:id/join", async (c) => {
   requireStaff(c);
   assertWardAccess(requestActor(c));
-  const config = c.get("deps").config;
-  assertIntegrationAvailable(config, "telemedicine", "telehealth.session.join",
+  const deps = c.get("deps");
+  const config = deps.config;
+  await assertAdapterOperational(deps.sql, config, "telemedicine", "telehealth.session.join",
     "no media session was started; session records remain available without a media link");
   const auth = c.get("auth")!;
   const id = uuidSchema.parse(c.req.param("id"));
@@ -257,8 +259,8 @@ telehealthRoutes.get("/me/telehealth", async (c) => {
 /** The patient joins their own consultation, only inside the join window, once the room exists. */
 telehealthRoutes.post("/me/telehealth/:id/join", async (c) => {
   const auth = requirePatient(c);
-  const config = c.get("deps").config;
-  assertIntegrationAvailable(config, "telemedicine", "telehealth.session.join_self", "no media link was issued");
+  const deps = c.get("deps");
+  await assertAdapterOperational(deps.sql, deps.config, "telemedicine", "telehealth.session.join_self", "no media link was issued");
   const id = uuidSchema.parse(c.req.param("id"));
   const media = await withActor(c, async (tx) => {
     const [session] = await tx`select id, tenant_id, status, scheduled_at, media_room from telehealth_sessions where id = ${id} and patient_id = ${auth.patientId}`;
@@ -267,8 +269,8 @@ telehealthRoutes.post("/me/telehealth/:id/join", async (c) => {
     if (!may.ok) throw new JoinRefusedError(may.code, may.reason);
     if (!session.mediaRoom) throw new JoinRefusedError("no_room", "The clinic has not opened the video room yet.");
     // Patients are never moderators: they cannot mute, remove or lock out the clinician.
-    const link = await joinLink(config, String(session.mediaRoom), { userId: auth.user.id, displayName: auth.user.displayName ?? null, role: telehealthMediaRole({ kind: "patient" }) });
-    await writeAudit(tx, config, {
+    const link = await joinLink(deps.config, String(session.mediaRoom), { userId: auth.user.id, displayName: auth.user.displayName ?? null, role: telehealthMediaRole({ kind: "patient" }) });
+    await writeAudit(tx, deps.config, {
       actorKind: "patient", actorUserId: auth.user.id, subjectPatientId: auth.patientId,
       action: "telehealth.session.join_self", resourceType: "TelehealthSession", resourceId: id, metadata: { facilityId: String(session.tenantId), ...link.audit },
     });

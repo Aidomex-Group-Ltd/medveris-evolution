@@ -142,3 +142,42 @@ export function canonicalPaymentMethod(method: string): "cash" | "bank-transfer"
   if (method === "cash" || method === "bank-transfer" || method === "mobile-money") return method;
   return "manual";
 }
+
+// ---------------------------------------------------------------- order-time price snapshots
+
+export type OrderPriceSource = "facility-price-list" | "unpriced";
+export type OrderPriceStatus = "approved" | "test";
+
+export interface OrderPriceSnapshot {
+  unitPrice: number | null;
+  currency: string | null;
+  priceStatus: OrderPriceStatus | null;
+  priceSource: OrderPriceSource;
+}
+
+/**
+ * Captures the facility price at the moment an item is ordered. The snapshot — not the current
+ * catalogue row — is what the bill uses, so a later price edit cannot silently change what the
+ * patient was quoted. A missing or invalid price yields an unpriced snapshot, never a guessed zero.
+ */
+export function orderPriceSnapshot(item: { price?: unknown; currency?: unknown; priceStatus?: unknown } | null | undefined): OrderPriceSnapshot {
+  if (!item || item.price == null || item.price === "" || !item.currency) {
+    return { unitPrice: null, currency: null, priceStatus: null, priceSource: "unpriced" };
+  }
+  const unitPrice = Number(item.price);
+  const currency = String(item.currency).trim().toUpperCase();
+  if (!Number.isFinite(unitPrice) || unitPrice < 0 || !/^[A-Z]{3}$/.test(currency)) {
+    return { unitPrice: null, currency: null, priceStatus: null, priceSource: "unpriced" };
+  }
+  return {
+    unitPrice,
+    currency,
+    priceStatus: item.priceStatus === "approved" ? "approved" : "test",
+    priceSource: "facility-price-list",
+  };
+}
+
+/** True only when a snapshot may be put on a patient bill. */
+export function orderPriceBillable(snapshot: Pick<OrderPriceSnapshot, "unitPrice" | "currency" | "priceStatus">): boolean {
+  return snapshot.unitPrice != null && snapshot.currency != null && snapshot.priceStatus === "approved";
+}

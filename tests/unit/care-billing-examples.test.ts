@@ -10,6 +10,8 @@ import {
   formatDocumentNumber,
   instalmentSchedule,
   nextAgreementPeriodStart,
+  orderPriceBillable,
+  orderPriceSnapshot,
   prorate,
 } from "@medveris/domain";
 
@@ -75,4 +77,31 @@ describe("care billing guards", () => {
   });
   it("adds quarterly periods with month-end clamping", () => expect(nextAgreementPeriodStart("2026-11-30", "quarterly")).toBe("2027-02-28"));
   it("ages 90+ beyond ninety days", () => expect(ageingBucket("2026-01-01", "2026-06-01")).toBe("90+"));
+});
+
+describe("order-time price snapshots", () => {
+  it("captures an approved facility price with its currency", () => {
+    expect(orderPriceSnapshot({ price: "12000.50", currency: "ugx", priceStatus: "approved" })).toEqual({
+      unitPrice: 12000.5, currency: "UGX", priceStatus: "approved", priceSource: "facility-price-list",
+    });
+  });
+
+  it("marks a test price as non-approved without hiding it", () => {
+    const snapshot = orderPriceSnapshot({ price: 5000, currency: "UGX", priceStatus: "test" });
+    expect(snapshot.priceStatus).toBe("test");
+    expect(orderPriceBillable(snapshot)).toBe(false);
+  });
+
+  it("never invents a price for an unpriced or invalid item", () => {
+    expect(orderPriceSnapshot(null)).toEqual({ unitPrice: null, currency: null, priceStatus: null, priceSource: "unpriced" });
+    expect(orderPriceSnapshot({ price: "", currency: "UGX", priceStatus: "approved" }).unitPrice).toBeNull();
+    expect(orderPriceSnapshot({ price: -1, currency: "UGX", priceStatus: "approved" }).unitPrice).toBeNull();
+    expect(orderPriceSnapshot({ price: 100, currency: "US", priceStatus: "approved" }).unitPrice).toBeNull();
+  });
+
+  it("bills only an approved, complete snapshot", () => {
+    expect(orderPriceBillable(orderPriceSnapshot({ price: 100, currency: "UGX", priceStatus: "approved" }))).toBe(true);
+    expect(orderPriceBillable(orderPriceSnapshot({ price: 100, currency: "UGX", priceStatus: "test" }))).toBe(false);
+    expect(orderPriceBillable(orderPriceSnapshot(null))).toBe(false);
+  });
 });
