@@ -111,6 +111,8 @@ const PatientDiscoverPage = lazyPage(() => import("./pages/PatientWorkspacePage"
 const NavAreaPage = lazyPage(() => import("./pages/NavAreaPage"), "NavAreaPage");
 const PointOfSalePage = lazyPage(() => import("./pages/PointOfSalePage"), "PointOfSalePage");
 const PriceListPage = lazyPage(() => import("./pages/PriceListPage"), "PriceListPage");
+const FacilityPriceBookPage = lazyPage(() => import("./pages/FacilityPriceBookPage"), "FacilityPriceBookPage");
+const PriceBookPosPage = lazyPage(() => import("./pages/PriceBookPosPage"), "PriceBookPosPage");
 const ReceiptPage = lazyPage(() => import("./pages/ReceiptPage"), "ReceiptPage");
 const AboutPage = lazyPage(() => import("./pages/AboutPage"), "AboutPage");
 const PricingPage = lazyPage(() => import("./pages/PricingPage"), "PricingPage");
@@ -227,6 +229,8 @@ export function App() {
         <Route path="finance/receipts/:paymentId" element={<ProtectedRoute roles={CASHIER_ROLES}><ReceiptPage /></ProtectedRoute>} />
         <Route path="pos" element={<ProtectedRoute roles={CASHIER_ROLES}><PointOfSalePage /></ProtectedRoute>} />
         <Route path="price-list" element={<ProtectedRoute roles={CASHIER_ROLES}><PriceListPage /></ProtectedRoute>} />
+        <Route path="price-book" element={<ProtectedRoute roles={["finance", "facility_admin", "facility_finance_manager", "billing_officer", "auditor"]}><FacilityPriceBookPage /></ProtectedRoute>} />
+        <Route path="price-book-pos" element={<ProtectedRoute roles={["pharmacist", "finance", "facility_admin", "owner", "billing_officer"]}><PriceBookPosPage /></ProtectedRoute>} />
         <Route path="subscription" element={<ProtectedRoute staff><SubscriptionPage /></ProtectedRoute>} />
         <Route path="platform-billing" element={<ProtectedRoute platform><PlatformBillingPage /></ProtectedRoute>} />
         <Route path="platform-observability" element={<ProtectedRoute platform><PlatformObservabilityPage /></ProtectedRoute>} />

@@ -429,6 +429,14 @@ export const NAV_DESTINATIONS: readonly NavDestination[] = Object.freeze(
     roles: CASHIER_ROLES, modules: ["finance"],
   },
   {
+    id: "price-book", label: "Product and service price book", to: "/price-book", icon: "price-list", section: "reception", mobile: "more",
+    roles: ["finance", "facility_admin", "facility_finance_manager", "billing_officer", "auditor"],
+  },
+  {
+    id: "price-book-pos", label: "Price book till", to: "/price-book-pos", icon: "pos", section: "reception", mobile: "more",
+    roles: ["pharmacist", "finance", "facility_admin", "owner", "billing_officer"],
+  },
+  {
     id: "subscription", label: "Subscription and usage", to: "/subscription", icon: "subscription", section: "administration", mobile: "more",
     staffOnly: true,
   },

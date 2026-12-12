@@ -16,6 +16,7 @@ export * from "./triage.js";
 export * from "./nursing.js";
 export * from "./currency.js";
 export * from "./price-catalogue.js";
+export * from "./price-book.js";
 export * from "./facility-experience.js";
 export * from "./patient-workspace.js";
 export * from "./care-billing.js";

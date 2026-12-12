@@ -301,61 +301,55 @@ globalCatalogueRoutes.get("/global-catalogue", async (c) => {
 
     const rows = await tx`
       select
-        cat.id,
-        cat.scope,
-        cat.facility_id,
-        vic.level,
-        vic.type,
-        cat.code,
-        vic.generic_name,
-        cb.brand_name,
-        cat.manufacturer,
-        cb.manufacturer_name,
-        cat.dosage_form,
-        vic.dosage_form_name,
-        cat.strength,
-        vic.strength_name,
-        cat.route,
-        vic.route_name,
+        vic.id,
+        vic.scope,
+        vic.facility_id,
+        vic.min_level as level,
+        vic.item_type as type,
+        vic.item_code as code,
+        vic.name as generic_name,
+        b.brand_name,
+        b.manufacturer_name,
+        vic.dosage_form,
+        vic.strength,
+        vic.route,
         vic.pack_presentation,
-        vic.price,
+        vic.selling_price as price,
         vic.selling_price,
         vic.pricing_basis,
-        vic.active,
-        cat.created_at,
-        cat.updated_at,
-        cver.created_at as version_created_at,
-        cb.nda_reg_no,
-        cb.nda_status,
-        cb.nda_registration_date,
+        vic.is_active as active,
+        vic.created_at,
+        vic.updated_at,
+        cver.released_at as version_created_at,
+        b.nda_reg_no,
+        b.nda_status,
+        null::text as nda_registration_date,
         (vic.pricing_basis = 'Free (GoU/donor)')::boolean as is_free_item
       from v_effective_catalog vic
-      join catalog_item cat on cat.id = vic.catalog_item_id
       left join lateral (
-        select cb.brand_name, cb.manufacturer_name, cb.nda_reg_no, cb.nda_status, cb.nda_registration_date
-        from catalog_brand cb
-        where cb.catalog_item_id = cat.id
-        order by cb.created_at
+        select b.brand_name, b.manufacturer as manufacturer_name, b.nda_reg_no, b.nda_status, null::text as nda_registration_date
+        from catalog_brand b
+        where b.catalog_item_id = vic.id
+        order by b.id
         limit 1
-      ) cb on true
-      left join catalog_version cver on cver.catalog_item_id = cat.id
+      ) b on true
+      left join catalog_version cver on cver.id = vic.catalog_version_id
      where true
-       ${status === "active" ? tx`and vic.active` : tx``}
-       ${status === "inactive" ? tx`and not vic.active` : tx``}
-       ${status === "expired" ? tx`and vic.active and vic.effective_to is not null and vic.effective_to < current_date` : tx``}
-       ${query.category ? tx`and vic.generic_name ilike ${`%${escapeLike(query.category)}%`} or vic.brand_name ilike ${`%${escapeLike(query.category)}%`}` : tx``}
+       ${status === "active" ? tx`and vic.is_active` : tx``}
+       ${status === "inactive" ? tx`and not vic.is_active` : tx``}
+       ${status === "expired" ? tx`and vic.is_active and vic.effective_to is not null and vic.effective_to < current_date` : tx``}
+       ${query.category ? tx`and vic.name ilike ${`%${escapeLike(query.category)}%`} or b.brand_name ilike ${`%${escapeLike(query.category)}%`}` : tx``}
        ${isFree !== null ? tx`and vic.pricing_basis = ${isFree ? 'Free (GoU/donor)' : null}` : tx``}
-     order by cat.created_at desc
+     order by vic.created_at desc
      limit ${limit} offset ${offset}
     `;
     const totalRows = await tx`
       select count(*)::int as total
         from v_effective_catalog vic
-       join catalog_item cat on cat.id = vic.catalog_item_id
-      where true
-        ${status === "active" ? tx`and vic.active` : tx``}
-        ${status === "inactive" ? tx`and not vic.active` : tx``}
-        ${status === "expired" ? tx`and vic.active and vic.effective_to is not null and vic.effective_to < current_date` : tx``}
+       where true
+        ${status === "active" ? tx`and vic.is_active` : tx``}
+        ${status === "inactive" ? tx`and not vic.is_active` : tx``}
+        ${status === "expired" ? tx`and vic.is_active and vic.effective_to is not null and vic.effective_to < current_date` : tx``}
     `;
     const total = Number(totalRows[0]?.total ?? 0);
     const rowsMapped = rows.map(mapCatalogueRow);
@@ -480,76 +474,72 @@ async function handleGlobalCatalogueSearch(c: Context<AppEnv>) {
 
     const rows = await tx`
       select
-        cat.id,
-        cat.scope,
-        cat.facility_id,
-        vic.level,
-        vic.type,
-        cat.code,
-        vic.generic_name,
-        cb.brand_name,
-        cat.manufacturer,
-        cb.manufacturer_name,
-        cat.dosage_form,
-        vic.dosage_form_name,
-        cat.strength,
-        vic.strength_name,
-        cat.route,
-        vic.route_name,
+        vic.id,
+        vic.scope,
+        vic.facility_id,
+        vic.min_level as level,
+        vic.item_type as type,
+        vic.item_code as code,
+        vic.name as generic_name,
+        b.brand_name,
+        b.manufacturer_name,
+        vic.dosage_form,
+        vic.strength,
+        vic.route,
         vic.pack_presentation,
-        vic.price,
+        vic.selling_price as price,
         vic.selling_price,
         vic.pricing_basis,
-        vic.active,
-        cat.created_at,
-        cat.updated_at,
-        cver.created_at as version_created_at,
-        cb.nda_reg_no,
-        cb.nda_status,
-        cb.nda_registration_date,
+        vic.is_active as active,
+        vic.created_at,
+        vic.updated_at,
+        cver.released_at as version_created_at,
+        b.nda_reg_no,
+        b.nda_status,
+        null::text as nda_registration_date,
         (vic.pricing_basis = 'Free (GoU/donor)')::boolean as is_free_item
       from v_effective_catalog vic
-      join catalog_item cat on cat.id = vic.catalog_item_id
       left join lateral (
-        select cb.brand_name, cb.manufacturer_name, cb.nda_reg_no, cb.nda_status, cb.nda_registration_date
-        from catalog_brand cb
-        where cb.catalog_item_id = cat.id
-        order by cb.created_at
+        select b.brand_name, b.manufacturer as manufacturer_name, b.nda_reg_no, b.nda_status, null::text as nda_registration_date
+        from catalog_brand b
+        where b.catalog_item_id = vic.id
+        order by b.id
         limit 1
-      ) cb on true
-      left join catalog_version cver on cver.catalog_item_id = cat.id
+      ) b on true
+      left join catalog_version cver on cver.id = vic.catalog_version_id
      where true
-       ${status === "active" ? tx`and vic.active` : tx``}
-       ${status === "inactive" ? tx`and not vic.active` : tx``}
-       ${status === "expired" ? tx`and vic.active and vic.effective_to is not null and vic.effective_to < current_date` : tx``}
+       ${status === "active" ? tx`and vic.is_active` : tx``}
+       ${status === "inactive" ? tx`and not vic.is_active` : tx``}
+       ${status === "expired" ? tx`and vic.is_active and vic.effective_to is not null and vic.effective_to < current_date` : tx``}
        ${q ? tx`and (
-          vic.generic_name ilike ${`%${escapeLike(q)}%`}
-          or cb.brand_name ilike ${`%${escapeLike(q)}%`}
-          or vic.strength_name ilike ${`%${escapeLike(q)}%`}
-          or vic.dosage_form_name ilike ${`%${escapeLike(q)}%`}
-          or vic.route_name ilike ${`%${escapeLike(q)}%`}
-          or cat.nda_reg_no ilike ${`%${escapeLike(q)}%`}
+          vic.item_code ilike ${`%${escapeLike(q)}%`}
+          or vic.name ilike ${`%${escapeLike(q)}%`}
+          or b.brand_name ilike ${`%${escapeLike(q)}%`}
+          or vic.strength ilike ${`%${escapeLike(q)}%`}
+          or vic.dosage_form ilike ${`%${escapeLike(q)}%`}
+          or vic.route ilike ${`%${escapeLike(q)}%`}
+          or vic.nda_status ilike ${`%${escapeLike(q)}%`}
         )` : tx``}
-       ${query.level ? tx`and vic.level = ${query.level}` : tx``}
-       ${query.type ? tx`and vic.type = ${query.type}` : tx``}
+       ${query.level ? tx`and vic.min_level = ${query.level}` : tx``}
+       ${query.type ? tx`and vic.item_type = ${query.type}` : tx``}
        ${isFree !== null ? tx`and vic.pricing_basis = ${isFree ? 'Free (GoU/donor)' : null}` : tx``}
-     order by vic.active desc nulls last, vic.generic_name, cat.code
+     order by vic.is_active desc nulls last, vic.name, vic.item_code
      limit ${limit} offset ${offset}
     `;
     const totalRows = await tx`
       select count(*)::int as total
         from v_effective_catalog vic
-       join catalog_item cat on cat.id = vic.catalog_item_id
-      where true
-        ${status === "active" ? tx`and vic.active` : tx``}
-        ${status === "inactive" ? tx`and not vic.active` : tx``}
-        ${status === "expired" ? tx`and vic.active and vic.effective_to is not null and vic.effective_to < current_date` : tx``}
+       where true
+        ${status === "active" ? tx`and vic.is_active` : tx``}
+        ${status === "inactive" ? tx`and not vic.is_active` : tx``}
+        ${status === "expired" ? tx`and vic.is_active and vic.effective_to is not null and vic.effective_to < current_date` : tx``}
         ${q ? tx`and (
-          vic.generic_name ilike ${`%${escapeLike(q)}%`}
-          or vic.brand_name ilike ${`%${escapeLike(q)}%`}
-          or vic.strength_name ilike ${`%${escapeLike(q)}%`}
-          or vic.dosage_form_name ilike ${`%${escapeLike(q)}%`}
-          or vic.route_name ilike ${`%${escapeLike(q)}%`}
+          vic.item_code ilike ${`%${escapeLike(q)}%`}
+          or vic.name ilike ${`%${escapeLike(q)}%`}
+          or vic.strength ilike ${`%${escapeLike(q)}%`}
+          or vic.dosage_form ilike ${`%${escapeLike(q)}%`}
+          or vic.route ilike ${`%${escapeLike(q)}%`}
+          or vic.nda_status ilike ${`%${escapeLike(q)}%`}
         )` : tx``}
     `;
     const total = Number(totalRows[0]?.total ?? 0);
@@ -588,51 +578,44 @@ async function handleGlobalCatalogueItem(c: Context<AppEnv>) {
 
     const rows = await tx`
       select
-        cat.id,
-        cat.scope,
-        cat.facility_id,
-        vic.level,
-        vic.type,
-        cat.code,
-        vic.generic_name,
-        cb.brand_name,
-        cat.manufacturer,
-        cb.manufacturer_name,
-        cat.dosage_form,
-        vic.dosage_form_name,
-        cat.strength,
-        vic.strength_name,
-        cat.route,
-        vic.route_name,
+        vic.id,
+        vic.scope,
+        vic.facility_id,
+        vic.min_level as level,
+        vic.item_type as type,
+        vic.item_code as code,
+        vic.name as generic_name,
+        b.brand_name,
+        b.manufacturer_name,
+        vic.dosage_form,
+        vic.strength,
+        vic.route,
         vic.pack_presentation,
-        vic.price,
+        vic.selling_price as price,
         vic.selling_price,
         vic.pricing_basis,
-        vic.active,
-        cat.created_at,
-        cat.updated_at,
-        cver.created_at as version_created_at,
-        cb.nda_reg_no,
-        cb.nda_status,
-        cb.nda_registration_date,
+        vic.is_active as active,
+        vic.created_at,
+        vic.updated_at,
+        cver.released_at as version_created_at,
+        b.nda_reg_no,
+        b.nda_status,
+        null::text as nda_registration_date,
         (vic.pricing_basis = 'Free (GoU/donor)')::boolean as is_free_item
       from v_effective_catalog vic
-      join catalog_item cat on cat.id = vic.catalog_item_id
       left join lateral (
-        select cb.brand_name, cb.manufacturer_name, cb.nda_reg_no, cb.nda_status, cb.nda_registration_date
-        from catalog_brand cb
-        where cb.catalog_item_id = cat.id
-        order by cb.created_at
+        select b.brand_name, b.manufacturer as manufacturer_name, b.nda_reg_no, b.nda_status, null::text as nda_registration_date
+        from catalog_brand b
+        where b.catalog_item_id = vic.id
+        order by b.id
         limit 1
-      ) cb on true
-      left join catalog_version cver on cver.catalog_item_id = cat.id
-     where cat.code = ${code}
-       ${tx`and (
-          vic.generic_name ilike ${`%${escapeLike(code)}%`}
-          or cb.brand_name ilike ${`%${escapeLike(code)}%`}
-          or vic.strength_name ilike ${`%${escapeLike(code)}%`}
-          or cat.nda_reg_no ilike ${`%${escapeLike(code)}%`}
-        )`}
+      ) b on true
+      left join catalog_version cver on cver.id = vic.catalog_version_id
+     where vic.item_code = ${code}
+        ${tx`or vic.name ilike ${`%${escapeLike(code)}%`}
+        or b.brand_name ilike ${`%${escapeLike(code)}%`}
+        or vic.strength ilike ${`%${escapeLike(code)}%`}
+        or vic.nda_status ilike ${`%${escapeLike(code)}%`}`}
     `;
     if (!rows[0]) throw new NotFoundError("Catalogue item not found");
     return rows.map(mapCatalogueRow);
@@ -876,61 +859,55 @@ globalCatalogueRoutes.get("/global-catalogue", async (c) => {
 
     const rows = await tx`
       select
-        cat.id,
-        cat.scope,
-        cat.facility_id,
-        vic.level,
-        vic.type,
-        cat.code,
-        vic.generic_name,
-        cb.brand_name,
-        cat.manufacturer,
-        cb.manufacturer_name,
-        cat.dosage_form,
-        vic.dosage_form_name,
-        cat.strength,
-        vic.strength_name,
-        cat.route,
-        vic.route_name,
+        vic.id,
+        vic.scope,
+        vic.facility_id,
+        vic.min_level as level,
+        vic.item_type as type,
+        vic.item_code as code,
+        vic.name as generic_name,
+        b.brand_name,
+        b.manufacturer_name,
+        vic.dosage_form,
+        vic.strength,
+        vic.route,
         vic.pack_presentation,
-        vic.price,
+        vic.selling_price as price,
         vic.selling_price,
         vic.pricing_basis,
-        vic.active,
-        cat.created_at,
-        cat.updated_at,
-        cver.created_at as version_created_at,
-        cb.nda_reg_no,
-        cb.nda_status,
-        cb.nda_registration_date,
+        vic.is_active as active,
+        vic.created_at,
+        vic.updated_at,
+        cver.released_at as version_created_at,
+        b.nda_reg_no,
+        b.nda_status,
+        null::text as nda_registration_date,
         (vic.pricing_basis = 'Free (GoU/donor)')::boolean as is_free_item
       from v_effective_catalog vic
-      join catalog_item cat on cat.id = vic.catalog_item_id
       left join lateral (
-        select cb.brand_name, cb.manufacturer_name, cb.nda_reg_no, cb.nda_status, cb.nda_registration_date
-        from catalog_brand cb
-        where cb.catalog_item_id = cat.id
-        order by cb.created_at
+        select b.brand_name, b.manufacturer as manufacturer_name, b.nda_reg_no, b.nda_status, null::text as nda_registration_date
+        from catalog_brand b
+        where b.catalog_item_id = vic.id
+        order by b.id
         limit 1
-      ) cb on true
-      left join catalog_version cver on cver.catalog_item_id = cat.id
+      ) b on true
+      left join catalog_version cver on cver.id = vic.catalog_version_id
      where true
-       ${status === "active" ? tx`and vic.active` : tx``}
-       ${status === "inactive" ? tx`and not vic.active` : tx``}
-       ${status === "expired" ? tx`and vic.active and vic.effective_to is not null and vic.effective_to < current_date` : tx``}
-       ${query.category ? tx`and vic.generic_name ilike ${`%${escapeLike(query.category)}%`} or vic.brand_name ilike ${`%${escapeLike(query.category)}%`}` : tx``}
+       ${status === "active" ? tx`and vic.is_active` : tx``}
+       ${status === "inactive" ? tx`and not vic.is_active` : tx``}
+       ${status === "expired" ? tx`and vic.is_active and vic.effective_to is not null and vic.effective_to < current_date` : tx``}
+       ${query.category ? tx`and vic.name ilike ${`%${escapeLike(query.category)}%`} or b.brand_name ilike ${`%${escapeLike(query.category)}%`}` : tx``}
        ${isFree !== null ? tx`and vic.pricing_basis = ${isFree ? 'Free (GoU/donor)' : null}` : tx``}
-     order by cat.created_at desc
+     order by vic.created_at desc
      limit ${limit} offset ${offset}
     `;
     const totalRows = await tx`
       select count(*)::int as total
         from v_effective_catalog vic
-       join catalog_item cat on cat.id = vic.catalog_item_id
-      where true
-        ${status === "active" ? tx`and vic.active` : tx``}
-        ${status === "inactive" ? tx`and not vic.active` : tx``}
-        ${status === "expired" ? tx`and vic.active and vic.effective_to is not null and vic.effective_to < current_date` : tx``}
+       where true
+        ${status === "active" ? tx`and vic.is_active` : tx``}
+        ${status === "inactive" ? tx`and not vic.is_active` : tx``}
+        ${status === "expired" ? tx`and vic.is_active and vic.effective_to is not null and vic.effective_to < current_date` : tx``}
     `;
     const total = Number(totalRows[0]?.total ?? 0);
     const rowsMapped = rows.map(mapCatalogueRow);
