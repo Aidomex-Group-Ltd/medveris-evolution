@@ -1,4 +1,4 @@
-import { Hono, type Context } from "hono";
+import { Hono } from "hono";
 import { z } from "zod";
 import { PRICE_BOOK_CATEGORIES,
   kindForCategory,
@@ -106,6 +106,7 @@ const itemInput = z.object({
   status: z.enum(["draft", "active", "inactive"]).optional(),
   sourceItemCode: z.string().trim().max(80).nullish(),
   catalogItemId: z.string().uuid().nullish(),
+  sourceScope: z.enum(["GLOBAL", "FACILITY"]).nullish(),
   effectiveFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   effectiveTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish(),
 });
@@ -163,15 +164,6 @@ const saleInput = z.object({
 const voidInput = z.object({ reason: z.string().trim().min(3).max(500) });
 
 // ------------------------------------------------------------------ helpers
-
-interface PriceBookRow {
-  id: string;
-  sku: string;
-  name: string;
-  category: string;
-  status: string;
-  [key: string]: unknown;
-}
 
 function itemShape(row: Record<string, unknown>) {
   return {
@@ -284,7 +276,12 @@ async function insertItem(
   tenantId: string,
   userId: string,
   body: z.infer<typeof itemInput>,
-  defaults: { catalogItemId?: string | null; sourceItemCode?: string | null; marketReferencePrice?: number | null } = {},
+  defaults: {
+    catalogItemId?: string | null;
+    sourceItemCode?: string | null;
+    sourceScope?: "GLOBAL" | "FACILITY" | null;
+    marketReferencePrice?: number | null;
+  } = {},
 ): Promise<string> {
   const id = crypto.randomUUID();
   const currency = body.currency ?? "UGX";
@@ -325,7 +322,7 @@ async function insertItem(
       ${body.trackStock ?? false}, ${body.inventoryItemId ?? null}, ${body.stockLocationId ?? null},
       ${body.openingStock ?? 0}, ${body.reorderLevel ?? null},
       ${body.status ?? "draft"}, ${flags.length ? "needs-review" : "ready"}, ${flags},
-      ${body.catalogItemId ?? defaults.catalogItemId ?? null},
+      ${body.sourceScope ?? defaults.sourceScope ?? (body.catalogItemId ?? defaults.catalogItemId ? "GLOBAL" : null)},
       ${body.sourceItemCode ?? defaults.sourceItemCode ?? null},
       ${body.catalogItemId ?? defaults.catalogItemId ?? null},
       ${body.effectiveFrom ?? new Date().toISOString().slice(0, 10)}, ${body.effectiveTo ?? null}, ${userId}
@@ -676,7 +673,7 @@ priceBookRoutes.post("/price-book/import", async (c) => {
         catalogItemId: String(row.id),
         sourceItemCode: String(row.itemCode),
         status: "draft",
-      });
+      }, { sourceScope: "GLOBAL" });
       created += 1;
     }
     await writeAudit(tx, c.get("deps").config, requestAudit(c, "price_book.import", {
