@@ -168,6 +168,7 @@ export function FacilityPriceBookPage() {
         <div className="mv-row">
           <Button onClick={() => setShowAdd((value) => !value)}>{showAdd ? "Close new item" : "Add a product or service"}</Button>
           <ImportCatalogue onImported={(message) => { action.setMessage(message); book.reload(); }} />
+          <WorkbookImporter onImported={(message) => { action.setMessage(message); book.reload(); }} />
         </div>
       ) : null}
 
@@ -313,6 +314,149 @@ function ImportCatalogue({ onImported }: { onImported: (message: string) => void
       </Button>
       {action.error ? <span className="mv-small" style={{ color: "var(--mv-danger)" }}>{action.error}</span> : null}
     </div>
+  );
+}
+
+interface WorkbookPreviewRow {
+  rowNumber: number;
+  sheet: string;
+  sku: string;
+  name: string;
+  unit: string | null;
+  sellingPrice: number | null;
+  priceIsBlankOrZero: boolean;
+  referenceMin: number | null;
+  referenceMax: number | null;
+  status: "valid" | "review" | "duplicate" | "invalid";
+  issues: Array<{ code: string; message: string; field?: string }>;
+  alreadyInPriceBook: boolean;
+}
+
+interface WorkbookPreview {
+  mode: string;
+  totals: Record<string, number>;
+  preview: WorkbookPreviewRow[];
+  note?: string;
+}
+
+/**
+ * Import a Medveris POS price-list workbook (.xlsx). The workbook is a master
+ * price-list export: rows are imported as drafts and never receive an approved
+ * selling price. A blank or zero price is never treated as a price; the file's
+ * positive price is kept as a market reference only.
+ */
+function WorkbookImporter({ onImported }: { onImported: (message: string) => void }) {
+  const action = useAction();
+  const [file, setFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState<WorkbookPreview | null>(null);
+  const [busyPreview, setBusyPreview] = useState(false);
+  const [busyCommit, setBusyCommit] = useState(false);
+
+  const toBase64 = (bytes: Uint8Array) => new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result ?? "").split(",")[1] ?? "");
+    reader.onerror = () => reject(reader.error ?? new Error("Could not read the file"));
+    reader.readAsDataURL(new Blob([bytes as unknown as BlobPart]));
+  });
+
+  const runPreview = async () => {
+    if (!file) return;
+    setBusyPreview(true);
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const result = await api<WorkbookPreview>("/price-book/import/workbook", {
+        method: "POST",
+        body: {
+          dataBase64: await toBase64(bytes),
+          filename: file.name,
+          declaredType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        },
+      });
+      setPreview(result);
+    } catch (error) {
+      action.setMessage(error instanceof Error ? error.message : "The workbook could not be read");
+    } finally {
+      setBusyPreview(false);
+    }
+  };
+
+  const runCommit = async () => {
+    if (!file) return;
+    setBusyCommit(true);
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const result = await api<WorkbookPreview>("/price-book/import/workbook", {
+        method: "POST",
+        body: {
+          dataBase64: await toBase64(bytes),
+          filename: file.name,
+          declaredType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          confirm: true,
+        },
+      });
+      setPreview(result);
+      onImported(`${result.totals.imported ?? 0} item(s) imported as drafts with no price. Review and approve this facility's own prices before selling them.`);
+    } catch (error) {
+      action.setMessage(error instanceof Error ? error.message : "The import could not be finished");
+    } finally {
+      setBusyCommit(false);
+    }
+  };
+
+  return (
+    <Card
+      title="Import a price-list workbook (.xlsx)"
+      description="Upload the Medveris POS price list. Rows arrive as drafts with no approved price. Review each price and approve it before the item can be sold."
+    >
+      <div className="mv-row">
+        <Input
+          type="file"
+          accept=".xlsx"
+          aria-label="Price-list workbook"
+          onChange={(event) => { setFile(event.target.files?.[0] ?? null); setPreview(null); }}
+        />
+        <Button variant="secondary" disabled={!file || busyPreview} onClick={() => void runPreview()}>
+          {busyPreview ? "Reading workbook…" : "Preview workbook"}
+        </Button>
+        <Button
+          variant="primary"
+          disabled={!preview || busyCommit}
+          onClick={() => void runCommit()}
+        >
+          {busyCommit ? "Importing…" : "Confirm import"}
+        </Button>
+      </div>
+
+      {preview ? (
+        <div className="mv-stack">
+          <div className="mv-row">
+            <Badge tone="neutral">{preview.totals.rows ?? 0} rows</Badge>
+            <Badge tone="success">{preview.totals.valid ?? 0} ready</Badge>
+            <Badge tone="warning">{preview.totals.review ?? 0} need review</Badge>
+            <Badge tone="neutral">{preview.totals.duplicate ?? 0} duplicates</Badge>
+            <Badge tone="danger">{preview.totals.invalid ?? 0} invalid</Badge>
+          </div>
+          <Table
+            head={["Row", "Sheet", "SKU", "Item", "Unit", "Price", "Status", "Issues"]}
+            caption="Workbook import preview"
+          >
+            {(preview.preview ?? []).map((row) => (
+              <tr key={`${row.sheet}-${row.rowNumber}`}>
+                <td className="mv-small">{String(row.rowNumber)}</td>
+                <td className="mv-small">{row.sheet}</td>
+                <td className="mv-small">{row.sku}</td>
+                <td>{row.name}</td>
+                <td className="mv-small">{row.unit ?? "—"}</td>
+                <td className="mv-small">{row.sellingPrice != null ? formatMoney(row.sellingPrice) : "—"}</td>
+                <td className="mv-small">{row.status}</td>
+                <td className="mv-small">{row.issues?.length ? row.issues.map((issue) => issue.message).join("; ") : "—"}</td>
+              </tr>
+            ))}
+          </Table>
+          <Notice tone="info">{preview.note ?? "Imported rows are drafts with no approved selling price."}</Notice>
+        </div>
+      ) : null}
+    </Card>
   );
 }
 

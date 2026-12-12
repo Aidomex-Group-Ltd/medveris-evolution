@@ -97,20 +97,77 @@ the existing workflows.
 
 All tests run against `medveris_test` with the migration role for setup.
 
-## 8. Workbook import
+## 8. Workbook price-list import (implemented)
 
-`assets/Medveris_Full_POS_Price_List.xlsx` has four sheets: POS Catalogue (777 rows), Price Review
-(419 rows), POS Sales Entry (empty) and Read Me. The catalogue sheet carries prices for 356 rows and
-blank prices for 419 rows. Blank or zero prices stay invalid and are not sold. Imported prices are
-drafts until a facility approves them. The Price Review sheet is reference data and is kept separate
-from the selling price. The sales entry sheet is empty and is not used by this import.
+`POST /api/v1/price-book/import/workbook` imports
+`assets/Medveris_Full_POS_Price_List.xlsx` into the facility price book. It requires the
+`facility_prices.create` permission (facility administrators and finance). A preview
+(`confirm` absent) validates and reports without writing; a commit (`confirm: true`) writes in
+one transaction and writes an audit record.
+
+Request body (JSON): `dataBase64` (the .xlsx), optional `filename`, `declaredType`, `confirm`,
+`skipDuplicates`. The file must be a ZIP with the xlsx signature and at most 5 MB.
+
+Behaviour:
+
+- The parser (`apps/api/src/lib/xlsx.ts`) is dependency-free and Workers-safe: it reads the ZIP
+  (stored or deflate) and the SpreadsheetML parts with a small DOM-free XML reader. It supports
+  inline strings, shared strings, numbers and formula cached values.
+- The normalizer (`apps/api/src/services/price-book-workbook-import.ts`) maps each row to a
+  candidate item. The `Price Review` sheet is a subset of the catalogue, so rows are deduplicated
+  by SKU (case-insensitive), keeping the row that has a usable price.
+- A row is `valid` (has a price), `review` (blank or zero price, imported as a draft but not
+  sellable), `duplicate` (already in the tenant or repeated in the workbook) or `invalid`
+  (missing SKU, name or unit). Zero and blank prices are never stored as a selling price; a
+  positive workbook price is kept only as `market_reference_price`.
+- Every committed row is `draft` with `selling_price = NULL`, so it cannot be sold until a person
+  reviews and approves the facility's own price.
+- Duplicates are detected against existing tenant rows by `catalog_item_id` and by
+  `source_item_code` (case-insensitive), so a repeated commit imports nothing.
+- The commit is one transaction: all inserts, or none. The audit action is
+  `price_book.workbook_import`.
+
+Response: `mode`, `filename`, `totals` (rows, valid, review, duplicate, invalid, imported,
+skippedDuplicate, skippedInvalid), and for a preview the per-row `preview` array with `status`,
+`issues` and `alreadyInPriceBook`.
+
+Frontend: `FacilityPriceBookPage` has an "Import a price-list workbook" card that uploads the
+file, shows a preview with validation/duplicate/review groups, then confirms and shows the
+summary. It never auto-approves.
+
+### Workbook structure discovered
+
+- POS Catalogue: header on row 3; 777 data rows; 358 with a positive price, 419 blank, none zero.
+  Reference Min/Max are separate guidance columns.
+- Price Review: 419 data rows, all with a blank POS price (the same SKUs needing setup).
+- POS Sales Entry: empty template (not imported).
+- Read Me: notes; 2017 price ranges are advisory only.
+
+### Tests
+
+- `tests/unit/price-book-workbook-import.test.ts` (7) covers the reader (inline strings, numbers,
+  non-zip rejection) and the normalizer (priced/blank/zero rows, missing unit, cross-sheet
+  dedup preferring the priced row, both sheets required).
+- `tests/integration/price-book-workbook-import.test.ts` (9) covers preview-without-write, commit
+  as drafts with no selling price, idempotency on a repeated commit, zero/blank handling,
+  duplicate/invalid reporting, a missing sheet, an invalid file, tenant isolation and the
+  writer-role gate.
+
+### Pre-existing test-DB issues observed (not caused by this change)
+
+- `tests/integration/billing.test.ts` (5 failures) and
+  `tests/integration/catalog-billing-link.test.ts` fail in this shared `medveris_test` database
+  because of a `cancelled` subscription state and an existing `catalog_version` fixture row
+  (`one_current_catalog_version`). They are unrelated to the workbook import (they do not touch
+  the price-book import path) and need a clean/skipped subscription fixture to pass.
 
 ## 9. Known limits
 
-- The workbook import is not yet wired to an API endpoint; this document records the data shape and
-  rules so the import can be built against them.
-- The `v_effective_catalog` view has no `level`, `type`, `active`, `manufacturer` or `*_name` columns.
-  Queries must select the real columns and alias them for the response mapper.
+- The `v_effective_catalog` view has no `level`, `type`, `active`, `manufacturer` or `*_name`
+  columns. Queries must select the real columns and alias them for the response mapper.
+- The import reads the two sheets by name and uses the first header row that contains a SKU
+  column. A workbook with additional sheets or a different header row position needs the header
+  map extended in `price-book-workbook-import.ts`.
 
 ## 10. Deploy
 

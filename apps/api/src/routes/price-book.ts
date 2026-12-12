@@ -19,6 +19,8 @@ import { idempotencyKey, uniqueViolation } from "../lib/idempotency.js";
 import { ConflictError, ForbiddenError, ValidationError } from "../lib/errors.js";
 import { postMovement } from "./inventory.js";
 import type { AppEnv } from "../types.js";
+import { readXlsx } from "../lib/xlsx.js";
+import { normalizeWorkbook } from "../services/price-book-workbook-import.js";
 
 /**
  * A facility's own product and service price book, and the till that sells from it.
@@ -1056,4 +1058,269 @@ priceBookRoutes.post("/price-book/sales/:id/void", async (c) => {
     });
   });
   return c.json({ ok: true });
+});
+
+// ---------------------------------------------------------------------------
+// Workbook price-list import (POS Catalogue + Price Review sheets).
+//
+// The workbook is a master price-list export. Importing it maps reference data
+// into the facility price book. Every imported row is a draft and never carries
+// an approved selling price: the workbook's "POS Unit Price" is stored as a
+// market reference value only when it is present and positive, and a blank or
+// zero value is never treated as a price. A person must still review and
+// approve the facility's own price before the row can be sold.
+// ---------------------------------------------------------------------------
+
+const workbookImportSchema = z.object({
+  dataBase64: z.string().min(1).max(20_000_000),
+  filename: z.string().trim().max(255).optional(),
+  declaredType: z.string().trim().max(100).optional(),
+  /** Preview parses and validates without writing. Commit requires confirm: true. */
+  confirm: z.boolean().optional(),
+  /** When true, rows already present in this tenant are skipped instead of reported as duplicates. */
+  skipDuplicates: z.boolean().optional(),
+});
+
+const MAX_WORKBOOK_BYTES = 5 * 1024 * 1024;
+
+function isZip(bytes: Uint8Array): boolean {
+  // xlsx is a ZIP container: "PK\x03\x04".
+  return bytes.length > 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04;
+}
+
+function decodeBase64Strict(value: string): Uint8Array {
+  const cleaned = value.replace(/\s+/g, "");
+  if (cleaned.length % 4 !== 0) throw new ValidationError("Workbook content is not valid base64");
+  const bin = atob(cleaned);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+interface ExistingLookup {
+  byCatalogItem: Map<string, { id: string }>;
+  bySourceCode: Map<string, { id: string }>;
+  catalogIdBySku: Map<string, string>;
+}
+
+async function loadExistingLookups(tx: Tx, tenantId: string, skus: string[]): Promise<ExistingLookup> {
+  const byCatalogItem = new Map<string, { id: string }>();
+  const bySourceCode = new Map<string, { id: string }>();
+  if (skus.length === 0) return { byCatalogItem, bySourceCode, catalogIdBySku: new Map<string, string>() };
+
+  // Global catalogue items matching the workbook SKUs (the stable identifier).
+  const catalogMatches = await tx<Array<{ id: string; item_code: string }>>`
+    select id, item_code from catalog_item
+     where scope = 'GLOBAL' and item_code = any(${skus})
+  `;
+  const catalogIdBySku = new Map<string, string>();
+  for (const row of catalogMatches) catalogIdBySku.set(row.item_code.toLowerCase(), row.id);
+
+  // Existing facility rows for these catalogue items and source codes.
+  const catalogIds = Array.from(catalogIdBySku.values());
+  // Always query: facility-only rows (no catalogue item) must still be found by
+  // their source code. `any('{}')` is false, so an empty catalogue id list is safe.
+  const existing = await tx<Array<{ id: string; catalog_item_id: string | null; source_item_code: string | null }>>`
+    select id, catalog_item_id, source_item_code
+      from facility_price_book_items
+     where tenant_id = ${tenantId}
+       and (catalog_item_id = any(${catalogIds}) or source_item_code = any(${skus}))
+  `;
+  for (const row of existing) {
+    if (row.catalog_item_id) byCatalogItem.set(row.catalog_item_id, { id: row.id });
+    if (row.source_item_code) bySourceCode.set(row.source_item_code.toLowerCase(), { id: row.id });
+  }
+
+  // Fallback for any SKU the bulk query missed (e.g. different casing), keyed lowercase.
+  for (const sku of skus) {
+    const key = sku.toLowerCase();
+    if (bySourceCode.has(key)) continue;
+    const byCode = await tx<Array<{ id: string; source_item_code: string | null }>>`
+      select id, source_item_code from facility_price_book_items
+       where tenant_id = ${tenantId} and source_item_code = ${sku}
+    `;
+    if (byCode[0]) bySourceCode.set(key, { id: byCode[0].id });
+  }
+
+  return { byCatalogItem, bySourceCode, catalogIdBySku };
+}
+
+priceBookRoutes.post("/price-book/import/workbook", async (c) => {
+  requirePriceBookWriter(c, "facility_prices.create");
+  const auth = c.get("auth")!;
+  const tenantId = auth.activeTenant!.id;
+  const body = await parseJson(c, workbookImportSchema);
+  const mode = body.confirm ? "commit" : "preview";
+
+  const bytes = decodeBase64Strict(body.dataBase64);
+  if (bytes.length === 0) throw new ValidationError("The workbook is empty");
+  if (bytes.length > MAX_WORKBOOK_BYTES) {
+    throw new ValidationError(`The workbook must be at most ${MAX_WORKBOOK_BYTES} bytes`);
+  }
+  if (body.declaredType && body.declaredType !== "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" && !body.filename?.toLowerCase().endsWith(".xlsx")) {
+    throw new ValidationError("The uploaded file must be an .xlsx workbook");
+  }
+  if (!isZip(bytes)) throw new ValidationError("The uploaded file is not a valid .xlsx workbook (missing ZIP signature)");
+
+  let workbook;
+  try {
+    workbook = await readXlsx(bytes);
+  } catch (error) {
+    throw new ValidationError(`The workbook could not be read: ${(error as Error).message}`);
+  }
+
+  const { rows, structuralError } = normalizeWorkbook(workbook.sheets);
+  if (structuralError) throw new ValidationError(structuralError);
+
+  const allSkus = rows.map((row) => row.sku);
+  const result = await withStaffActor(c, async (tx) => {
+    const lookup = await loadExistingLookups(tx, tenantId, allSkus);
+    const { byCatalogItem, bySourceCode, catalogIdBySku } = lookup;
+
+    const classified = rows.map((row) => {
+      const issues = [...row.issues];
+      const skuKey = row.sku.toLowerCase();
+      const existingId =
+        byCatalogItem.get(catalogIdBySku.get(skuKey) ?? "")?.id
+        ?? bySourceCode.get(skuKey)?.id
+        ?? null;
+      if (existingId && !row.issues.some((issue) => issue.code === "duplicate-in-workbook")) {
+        issues.push({
+          code: "duplicate-in-workbook",
+          message: "This item is already in the facility price book",
+          field: "sku",
+        });
+      }
+      // Structural problems (no SKU/name/unit) make a row invalid. A row that
+      // already exists is a duplicate. Otherwise a blank or zero price is a
+      // review item: it is imported as a draft but cannot be sold.
+      const structural = row.sku === "" || row.name.trim() === "" || (row.unit ?? "") === "";
+      const status = row.statusOverride === "duplicate"
+        ? "duplicate"
+        : structural
+          ? "invalid"
+          : existingId
+            ? "duplicate"
+            : row.priceIsBlankOrZero
+              ? "review"
+              : "valid";
+      return { row, existingId, issues, status: status as "valid" | "review" | "duplicate" | "invalid" };
+    });
+
+    type ImportStatus = "valid" | "review" | "duplicate" | "invalid";
+    const counts: Record<ImportStatus, number> = { valid: 0, review: 0, duplicate: 0, invalid: 0 };
+    for (const entry of classified) counts[entry.status] += 1;
+
+    // Only genuinely new rows (valid or review) are written. Duplicates and
+    // invalid rows are never inserted.
+    const toImport = classified.filter(
+      (entry) => entry.status === "valid" || entry.status === "review",
+    );
+
+    if (mode === "preview") {
+      return {
+        mode,
+        filename: body.filename ?? null,
+        totals: {
+          rows: rows.length,
+          valid: counts.valid,
+          review: counts.review,
+          duplicate: counts.duplicate,
+          invalid: counts.invalid,
+          toImport: toImport.length,
+        },
+        preview: classified.map((entry) => ({
+          rowNumber: entry.row.rowNumber,
+          sheet: entry.row.sheet,
+          sku: entry.row.sku,
+          name: entry.row.name,
+          unit: entry.row.unit,
+          sellingPrice: entry.row.sellingPrice,
+          priceIsBlankOrZero: entry.row.priceIsBlankOrZero,
+          referenceMin: entry.row.referenceMin,
+          referenceMax: entry.row.referenceMax,
+          status: entry.status,
+          issues: entry.issues,
+          alreadyInPriceBook: Boolean(entry.existingId),
+        })),
+        note: "Imported rows are drafts with no approved selling price. Review and approve each facility price before sale.",
+      };
+    }
+
+    // Commit: write in a single transaction. Rows with structural errors are
+    // skipped; duplicates are skipped (or reported) and never duplicated.
+    let imported = 0;
+    let skippedDuplicate = 0;
+    let skippedInvalid = 0;
+    const importedSkus: string[] = [];
+
+    for (const entry of toImport) {
+      // toImport already excludes duplicates and invalid rows, so every entry
+      // here is new. Kept as an explicit guard against future refactors.
+      if (entry.status === "duplicate" || entry.status === "invalid") {
+        if (entry.status === "duplicate") skippedDuplicate += 1;
+        else skippedInvalid += 1;
+        continue;
+      }
+      const catalogItemId = catalogIdBySku.get(entry.row.sku.toLowerCase()) ?? null;
+      const sourceScope: "GLOBAL" | "FACILITY" = catalogItemId ? "GLOBAL" : "FACILITY";
+      const marketReference = entry.row.priceIsBlankOrZero ? null : entry.row.sellingPrice;
+      await insertItem(
+        tx,
+        tenantId,
+        auth.user.id,
+        {
+          sku: entry.row.sku,
+          name: entry.row.name,
+          category: entry.row.category ?? "Other Facility Services",
+          dispensingUnit: entry.row.unit ?? undefined,
+          marketReferencePrice: marketReference,
+          sellingPrice: null,
+          trackStock: false,
+          status: "draft",
+          catalogItemId,
+          sourceItemCode: entry.row.sku,
+          sourceScope,
+          effectiveFrom: new Date().toISOString().slice(0, 10),
+        },
+        { sourceScope, catalogItemId, sourceItemCode: entry.row.sku, marketReferencePrice: marketReference },
+      );
+      imported += 1;
+      importedSkus.push(entry.row.sku);
+    }
+
+    await writeAudit(tx, c.get("deps").config, requestAudit(c, "price_book.workbook_import", {
+      resourceType: "PriceBookImport",
+      metadata: {
+        mode: "commit",
+        filename: body.filename ?? null,
+        rows: rows.length,
+        imported,
+        skippedDuplicate,
+        skippedInvalid,
+        reviewRows: counts.review,
+        invalidRows: counts.invalid,
+        duplicateRows: counts.duplicate,
+      },
+    }));
+
+    return {
+      mode,
+      filename: body.filename ?? null,
+      totals: {
+        rows: rows.length,
+        valid: counts.valid,
+        review: counts.review,
+        duplicate: counts.duplicate,
+        invalid: counts.invalid,
+        imported,
+        skippedDuplicate,
+        skippedInvalid,
+      },
+      importedSkus: importedSkus.slice(0, 100),
+      note: "Imported rows are drafts with no approved selling price. Review and approve each facility price before sale.",
+    };
+  });
+
+  return c.json(result, 200);
 });

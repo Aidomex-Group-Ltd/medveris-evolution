@@ -156,6 +156,7 @@ export const BILLING_ACTIONS: readonly MatrixEntry[] = [
       "POST /price-book/prices",
       "POST /price-book/categories",
       "POST /price-book/import",
+      "POST /price-book/import/workbook",
     ],
     enforcement: "session-permission",
     tenantBound: true,
