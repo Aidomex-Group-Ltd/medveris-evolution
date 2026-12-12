@@ -104,6 +104,8 @@ describe("catalogue billing link", () => {
         insert into patients (id, public_id, given_name, family_name, date_of_birth, sex, created_tenant_id)
         values (${patientId}, ${crypto.randomUUID()}, 'Billing', 'Link', ${new Date('1990-01-01')}, 'unknown', ${facilityA})
       `;
+      // Encounters require the patient in the facility's registry (migration 204).
+      await tx`insert into tenant_patient_links (id, tenant_id, patient_id) values (${crypto.randomUUID()}, ${facilityA}, ${patientId})`;
       await tx`
         insert into encounters (id, tenant_id, patient_id, state, reason, opened_at, created_by)
         values (${encounterId}, ${facilityA}, ${patientId}, 'in-progress', 'synthetic billing link test', now(), ${adminA})
@@ -152,6 +154,8 @@ describe("catalogue billing link", () => {
         insert into patients (id, public_id, given_name, family_name, date_of_birth, sex, created_tenant_id)
         values (${patientId}, ${crypto.randomUUID()}, 'Billing', 'Inv', ${new Date('1990-01-01')}, 'unknown', ${facilityA})
       `;
+      // Encounters require the patient in the facility's registry (migration 204).
+      await tx`insert into tenant_patient_links (id, tenant_id, patient_id) values (${crypto.randomUUID()}, ${facilityA}, ${patientId})`;
       await tx`
         insert into encounters (id, tenant_id, patient_id, state, reason, opened_at, created_by)
         values (${encounterId}, ${facilityA}, ${patientId}, 'in-progress', 'synthetic billing link test', now(), ${adminA})

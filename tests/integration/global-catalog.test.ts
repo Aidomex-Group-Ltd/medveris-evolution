@@ -326,6 +326,8 @@ describe("global default catalog (MVR-UG-2026.11.0)", () => {
           insert into patients (id, public_id, given_name, family_name, date_of_birth, sex, created_tenant_id)
           values (${patientId}, ${crypto.randomUUID()}, 'Free', 'Global', ${new Date('1990-01-01')}, 'unknown', ${tenantId})
         `;
+        // Encounters require the patient in the facility's registry (migration 204).
+        await tx`insert into tenant_patient_links (id, tenant_id, patient_id) values (${crypto.randomUUID()}, ${tenantId}, ${patientId})`;
         await tx`
           insert into encounters (id, tenant_id, patient_id, state, reason, opened_at, created_by)
           values (${encounterId}, ${tenantId}, ${patientId}, 'in-progress', 'synthetic catalog test', now(), ${userId})
@@ -467,6 +469,8 @@ describe("global default catalog (MVR-UG-2026.11.0)", () => {
         insert into patients (id, public_id, given_name, family_name, date_of_birth, sex, created_tenant_id)
         values (${patientId}, ${crypto.randomUUID()}, 'Free', 'Bill', ${new Date('1990-01-01')}, 'unknown', ${tenantNewA})
       `;
+      // Encounters require the patient in the facility's registry (migration 204).
+      await tx`insert into tenant_patient_links (id, tenant_id, patient_id) values (${crypto.randomUUID()}, ${tenantNewA}, ${patientId})`;
       await tx`
         insert into encounters (id, tenant_id, patient_id, state, reason, department_id, unit_id, opened_at, created_by)
         values (${encounterId}, ${tenantNewA}, ${patientId}, 'in-progress', 'synthetic bill test', null, null, now(), ${admin})

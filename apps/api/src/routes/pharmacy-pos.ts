@@ -13,6 +13,7 @@ import { requireStaff, withStaffActor } from "../auth/middleware.js";
 import { requestActor, requestAudit, requireRows } from "../lib/actor.js";
 import { ensureMatch, parseJson } from "../lib/http.js";
 import { writeAudit, writeOutbox } from "../lib/audit.js";
+import { writeJourneyEvent } from "../lib/journey-events.js";
 import { idempotencyKey, uniqueViolation } from "../lib/idempotency.js";
 import { AppError, ConflictError, ForbiddenError, ValidationError } from "../lib/errors.js";
 import { allergyConflicts, canonicalPaymentMethod, dispensingDecision, roundToCurrency, validateAllergyOverride, type AllergyConflict } from "@medveris/domain";
@@ -431,6 +432,10 @@ pharmacyPosRoutes.post("/pharmacy/prescriptions", async (c) => {
         metadata: { reference: body.reference, items: body.items.length, encounterId: body.encounterId ?? null },
       }));
       await writeOutbox(tx, { tenantId: auth.activeTenant!.id, eventType: "pharmacy.prescription.issued", aggregateId: id, payload: { patientId: body.patientId } });
+      await writeJourneyEvent(tx, {
+        tenantId: auth.activeTenant!.id, event: "prescription.created", aggregateId: id,
+        payload: { prescriptionId: id, patientId: body.patientId, encounterId: body.encounterId ?? null, source: "pharmacy-prescription" },
+      });
     });
   } catch (error) {
     if (uniqueViolation(error) === "pharmacy_prescriptions_tenant_id_reference_key") {

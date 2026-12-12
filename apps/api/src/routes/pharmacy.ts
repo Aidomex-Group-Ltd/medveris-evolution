@@ -13,6 +13,7 @@ import { requireStaff, withStaffActor } from "../auth/middleware.js";
 import { requestActor, requestAudit, requireRows } from "../lib/actor.js";
 import { parseJson } from "../lib/http.js";
 import { writeAudit, writeOutbox } from "../lib/audit.js";
+import { writeJourneyEvent } from "../lib/journey-events.js";
 import { idempotencyKey, uniqueViolation } from "../lib/idempotency.js";
 import { ConflictError, ForbiddenError, ValidationError } from "../lib/errors.js";
 import { facilityDispensingPolicy } from "../lib/facility-policy.js";
@@ -111,6 +112,10 @@ pharmacyRoutes.post("/medication-orders", async (c) => {
       subjectPatientId: body.patientId, resourceType: "MedicationOrder", resourceId: id,
       metadata: { medicineId: body.medicineId, status: "pending-review" },
     }));
+    await writeJourneyEvent(tx, {
+      tenantId: auth.activeTenant!.id, event: "prescription.created", aggregateId: id,
+      payload: { prescriptionId: id, patientId: body.patientId, encounterId: body.encounterId, source: "medication-order" },
+    });
     if (allergy.overrideReason) {
       await writeAudit(tx, c.get("deps").config, requestAudit(c, "medication.order.allergy_override", {
         subjectPatientId: body.patientId, resourceType: "MedicationOrder", resourceId: id,
@@ -280,6 +285,10 @@ pharmacyRoutes.post("/dispenses", async (c) => {
         metadata: { orderId: body.orderId, lotId: body.lotId, quantity: body.quantity },
       }));
       await writeOutbox(tx, { tenantId: auth.activeTenant!.id, eventType: "medication.dispensed", aggregateId: dispenseId, payload: { orderId: body.orderId } });
+      await writeJourneyEvent(tx, {
+        tenantId: auth.activeTenant!.id, event: "prescription.dispensed", aggregateId: dispenseId,
+        payload: { dispenseId, prescriptionId: body.orderId, patientId: String(order.patientId), source: "dispense" },
+      });
       if (isClinicalRegisterDispenseActor(auth.activeTenant!.roles)) {
         const [medicine] = await tx`select name, strength from medicines where id = ${order.medicineId} and tenant_id = ${auth.activeTenant!.id}`;
         const label = medicine ? [medicine.name, medicine.strength].filter(Boolean).join(" ") : "a medicine";

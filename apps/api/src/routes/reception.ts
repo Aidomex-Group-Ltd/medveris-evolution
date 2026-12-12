@@ -18,10 +18,11 @@ import type { ActorContext } from "@medveris/authz";
 import { sha256Hex } from "@medveris/auth";
 import type { Tx } from "@medveris/db";
 import { isClinicalRegisterDispenseActor, notifyActivity } from "../lib/activity-notifications.js";
-import { canTransitionAppointment, canTransitionEncounter, computeBmi, implausibleVital, localMedicalRecordNumber, randomPatientPublicId, suggestPriority, triagePriorityRank, type AppointmentStatus, type EncounterState } from "@medveris/domain";
+import { canTransitionAppointment, canTransitionEncounter, computeBmi, encounterTransitionJourneyEvents, implausibleVital, localMedicalRecordNumber, randomPatientPublicId, suggestPriority, triagePriorityRank, type AppointmentStatus, type EncounterState } from "@medveris/domain";
 import { requireStaff, withStaffActor } from "../auth/middleware.js";
 import { auditMeta, ensureMatch, parseJson, parseQuery, requestMeta } from "../lib/http.js";
 import { writeAudit, writeOutbox } from "../lib/audit.js";
+import { writeJourneyEvent } from "../lib/journey-events.js";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../lib/errors.js";
 import { enforceRateLimit } from "../lib/rate-limit.js";
 import { idempotencyKey, retryOnUniqueViolation, uniqueViolation } from "../lib/idempotency.js";
@@ -135,6 +136,10 @@ receptionRoutes.post("/reception/patients", async (c) => {
         duplicateOverride: duplicates.length > 0 && body.confirmDuplicate,
         ...(body.duplicateReason ? { duplicateReason: body.duplicateReason } : {}),
       },
+    });
+    await writeJourneyEvent(tx, {
+      tenantId: auth.activeTenant!.id, event: "patient.registered", aggregateId: patientId,
+      payload: { patientId, source: "reception" },
     });
     if (isClinicalRegisterDispenseActor(auth.activeTenant!.roles)) {
       await notifyActivity(tx, {
@@ -700,6 +705,11 @@ receptionRoutes.post("/encounters", async (c) => {
         aggregateVersion: 1,
         payload: { encounterId: id, patientId: body.patientId },
       });
+      // The encounter opens as `arrived`: creating it is the check-in.
+      await writeJourneyEvent(tx, {
+        tenantId, event: "encounter.checked_in", aggregateId: id, aggregateVersion: 1,
+        payload: { encounterId: id, patientId: body.patientId, state: "arrived", source: body.appointmentId ? "appointment" : body.queueEntryId ? "queue" : "reception" },
+      });
     });
   } catch (error) {
     // Concurrent duplicates pass the checks above together; the unique indexes decide which one wins.
@@ -847,6 +857,12 @@ receptionRoutes.post("/encounters/:id/transitions", async (c) => {
       aggregateVersion: Number(current[0].version) + 1,
       payload: { from, to: body.state },
     });
+    for (const event of encounterTransitionJourneyEvents(from, body.state)) {
+      await writeJourneyEvent(tx, {
+        tenantId: auth.activeTenant!.id, event, aggregateId: id, aggregateVersion: Number(current[0].version) + 1,
+        payload: { encounterId: id, patientId: String(current[0].patientId), state: body.state, source: "encounter-transition" },
+      });
+    }
     return { id, state: body.state, version: Number(current[0].version) + 1 };
   });
   return c.json({ ok: true, encounter: result });
@@ -938,6 +954,10 @@ receptionRoutes.post("/encounters/:id/triage", async (c) => {
       aggregateId: id,
       aggregateVersion: Number(encounters[0].version) + 1,
       payload: { encounterId: id, urgency: body.urgency },
+    });
+    await writeJourneyEvent(tx, {
+      tenantId: auth.activeTenant!.id, event: "triage.completed", aggregateId: id, aggregateVersion: Number(encounters[0].version) + 1,
+      payload: { encounterId: id, patientId: String(encounters[0].patientId), state: "triaged", source: "triage" },
     });
   });
   return c.json({ ok: true, triage: { urgency: body.urgency, bmi, suggestion, underTriaged } });

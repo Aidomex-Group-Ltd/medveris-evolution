@@ -25,6 +25,7 @@ import { requireStaff, withStaffActor } from "../auth/middleware.js";
 import { requestActor, requestAudit, requireRows } from "../lib/actor.js";
 import { ensureMatch, parseJson } from "../lib/http.js";
 import { writeAudit, writeOutbox } from "../lib/audit.js";
+import { writeJourneyEvent } from "../lib/journey-events.js";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../lib/errors.js";
 import type { AppEnv } from "../types.js";
 import { closeStayPeriod, requireWardTier, syncStayPeriod } from "../services/accommodation.js";
@@ -488,7 +489,17 @@ inpatientRoutes.post("/admissions/:id/transition", async (c) => {
       await tx`update beds set status = 'cleaning', version = version + 1, updated_at = now() where id = ${bed.bedId}`;
     }
     if (["discharged", "transferred-out", "cancelled"].includes(body.status)) {
-      await tx`update encounters set state = 'completed', closed_at = ${now}, version = version + 1, updated_at = now() where id = ${admission.encounterId} and state not in ('completed','cancelled','entered-in-error')`;
+      const closed = await tx`
+        update encounters set state = 'completed', closed_at = ${now}, version = version + 1, updated_at = now()
+         where id = ${admission.encounterId} and state not in ('completed','cancelled','entered-in-error')
+        returning version
+      `;
+      if (closed[0]) {
+        await writeJourneyEvent(tx, {
+          tenantId: auth.activeTenant!.id, event: "encounter.discharged", aggregateId: String(admission.encounterId), aggregateVersion: Number(closed[0].version),
+          payload: { encounterId: String(admission.encounterId), patientId: String(admission.patientId), state: "completed", source: `admission-${body.status}` },
+        });
+      }
     }
     await writeAudit(tx, c.get("deps").config, requestAudit(c, `admission.${body.status}`, {
       subjectPatientId: String(admission.patientId), resourceType: "Admission", resourceId: id,

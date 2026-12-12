@@ -37,6 +37,7 @@ import {
 import { requireStaff, withStaffActor } from "../auth/middleware.js";
 import { requestActor, requestAudit, requireRows } from "../lib/actor.js";
 import { writeAudit, writeOutbox } from "../lib/audit.js";
+import { writeJourneyEvent } from "../lib/journey-events.js";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../lib/errors.js";
 import { ensureMatch, parseJson, parseQuery } from "../lib/http.js";
 import { uniqueViolation } from "../lib/idempotency.js";
@@ -452,6 +453,12 @@ radiologyRoutes.post("/radiology/reports/:id/sign", async (c) => {
       metadata: { signedVersion, contentHash: hash, urgency: report.urgency, attested: true },
     }));
     await writeOutbox(tx, { tenantId, eventType: `radiology.report.${body.kind}`, aggregateId: id, aggregateVersion: signedVersion, payload: { urgency: report.urgency } });
+    if (body.kind === "final") {
+      await writeJourneyEvent(tx, {
+        tenantId, event: "radiology.report.verified", aggregateId: id, aggregateVersion: signedVersion,
+        payload: { reportId: id, orderId: String(report.orderId), patientId: String(report.patientId), source: "radiologist-sign" },
+      });
+    }
     return { signedVersion, contentHash: hash };
   });
   return c.json({ ok: true, ...result });

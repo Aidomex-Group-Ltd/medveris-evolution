@@ -7,6 +7,7 @@ import { writeAudit, writeOutbox } from "../lib/audit.js";
 import { createTerminology, LOINC_SYSTEM, UCUM_SYSTEM, type TerminologyAdapter } from "../terminology/index.js";
 import { FIELD_VALUE_SETS as LOCAL_REFERENCE_FIELD_VALUE_SETS } from "../terminology/local-reference.js";
 import { FIELD_VALUE_SETS as SYNTHETIC_FIELD_VALUE_SETS } from "../terminology/synthetic.js";
+import { writeJourneyEvent } from "../lib/journey-events.js";
 
 export function terminology(c: Context<AppEnv>): TerminologyAdapter {
   return createTerminology(c.get("deps").config);
@@ -189,6 +190,15 @@ export async function completeTriage(
     aggregateId: input.encounterId,
     aggregateVersion: 1,
     payload: { encounterId: input.encounterId, urgency, observationCount: observationIds.length },
+  });
+  // Completing triage hands the patient to the clinician: the encounter is now in progress.
+  await writeJourneyEvent(tx, {
+    tenantId: input.tenantId, event: "triage.completed", aggregateId: input.encounterId, occurrence: id,
+    payload: { encounterId: input.encounterId, patientId: input.patientId, state: "in-progress", source: "triage-complete" },
+  });
+  await writeJourneyEvent(tx, {
+    tenantId: input.tenantId, event: "consultation.started", aggregateId: input.encounterId, occurrence: id,
+    payload: { encounterId: input.encounterId, patientId: input.patientId, state: "in-progress", source: "triage-complete" },
   });
   return { triageId: id, encounterVersion: 1 };
 }

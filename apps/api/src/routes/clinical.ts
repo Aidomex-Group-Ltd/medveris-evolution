@@ -30,6 +30,7 @@ import { insertAllergy, insertObservation, validateClinicalCoding } from "../ser
 import { loadStaffAccessActor } from "../services/access.js";
 import { isIntegrationOperational } from "../integrations/registry.js";
 import type { AppEnv } from "../types.js";
+import { writeJourneyEvent } from "../lib/journey-events.js";
 
 export const clinicalRoutes = new Hono<AppEnv>();
 
@@ -165,6 +166,10 @@ clinicalRoutes.post("/encounters/:id/entries", async (c) => {
     if (String(encounter.state) === "triaged") {
       await tx`update encounters set state = 'in-progress', version = version + 1, clinician_user_id = coalesce(clinician_user_id, ${auth.user.id}), updated_at = now() where id = ${encounterId}`;
       await tx`update queue_entries set status = 'with-clinician', updated_at = now() where encounter_id = ${encounterId} and status not in ('completed','cancelled')`;
+      await writeJourneyEvent(tx, {
+        tenantId: auth.activeTenant!.id, event: "consultation.started", aggregateId: encounterId, aggregateVersion: Number(encounter.version) + 1,
+        payload: { encounterId, patientId: String(encounter.patientId), state: "in-progress", source: "clinical-note" },
+      });
     }
     await tx`
       insert into clinical_entries (id, tenant_id, patient_id, encounter_id, current_version, status, created_by)
@@ -188,11 +193,8 @@ clinicalRoutes.post("/encounters/:id/entries", async (c) => {
             values (${crypto.randomUUID()}, ${auth.activeTenant!.id}, ${encounter.patientId}, ${encounterId}, ${entryId},
               ${bmiResult.bmi}, ${bmiResult.riskLevel}, ${effectiveWeightKg}, ${effectiveHeightM}, ${auth.user.id}, now())
           `;
-          await logEvent("info", "bmi.screened", {
-            patientId: String(encounter.patientId),
-            bmi: bmiResult.bmi,
-            riskLevel: bmiResult.riskLevel,
-          });
+          // Operational signal only: the BMI value and the patient stay in the clinical record, not the log.
+          await logEvent("info", "bmi.screened", { entryId, riskLevel: bmiResult.riskLevel });
         }
       }
     }

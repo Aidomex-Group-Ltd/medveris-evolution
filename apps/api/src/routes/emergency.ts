@@ -7,12 +7,13 @@ import {
   uuidSchema,
 } from "@medveris/contracts";
 import { assertEmergencyAccess } from "@medveris/authz";
-import { canTransitionEncounter, localMedicalRecordNumber, randomPatientPublicId, type EncounterState } from "@medveris/domain";
+import { canTransitionEncounter, encounterTransitionJourneyEvents, localMedicalRecordNumber, randomPatientPublicId, type EncounterState } from "@medveris/domain";
 import type { Tx } from "@medveris/db";
 import { requireStaff, withStaffActor } from "../auth/middleware.js";
 import { requestActor, requestAudit, requireRows } from "../lib/actor.js";
 import { ensureMatch, parseJson } from "../lib/http.js";
 import { writeAudit, writeOutbox } from "../lib/audit.js";
+import { writeJourneyEvent } from "../lib/journey-events.js";
 import { ConflictError, ValidationError } from "../lib/errors.js";
 import { retryOnUniqueViolation } from "../lib/idempotency.js";
 import { insertObservation } from "../services/clinical.js";
@@ -145,6 +146,10 @@ emergencyRoutes.post("/emergency/cases", async (c) => {
     await writeOutbox(tx, {
       tenantId: auth.activeTenant!.id, eventType: "emergency.case.created", aggregateId: caseId,
       payload: { encounterId, patientId, patientNumber, arrivalMode: body.arrivalMode, temporaryIdentity },
+    });
+    await writeJourneyEvent(tx, {
+      tenantId: auth.activeTenant!.id, event: "encounter.checked_in", aggregateId: encounterId, aggregateVersion: 1,
+      payload: { encounterId, patientId, state: "arrived", source: "emergency" },
     });
     return { id: caseId, encounterId, patientId, publicId, patientNumber, temporaryIdentity };
   }), (constraint) =>
@@ -294,6 +299,12 @@ emergencyRoutes.post("/emergency/cases/:id/disposition", async (c) => {
       tenantId: auth.activeTenant!.id, eventType: "emergency.case.dispositioned", aggregateId: id,
       aggregateVersion: nextVersion, payload: { disposition: body.disposition, encounterState: nextState },
     });
+    for (const event of encounterTransitionJourneyEvents(from, nextState)) {
+      await writeJourneyEvent(tx, {
+        tenantId: auth.activeTenant!.id, event, aggregateId: String(record.encounterId), aggregateVersion: nextVersion,
+        payload: { encounterId: String(record.encounterId), patientId: String(record.patientId), state: nextState, source: "emergency-disposition" },
+      });
+    }
     return { disposition: body.disposition, encounterState: nextState, encounterVersion: nextVersion };
   });
   return c.json({ ok: true, case: result });
