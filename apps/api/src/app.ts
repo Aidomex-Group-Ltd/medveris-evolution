@@ -47,6 +47,7 @@ import { inventoryRoutes } from "./routes/inventory.js";
 import { directoryRoutes } from "./routes/directory.js";
 import { promotionRoutes } from "./routes/promotions.js";
 import { globalCatalogueRoutes } from "./routes/global-catalogue.js";
+import { priceBookRoutes } from "./routes/price-book.js";
 import { facilityExperienceRoutes } from "./routes/facility-experience.js";
 import { facilityLicenceRoutes } from "./routes/facility-licences.js";
 import { globalMedicinesRoutes } from "./routes/global-medicines.js";
@@ -247,6 +248,7 @@ export function createApp(deps: AppBaseDeps): Hono<AppEnv> {
   app.route("/api/v1", integrationRoutes);
   app.route("/api/v1", globalMedicinesRoutes);
   app.route("/api/v1", globalCatalogueRoutes);
+  app.route("/api/v1", priceBookRoutes);
   app.route("/api/v1", facilityExperienceRoutes);
   app.route("/api/v1", facilityLicenceRoutes);
   app.route("/api/v1", radiologyRoutes);

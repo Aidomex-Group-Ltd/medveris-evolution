@@ -12,6 +12,7 @@ export const PERMISSIONS = [
   "patient.proxy.approve",
   "patient.register",
   "patient.lookup.exact",
+  "patient.registry.search",
   "patient.merge.approve",
   "patient.merge.request",
 
@@ -599,6 +600,7 @@ const diagnosticsGapCore: Permission[] = [
 
 const clinicalCore: Permission[] = [
   ...inventoryRead,
+  "patient.registry.search",
   "clinical.worklist.read_assigned",
   "clinical.record.read_authorized",
   "clinical.note.create",
@@ -618,6 +620,7 @@ const nursingCore: Permission[] = [
   ...inventoryRead,
   "inventory.stock.receive",
   "inventory.stock.issue",
+  "patient.registry.search",
   "clinical.worklist.read_assigned",
   "clinical.record.read_authorized",
   "clinical.note.create",
@@ -635,6 +638,7 @@ const nursingCore: Permission[] = [
 
 const diagnosticCore: Permission[] = [
   ...inventoryRead,
+  "patient.registry.search",
   "clinical.record.read_authorized",
   "diagnostic.report.create",
   "clinical.worklist.read_assigned",
@@ -826,6 +830,7 @@ const adminCore: Permission[] = [
   "organization.staff.read",
   "organization.summary.read",
   "organization.unit.read",
+  "patient.registry.search",
   "patient.entry.manage",
   "patient.entry.read",
   "patient.resource.manage",
@@ -891,6 +896,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   receptionist: [
     "patient.register",
     "patient.lookup.exact",
+    "patient.registry.search",
     "content.read",
     "dashboard.operations.read",
     "patient.entry.manage",
@@ -1012,6 +1018,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "inventory.recall.manage",
     "inventory.procurement.manage",
     "clinical.record.read_authorized",
+    "patient.registry.search",
     "medication.dispense",
     "content.read",
     "dashboard.operations.read",
@@ -1022,7 +1029,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "pharmacy.resource.manage",
     "pharmacy.resource.read",
   ],
-  theatre: [...inventoryRead, "inventory.stock.issue", "clinical.worklist.read_assigned", "ward.assignment.read", "content.read", "dashboard.operations.read"],
+  theatre: [...inventoryRead, "patient.registry.search", "inventory.stock.issue", "clinical.worklist.read_assigned", "ward.assignment.read", "content.read", "dashboard.operations.read"],
   laboratory: [...diagnosticCore, ...diagnosticsGapCore, "diagnostic.report.sign", "diagnostic.report.correct"],
   lab_validator: [...diagnosticCore, ...diagnosticsGapCore, "diagnostic.result.validate"],
   radiology: [...diagnosticCore, "radiology.study.register", "radiology.report.draft", "radiology.images.view",
@@ -1144,6 +1151,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   ],
   records: [
     ...inventoryRead,
+    "patient.registry.search",
     "patient.proxy.approve",
     "onboarding.catalogue.read",
     "onboarding.self.read",
@@ -1182,6 +1190,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   ],
   finance: [
     ...inventoryRead,
+    "patient.registry.search",
     "finance.dashboard.read",
     "finance.payment.record",
     "directory.read",
@@ -1263,8 +1272,8 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   // Read-only and billing roles never receive a catalogue or price mutation permission; the
   // price-list write path stays closed to them by role check as well as by permission.
   facility_view_only: [...inventoryRead, "onboarding.catalogue.read", "content.read", "dashboard.operations.read"],
-  facility_finance_manager: [...inventoryRead, "audit.read", "onboarding.catalogue.read", "content.read", "dashboard.administration.read"],
-  billing_officer: [...inventoryRead, "onboarding.catalogue.read", "content.read", "dashboard.operations.read"],
+  facility_finance_manager: [...inventoryRead, "patient.registry.search", "audit.read", "onboarding.catalogue.read", "content.read", "dashboard.administration.read"],
+  billing_officer: [...inventoryRead, "patient.registry.search", "onboarding.catalogue.read", "content.read", "dashboard.operations.read"],
   credential_reviewer: ["credential.review", "content.read", "dashboard.administration.read",
     "credential.content.read",
     "credential.facility.queue.read",
