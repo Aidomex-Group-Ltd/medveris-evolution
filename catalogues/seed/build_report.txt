@@ -120,3 +120,36 @@ duplicate dropped: LSP Molecular, COBAS AMPLIPREP Flapless SPU 12 racks x 24 |  
 duplicate dropped: LSP Molecular, Cobas Ampliprep S tubes (input) 12 racks x 24 |  | Piece (page 104; kept page 104)
 duplicate dropped: LSP Molecular, Cobas TaqMan K Tubes 12 x 96 |  | Piece (page 104; kept page 104)
 duplicate dropped: LSP UBTS - Galileo TPHA Combo Kit 100 Test Immocor Automation |  | Test (page 110; kept page 109)
+tariff matched: PHM-005 Acyclovir tabs 200mg -> PHM Acyclovir 200 mg
+tariff matched: PHM-007 Albendazole tabs 400mg -> PHM Albendazole 400 mg
+tariff matched: PHM-009 Amitriptyline 25mg -> PHM Amitriptyline 25 mg
+tariff matched: PHM-014 Ampicillin 500mg inj -> PHM Ampicillin 500 mg
+tariff matched: PHM-048 Bisacodyl tabs 5mg -> PHM Bisacodyl 5 mg
+tariff matched: PHM-051 Chloramphenicol caps 250mg -> PHM Chloramphenicol 250 mg
+tariff matched: PHM-064 Cloxacillin caps 250mg -> PHM Cloxacillin 250 mg
+tariff matched: PHM-073 Calcium lactate 300mg -> PHM Calcium lactate 300 mg
+tariff matched: PHM-077 Carvedilol 6.25mg -> PHM Carvedilol 6.25 mg
+tariff matched: PHM-080 Cefalexin caps 250mg -> PHM Cefalexin 250 mg
+tariff matched: PHM-083 Cefixime caps 200mg -> PHM Cefixime 200 mg
+tariff matched: PHM-084 Cefixime tabs 200mg -> PHM Cefixime 200 mg
+tariff matched: PHM-086 Cetirizine tabs 10mg -> PHM Cetirizine 10 mg
+tariff matched: PHM-088 Chloramphenicol inj 1g -> PHM Chloramphenicol 1 g
+tariff matched: PHM-103 Doxycycline caps 100mg -> PHM Doxycycline 100 mg
+tariff matched: PHM-120 Ferrous sulphate tabs 200mg -> PHM Ferrous sulphate 200 mg
+tariff matched: PHM-122 Folic acid tabs 5mg -> PHM Folic acid 5 mg
+tariff matched: PHM-124 Furosemide 40mg tabs -> PHM Furosemide 40 mg
+tariff matched: PHM-143 Ibuprofen tabs 200mg -> PHM Ibuprofen 200 mg
+tariff matched: PHM-164 Loperamide 2mg caps -> PHM Loperamide 2mg
+tariff matched: PHM-174 Mebendazole 100mg tabs -> PHM Mebendazole 100 mg
+tariff matched: PHM-175 Mefenamic acid 500mg -> PHM Mefenamic acid 500 mg
+tariff matched: PHM-195 Nitrofurantoin tabs 100mg -> PHM Nitrofurantoin 100 mg
+tariff matched: PHM-203 Omeprazole 20mg tabs -> PHM Omeprazole 20 mg
+tariff matched: PHM-229 Prednisolone tabs 5mg -> PHM Prednisolone 5 mg
+tariff matched: PHM-249 Salbutamol tabs 4mg -> PHM Salbutamol 4mg
+tariff matched: PHM-252 Tinidazole tabs 500mg -> PHM Tinidazole 500 mg
+tariff matched: PHM-269 Zinc sulphate tabs 20mg -> PHM Zinc sulphate 20 mg
+tariff matched: LAB-019 Stool analysis -> LAB Stool analysis
+tariff matched: LAB-024 Lipid profile -> LAB Lipid profile
+tariff matched: LAB-026 Amylase -> LAB Amylase
+tariff matched: LAB-028 Rheumatoid factor -> LAB Rheumatoid factor
+tariff: 328 new items, 31 existing items priced, 1 matches kept their existing price

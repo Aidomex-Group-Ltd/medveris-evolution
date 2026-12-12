@@ -33,10 +33,10 @@ PHM-0031,MEDICINE,Pharmaceuticals,Anaesthetics,Preoperative And Peri-Operative M
 PHM-0032,MEDICINE,Pharmaceuticals,Anaesthetics,Preoperative And Peri-Operative Medication,Remifentanil,Powder for injection,1 mg,Powder for injection,National Referral,V,0,,,Verify Price,true,EMHSLU 2023,page 28
 PHM-0033,MEDICINE,Pharmaceuticals,Medicines For Pain And Palliative Care,Non-Opioids And Non-Steroidal Anti-Inflammatory Drugs (Nsaids),Diclofenac,Tablet,50 mg,Tablet,HC IV,E,0,,,Verify Price,true,EMHSLU 2023,page 29
 PHM-0034,MEDICINE,Pharmaceuticals,Medicines For Pain And Palliative Care,Non-Opioids And Non-Steroidal Anti-Inflammatory Drugs (Nsaids),Diclofenac,Injection,25 mg/ml,Injection,HC IV,V,0,,,Verify Price,true,EMHSLU 2023,page 29
-PHM-0035,MEDICINE,Pharmaceuticals,Medicines For Pain And Palliative Care,Non-Opioids And Non-Steroidal Anti-Inflammatory Drugs (Nsaids),Ibuprofen,Tablet,200 mg,Tablet,HC III,E,0,,,Verify Price,true,EMHSLU 2023,page 29
+PHM-0035,MEDICINE,Pharmaceuticals,Medicines For Pain And Palliative Care,Non-Opioids And Non-Steroidal Anti-Inflammatory Drugs (Nsaids),Ibuprofen,Tablet,200 mg,Tablet,HC III,E,5000,,,Active,false,EMHSLU 2023; price: Reference facility tariff 2026,page 29; tariff PHM-143
 PHM-0036,MEDICINE,Pharmaceuticals,Medicines For Pain And Palliative Care,Non-Opioids And Non-Steroidal Anti-Inflammatory Drugs (Nsaids),Paracetamol,Tablet,500 mg,Tablet,HC I,E,0,,,Verify Price,true,EMHSLU 2023,page 29
 PHM-0037,MEDICINE,Pharmaceuticals,Medicines For Pain And Palliative Care,Non-Opioids And Non-Steroidal Anti-Inflammatory Drugs (Nsaids),Paracetamol,Suppository,125 mg,Suppository,HC II,E,0,,,Verify Price,true,EMHSLU 2023,page 29
-PHM-0038,MEDICINE,Pharmaceuticals,Medicines For Pain And Palliative Care,Non-Opioids And Non-Steroidal Anti-Inflammatory Drugs (Nsaids),Mefenamic acid,Tablet,500 mg,Tablet,General Hospital,N,0,,,Verify Price,true,EMHSLU 2023,page 29
+PHM-0038,MEDICINE,Pharmaceuticals,Medicines For Pain And Palliative Care,Non-Opioids And Non-Steroidal Anti-Inflammatory Drugs (Nsaids),Mefenamic acid,Tablet,500 mg,Tablet,General Hospital,N,3000,,,Active,false,EMHSLU 2023; price: Reference facility tariff 2026,page 29; tariff PHM-175
 PHM-0039,MEDICINE,Pharmaceuticals,Medicines For Pain And Palliative Care,Opioid Analgesics,Codeine,Tablet,30 mg,Tablet,HC IV,E,0,,,Verify Price,true,EMHSLU 2023,page 29
 PHM-0040,MEDICINE,Pharmaceuticals,Medicines For Pain And Palliative Care,Opioid Analgesics,Morphine,Oral solution,10 mg/5ml,Oral solution,HC III,E,0,,,Verify Price,true,EMHSLU 2023,page 29
 PHM-0041,MEDICINE,Pharmaceuticals,Medicines For Pain And Palliative Care,Opioid Analgesics,Morphine (concentrated),Oral solution,20 mg/ml,Oral solution,National Referral,V,0,,,Verify Price,true,EMHSLU 2023,page 29
@@ -46,9 +46,9 @@ PHM-0044,MEDICINE,Pharmaceuticals,Medicines For Pain And Palliative Care,Opioid 
 PHM-0045,MEDICINE,Pharmaceuticals,Medicines For Pain And Palliative Care,Opioid Analgesics,Tramadol,Injection,50 mg/ml,Injection,Regional Referral,N,0,,,Verify Price,true,EMHSLU 2023,page 29
 PHM-0046,MEDICINE,Pharmaceuticals,Medicines For Pain And Palliative Care,Opioid Analgesics,Morphine,Oral Solution,5mg/5mls,Oral Solution,HC III,E,0,,,Verify Price,true,EMHSLU 2023,page 29
 PHM-0047,MEDICINE,Pharmaceuticals,Medicines For Pain And Palliative Care,Opioid Analgesics,Morphine,Oral Solution,50mg/5mls,Oral Solution,General Hospital,E,0,,,Verify Price,true,EMHSLU 2023,page 29
-PHM-0048,MEDICINE,Pharmaceuticals,Medicines For Pain And Palliative Care,Medicines For Other Common Symptoms In Palliative Care,Acyclovir,Tablet,200 mg,Tablet,HC IV,E,0,,,Verify Price,true,EMHSLU 2023,page 29
-PHM-0049,MEDICINE,Pharmaceuticals,Medicines For Pain And Palliative Care,Medicines For Other Common Symptoms In Palliative Care,Amitriptyline,Tablet,25 mg,Tablet,HC III,V,0,,,Verify Price,true,EMHSLU 2023,page 29
-PHM-0050,MEDICINE,Pharmaceuticals,Medicines For Pain And Palliative Care,Medicines For Other Common Symptoms In Palliative Care,Bisacodyl,Tablet,5 mg,Tablet,HC III,E,0,,,Verify Price,true,EMHSLU 2023,page 29
+PHM-0048,MEDICINE,Pharmaceuticals,Medicines For Pain And Palliative Care,Medicines For Other Common Symptoms In Palliative Care,Acyclovir,Tablet,200 mg,Tablet,HC IV,E,400,,,Active,false,EMHSLU 2023; price: Reference facility tariff 2026,page 29; tariff PHM-005
+PHM-0049,MEDICINE,Pharmaceuticals,Medicines For Pain And Palliative Care,Medicines For Other Common Symptoms In Palliative Care,Amitriptyline,Tablet,25 mg,Tablet,HC III,V,500,,,Active,false,EMHSLU 2023; price: Reference facility tariff 2026,page 29; tariff PHM-009
+PHM-0050,MEDICINE,Pharmaceuticals,Medicines For Pain And Palliative Care,Medicines For Other Common Symptoms In Palliative Care,Bisacodyl,Tablet,5 mg,Tablet,HC III,E,300,,,Active,false,EMHSLU 2023; price: Reference facility tariff 2026,page 29; tariff PHM-048
 PHM-0051,MEDICINE,Pharmaceuticals,Medicines For Pain And Palliative Care,Medicines For Other Common Symptoms In Palliative Care,Carbamazepine,Tablet,100 mg,Tablet,HC III,V,0,,,Verify Price,true,EMHSLU 2023,page 29
 PHM-0052,MEDICINE,Pharmaceuticals,Medicines For Pain And Palliative Care,Medicines For Other Common Symptoms In Palliative Care,Chlorpromazine,Tablet,25 mg,Tablet,HC II,E,0,,,Verify Price,true,EMHSLU 2023,page 29
 PHM-0053,MEDICINE,Pharmaceuticals,Medicines For Pain And Palliative Care,Medicines For Other Common Symptoms In Palliative Care,Clonazepam,Tablet,2 mg,Tablet,Regional Referral,E,0,,,Verify Price,true,EMHSLU 2023,page 29
@@ -64,7 +64,7 @@ PHM-0062,MEDICINE,Pharmaceuticals,Medicines For Pain And Palliative Care,Medicin
 PHM-0063,MEDICINE,Pharmaceuticals,Medicines For Pain And Palliative Care,Medicines For Other Common Symptoms In Palliative Care,Metoclopramide,Injection,5 mg/ml,Injection,HC IV,E,0,,,Verify Price,true,EMHSLU 2023,page 29
 PHM-0064,MEDICINE,Pharmaceuticals,Medicines For Pain And Palliative Care,Medicines For Other Common Symptoms In Palliative Care,Naloxone,Injection,0.4 mg/ml,Injection,HC IV,V,0,,,Verify Price,true,EMHSLU 2023,page 29
 PHM-0065,MEDICINE,Pharmaceuticals,Medicines For Pain And Palliative Care,Medicines For Other Common Symptoms In Palliative Care,Phenytoin,Tablet,100 mg,Tablet,HC II,V,0,,,Verify Price,true,EMHSLU 2023,page 29
-PHM-0066,MEDICINE,Pharmaceuticals,Medicines For Pain And Palliative Care,Medicines For Other Common Symptoms In Palliative Care,Prednisolone,Tablet,5 mg,Tablet,HC II,E,0,,,Verify Price,true,EMHSLU 2023,page 29
+PHM-0066,MEDICINE,Pharmaceuticals,Medicines For Pain And Palliative Care,Medicines For Other Common Symptoms In Palliative Care,Prednisolone,Tablet,5 mg,Tablet,HC II,E,300,,,Active,false,EMHSLU 2023; price: Reference facility tariff 2026,page 29; tariff PHM-229
 PHM-0067,MEDICINE,Pharmaceuticals,Medicines For Pain And Palliative Care,Medicines For Other Common Symptoms In Palliative Care,Promethazine,Tablet,25 mg,Tablet,HC II,E,0,,,Verify Price,true,EMHSLU 2023,page 29
 PHM-0068,MEDICINE,Pharmaceuticals,Medicines For Pain And Palliative Care,Medicines For Other Common Symptoms In Palliative Care,Metronidazole,Gel,0.75%,Gel,General Hospital,N,0,,,Verify Price,true,EMHSLU 2023,page 29
 PHM-0069,MEDICINE,Pharmaceuticals,Medicines For Pain And Palliative Care,Medicines For Other Common Symptoms In Palliative Care,Metronidazole,Powder for wounds,,Powder for wounds,HC II,E,0,,,Verify Price,true,EMHSLU 2023,page 29
@@ -74,7 +74,7 @@ PHM-0072,MEDICINE,Pharmaceuticals,Anti-Allergics And Medicines Used In Anaphylax
 PHM-0073,MEDICINE,Pharmaceuticals,Anti-Allergics And Medicines Used In Anaphylaxis,,Epinephrine (adrenaline),Injection,1 mg/ml,Injection,HC II,V,0,,,Verify Price,true,EMHSLU 2023,page 29
 PHM-0074,MEDICINE,Pharmaceuticals,Anti-Allergics And Medicines Used In Anaphylaxis,,Hydrocortisone sodium succinate,Powder for injection,100 mg,Powder for injection,HC III,V,0,,,Verify Price,true,EMHSLU 2023,page 30
 PHM-0075,MEDICINE,Pharmaceuticals,Anti-Allergics And Medicines Used In Anaphylaxis,,Promethazine,Injection,25 mg/ml,Injection,HC IV,E,0,,,Verify Price,true,EMHSLU 2023,page 30
-PHM-0076,MEDICINE,Pharmaceuticals,Anti-Allergics And Medicines Used In Anaphylaxis,,Cetirizine,Tablet,10 mg,Tablet,General Hospital,N,0,,,Verify Price,true,EMHSLU 2023,page 30
+PHM-0076,MEDICINE,Pharmaceuticals,Anti-Allergics And Medicines Used In Anaphylaxis,,Cetirizine,Tablet,10 mg,Tablet,General Hospital,N,400,,,Active,false,EMHSLU 2023; price: Reference facility tariff 2026,page 30; tariff PHM-086
 PHM-0077,MEDICINE,Pharmaceuticals,Antidotes And Other Substances Used In Poisoning,Non-Specific Antidotes,Charcoal (activated),Tablet,250 mg,Tablet,HC II,E,0,,,Verify Price,true,EMHSLU 2023,page 30
 PHM-0078,MEDICINE,Pharmaceuticals,Antidotes And Other Substances Used In Poisoning,Specific Antidotes,Acetylcysteine,Injection,200 mg/ml,Injection,General Hospital,E,0,,,Verify Price,true,EMHSLU 2023,page 30
 PHM-0079,MEDICINE,Pharmaceuticals,Antidotes And Other Substances Used In Poisoning,Specific Antidotes,Calcium gluconate,Injection,10%,Injection,HC III,V,0,,,Verify Price,true,EMHSLU 2023,page 30
@@ -104,23 +104,23 @@ PHM-0102,MEDICINE,Pharmaceuticals,Antiepileptics/Anticonvulsants,,Sodium valproa
 PHM-0103,MEDICINE,Pharmaceuticals,Antiepileptics/Anticonvulsants,,Sodium valproate,Tablet (crushable),100 mg,Tablet (crushable),HC IV,E,0,,,Verify Price,true,EMHSLU 2023,page 30
 PHM-0104,MEDICINE,Pharmaceuticals,Antiepileptics/Anticonvulsants,,Lamotrigine,Tablet,25 mg,Tablet,Regional Referral,E,0,,,Verify Price,true,EMHSLU 2023,page 30
 PHM-0105,MEDICINE,Pharmaceuticals,Antiepileptics/Anticonvulsants,,Levetiracetam,Tablet,250MG,Tablet,Regional Referral,N,0,,,Verify Price,true,EMHSLU 2023,page 30
-PHM-0106,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Intestinal Antihelminthics,Albendazole,Tablet,400 mg,Tablet,HC I,V,0,,,Verify Price,true,EMHSLU 2023,page 31
+PHM-0106,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Intestinal Antihelminthics,Albendazole,Tablet,400 mg,Tablet,HC I,V,2000,,,Active,false,EMHSLU 2023; price: Reference facility tariff 2026,page 31; tariff PHM-007
 PHM-0107,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Intestinal Antihelminthics,Ivermectin,Tablet,6 mg,Tablet,HC II,N,0,,,Verify Price,true,EMHSLU 2023,page 31
-PHM-0108,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Intestinal Antihelminthics,Mebendazole,Tablet,100 mg,Tablet,HC II,E,0,,,Verify Price,true,EMHSLU 2023,page 31
+PHM-0108,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Intestinal Antihelminthics,Mebendazole,Tablet,100 mg,Tablet,HC II,E,2500,,,Active,false,EMHSLU 2023; price: Reference facility tariff 2026,page 31; tariff PHM-174
 PHM-0109,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Intestinal Antihelminthics,Praziquantel,Tablet,600 mg,Tablet,HC III,E,0,,,Verify Price,true,EMHSLU 2023,page 31
 PHM-0110,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Intestinal Antihelminthics,Niclosamide,Tablet,500 mg,Tablet,HC IV,N,0,,,Verify Price,true,EMHSLU 2023,page 31
 PHM-0111,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Beta-Lactam Medicines,Amoxicillin,Capsule,250 mg,Capsule,HC II,V,0,,,Verify Price,true,EMHSLU 2023,page 31
 PHM-0112,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Beta-Lactam Medicines,Amoxicillin,Dispersible tablet,250 mg,Dispersible tablet,HC I,V,0,,,Verify Price,true,EMHSLU 2023,page 31
 PHM-0113,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Beta-Lactam Medicines,Amoxicillin,Dispersible tablet,125 mg,Dispersible tablet,HC I,V,0,,,Verify Price,true,EMHSLU 2023,page 31
 PHM-0114,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Beta-Lactam Medicines,Amoxicillin/Clavulanic acid,Tablet,250/125 mg,Tablet,Regional Referral,E,0,,,Verify Price,true,EMHSLU 2023,page 31
-PHM-0115,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Beta-Lactam Medicines,Ampicillin,Powder for injection,500 mg,Powder for injection,HC III,V,0,,,Verify Price,true,EMHSLU 2023,page 31
+PHM-0115,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Beta-Lactam Medicines,Ampicillin,Powder for injection,500 mg,Powder for injection,HC III,V,7000,,,Active,false,EMHSLU 2023; price: Reference facility tariff 2026,page 31; tariff PHM-014
 PHM-0116,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Beta-Lactam Medicines,Benzathine penicillin,Powder for injection,2.4 MU,Powder for injection,HC III,E,0,,,Verify Price,true,EMHSLU 2023,page 31
 PHM-0117,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Beta-Lactam Medicines,Benzylpenicillin,Powder for injection,600 mg,Powder for injection,HC II,V,0,,,Verify Price,true,EMHSLU 2023,page 31
-PHM-0118,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Beta-Lactam Medicines,Cefalexin,Capsules,250 mg,Capsules,General Hospital,N,0,,,Verify Price,true,EMHSLU 2023,page 31
-PHM-0119,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Beta-Lactam Medicines,Cefixime,Tablet,200 mg,Tablet,General Hospital,N,0,,,Verify Price,true,EMHSLU 2023,page 31
+PHM-0118,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Beta-Lactam Medicines,Cefalexin,Capsules,250 mg,Capsules,General Hospital,N,500,,,Active,false,EMHSLU 2023; price: Reference facility tariff 2026,page 31; tariff PHM-080
+PHM-0119,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Beta-Lactam Medicines,Cefixime,Tablet,200 mg,Tablet,General Hospital,N,4000,,,Active,false,EMHSLU 2023; price: Reference facility tariff 2026,page 31; tariff PHM-083
 PHM-0120,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Beta-Lactam Medicines,Ceftriaxone,Powder for injection,1 g,Powder for injection,HC III,V,0,,,Verify Price,true,EMHSLU 2023,page 31
 PHM-0121,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Beta-Lactam Medicines,Ceftriaxone,Powder for injection,500 mg,Powder for injection,HC III,V,0,,,Verify Price,true,EMHSLU 2023,page 31
-PHM-0122,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Beta-Lactam Medicines,Cloxacillin,Capsules,250 mg,Capsules,HC III,E,0,,,Verify Price,true,EMHSLU 2023,page 31
+PHM-0122,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Beta-Lactam Medicines,Cloxacillin,Capsules,250 mg,Capsules,HC III,E,500,,,Active,false,EMHSLU 2023; price: Reference facility tariff 2026,page 31; tariff PHM-064
 PHM-0123,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Beta-Lactam Medicines,Cloxacillin,Powder forinjection,500 mg,Powder forinjection,HC III,E,0,,,Verify Price,true,EMHSLU 2023,page 31
 PHM-0124,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Beta-Lactam Medicines,Phenoxy methyl-penicillin,Tablet,250 mg,Tablet,HC II,N,0,,,Verify Price,true,EMHSLU 2023,page 31
 PHM-0125,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Beta-Lactam Medicines,Procaine benzylpenicillinforte,Powder for injection,4 MU,Powder for injection,General Hospital,N,0,,,Verify Price,true,EMHSLU 2023,page 31
@@ -132,19 +132,19 @@ PHM-0130,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Beta-Lactam Medicines
 PHM-0131,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Beta-Lactam Medicines,Piperacillin/ Tazobactam,Powder for injection,2 g/250 mg,Powder for injection,Regional Referral,E,0,,,Verify Price,true,EMHSLU 2023,page 31
 PHM-0132,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Other Antibacterial Medicines,Azithromycin,Tablet,250 mg,Tablet,General Hospital,N,0,,,Verify Price,true,EMHSLU 2023,page 31
 PHM-0133,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Other Antibacterial Medicines,Azithromycin,Oral suspension,200 mg/5ml,Oral suspension,HC II,E,0,,,Verify Price,true,EMHSLU 2023,page 31
-PHM-0134,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Other Antibacterial Medicines,Chloramphenicol,Powder for injection,1 g,Powder for injection,HC IV,E,0,,,Verify Price,true,EMHSLU 2023,page 31
-PHM-0135,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Other Antibacterial Medicines,Chloramphenicol,Capsule,250 mg,Capsule,General Hospital,N,0,,,Verify Price,true,EMHSLU 2023,page 31
+PHM-0134,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Other Antibacterial Medicines,Chloramphenicol,Powder for injection,1 g,Powder for injection,HC IV,E,10000,,,Active,false,EMHSLU 2023; price: Reference facility tariff 2026,page 31; tariff PHM-088
+PHM-0135,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Other Antibacterial Medicines,Chloramphenicol,Capsule,250 mg,Capsule,General Hospital,N,500,,,Active,false,EMHSLU 2023; price: Reference facility tariff 2026,page 31; tariff PHM-051
 PHM-0136,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Other Antibacterial Medicines,Ciprofloxacin,Tablet,500 mg,Tablet,HC II,V,0,,,Verify Price,true,EMHSLU 2023,page 31
 PHM-0137,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Other Antibacterial Medicines,Cotrimoxazole,Tablet,120 mg,Tablet,HC II,V,0,,,Verify Price,true,EMHSLU 2023,page 32
 PHM-0138,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Other Antibacterial Medicines,Cotrimoxazole,Tablet,480 mg,Tablet,HC II,V,0,,,Verify Price,true,EMHSLU 2023,page 32
 PHM-0139,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Other Antibacterial Medicines,Cotrimoxazole,Tablet,960 mg,Tablet,HC II,E,0,,,Verify Price,true,EMHSLU 2023,page 32
 PHM-0140,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Other Antibacterial Medicines,Dapsone,Tablet,100 mg,Tablet,HC II,V,0,,,Verify Price,true,EMHSLU 2023,page 32
-PHM-0141,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Other Antibacterial Medicines,Doxycycline,Tablet,100 mg,Tablet,HC II,V,0,,,Verify Price,true,EMHSLU 2023,page 32
+PHM-0141,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Other Antibacterial Medicines,Doxycycline,Tablet,100 mg,Tablet,HC II,V,200,,,Active,false,EMHSLU 2023; price: Reference facility tariff 2026,page 32; tariff PHM-103
 PHM-0142,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Other Antibacterial Medicines,Erythromycin,Tablet (scored),250 mg,Tablet (scored),HC III,V,0,,,Verify Price,true,EMHSLU 2023,page 32
 PHM-0143,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Other Antibacterial Medicines,Gentamicin,Injection,40 mg/ml,Injection,HC III,V,0,,,Verify Price,true,EMHSLU 2023,page 32
 PHM-0144,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Other Antibacterial Medicines,Metronidazole,IV infusion,5 mg/ml,IV infusion,HC IV,V,0,,,Verify Price,true,EMHSLU 2023,page 32
 PHM-0145,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Other Antibacterial Medicines,Metronidazole,Tablet,200 mg,Tablet,HC II,V,0,,,Verify Price,true,EMHSLU 2023,page 32
-PHM-0146,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Other Antibacterial Medicines,Nitrofurantoin,Tablet,100 mg,Tablet,HC II,E,0,,,Verify Price,true,EMHSLU 2023,page 32
+PHM-0146,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Other Antibacterial Medicines,Nitrofurantoin,Tablet,100 mg,Tablet,HC II,E,300,,,Active,false,EMHSLU 2023; price: Reference facility tariff 2026,page 32; tariff PHM-195
 PHM-0147,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Other Antibacterial Medicines,Vancomycin,Injection,500 mg,Injection,Regional Referral,E,0,,,Verify Price,true,EMHSLU 2023,page 32
 PHM-0148,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Other Antibacterial Medicines,Clindamycin,Injection,150 mg/ml,Injection,General Hospital,E,0,,,Verify Price,true,EMHSLU 2023,page 32
 PHM-0149,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Other Antibacterial Medicines,Ciprofloxacin,Solution for IV infusion,2 mg/ml,Solution for IV infusion,Regional Referral,E,0,,,Verify Price,true,EMHSLU 2023,page 32
@@ -238,7 +238,7 @@ PHM-0236,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Covid-19,Nirmatrelvir
 PHM-0237,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Covid-19,Lagevrio (Molnupiravir),Capsule,200mg,Capsule,Regional Referral,N,0,,,Verify Price,true,EMHSLU 2023,page 34
 PHM-0238,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Covid-19,Sotrovimab,Inj IV,500mg/8ml,Inj IV,Regional Referral,N,0,,,Verify Price,true,EMHSLU 2023,page 34
 PHM-0239,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Covid-19,Remdesivir,Inj IV,100mg/20ml,Inj IV,Regional Referral,N,0,,,Verify Price,true,EMHSLU 2023,page 34
-PHM-0240,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Ant Amoebic And Anti-Giardiasis Medicines,Tinidazole,Tablet,500 mg,Tablet,General Hospital,N,0,,,Verify Price,true,EMHSLU 2023,page 34
+PHM-0240,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Ant Amoebic And Anti-Giardiasis Medicines,Tinidazole,Tablet,500 mg,Tablet,General Hospital,N,1000,,,Active,false,EMHSLU 2023; price: Reference facility tariff 2026,page 34; tariff PHM-252
 PHM-0241,MEDICINE,Pharmaceuticals,Anti Infective Medicines,Anti-Leishmaniasis Medicines,SodiumStibogluconate,Injection,100 mg/ml,Injection,Regional Referral,E,0,,,Verify Price,true,EMHSLU 2023,page 35
 PHM-0242,MEDICINE,Pharmaceuticals,Anti Infective Medicines,For Curative Treatment,Artemether,Injection,80 mg/ml,Injection,HC III,E,0,,,Verify Price,true,EMHSLU 2023,page 35
 PHM-0243,MEDICINE,Pharmaceuticals,Anti Infective Medicines,For Curative Treatment,Artemether+ Lumefantrine,Tablet,20 mg + 120 mg,Tablet,HC I,V,0,,,Verify Price,true,EMHSLU 2023,page 35
@@ -320,10 +320,10 @@ PHM-0318,MEDICINE,Pharmaceuticals,Antineoplastic And Immunosuppressive Medicines
 PHM-0319,MEDICINE,Pharmaceuticals,Antineoplastic And Immunosuppressive Medicines,Hormones And Antihormones,Betamethasone,Injection,4 mg/ml,Injection,HC IV,E,0,,,Verify Price,true,EMHSLU 2023,page 37
 PHM-0320,MEDICINE,Pharmaceuticals,Antineoplastic And Immunosuppressive Medicines,Hormones And Antihormones,Tamoxifen,Tablet,20 mg,Tablet,National Referral,E,0,,,Verify Price,true,EMHSLU 2023,page 37
 PHM-0321,MEDICINE,Pharmaceuticals,Anti Parkinsonism Medicines,,Levodopa-Carbidopa,Tablet,100 mg + 25 mg,Tablet,Regional Referral,E,0,,,Verify Price,true,EMHSLU 2023,page 37
-PHM-0322,MEDICINE,Pharmaceuticals,Medicines Affecting The Blood,Anti Anaemia Medicines,Ferrous sulphate,Tablet,200 mg,Tablet,HC II,N,0,,,Verify Price,true,EMHSLU 2023,page 37
+PHM-0322,MEDICINE,Pharmaceuticals,Medicines Affecting The Blood,Anti Anaemia Medicines,Ferrous sulphate,Tablet,200 mg,Tablet,HC II,N,500,,,Active,false,EMHSLU 2023; price: Reference facility tariff 2026,page 37; tariff PHM-120
 PHM-0323,MEDICINE,Pharmaceuticals,Medicines Affecting The Blood,Anti Anaemia Medicines,Ferrous sulphate + folic acid,Tablet,200 mg + 500 μg,Tablet,HC II,V,0,,,Verify Price,true,EMHSLU 2023,page 37
 PHM-0324,MEDICINE,Pharmaceuticals,Medicines Affecting The Blood,Anti Anaemia Medicines,Ferrous Salt + Folic Acid,Tablet /capsule,60mg+ 400ug,Tablet /capsule,HC II,V,0,,,Verify Price,true,EMHSLU 2023,page 37
-PHM-0325,MEDICINE,Pharmaceuticals,Medicines Affecting The Blood,Anti Anaemia Medicines,Folic acid,Tablet,5 mg,Tablet,HC II,E,0,,,Verify Price,true,EMHSLU 2023,page 37
+PHM-0325,MEDICINE,Pharmaceuticals,Medicines Affecting The Blood,Anti Anaemia Medicines,Folic acid,Tablet,5 mg,Tablet,HC II,E,500,,,Active,false,EMHSLU 2023; price: Reference facility tariff 2026,page 37; tariff PHM-122
 PHM-0326,MEDICINE,Pharmaceuticals,Medicines Affecting The Blood,Anti Anaemia Medicines,Hydroxocobalamin (vitamin B12),Injection,1 mg/ml,Injection,Regional Referral,E,0,,,Verify Price,true,EMHSLU 2023,page 37
 PHM-0327,MEDICINE,Pharmaceuticals,Medicines Affecting The Blood,Medicines Affecting Coagulation,Enoxaparin,Injection,100 mg/ml,Injection,General Hospital,N,0,,,Verify Price,true,EMHSLU 2023,page 37
 PHM-0328,MEDICINE,Pharmaceuticals,Medicines Affecting The Blood,Medicines Affecting Coagulation,Heparin,Injection,5000 IU/ml,Injection,General Hospital,V,0,,,Verify Price,true,EMHSLU 2023,page 37
@@ -390,7 +390,7 @@ PHM-0388,MEDICINE,Pharmaceuticals,Cardiovascular Medicines,Medicines For Managem
 PHM-0389,MEDICINE,Pharmaceuticals,Cardiovascular Medicines,Medicines Used In Heart Failure,Digoxin,Tablet,62.5 μg,Tablet,HC IV,E,0,,,Verify Price,true,EMHSLU 2023,page 39
 PHM-0390,MEDICINE,Pharmaceuticals,Cardiovascular Medicines,Medicines Used In Heart Failure,Digoxin,Tablet,250 μg,Tablet,HC IV,E,0,,,Verify Price,true,EMHSLU 2023,page 39
 PHM-0391,MEDICINE,Pharmaceuticals,Cardiovascular Medicines,Medicines Used In Heart Failure,Digoxin,Injection,250 μg/ml,Injection,General Hospital,N,0,,,Verify Price,true,EMHSLU 2023,page 39
-PHM-0392,MEDICINE,Pharmaceuticals,Cardiovascular Medicines,Medicines Used In Heart Failure,Carvedilol,Tablet,6.25 mg,Tablet,General Hospital,E,0,,,Verify Price,true,EMHSLU 2023,page 39
+PHM-0392,MEDICINE,Pharmaceuticals,Cardiovascular Medicines,Medicines Used In Heart Failure,Carvedilol,Tablet,6.25 mg,Tablet,General Hospital,E,1000,,,Active,false,EMHSLU 2023; price: Reference facility tariff 2026,page 39; tariff PHM-077
 PHM-0393,MEDICINE,Pharmaceuticals,Cardiovascular Medicines,Medicines Used In Heart Failure,Lisinopril,Tablet,10 mg,Tablet,General Hospital,E,0,,,Verify Price,true,EMHSLU 2023,page 39
 PHM-0394,MEDICINE,Pharmaceuticals,Cardiovascular Medicines,Medicines Used In Heart Failure,Bisoprolol,Tablet,,Tablet,General Hospital,N,0,,,Verify Price,true,EMHSLU 2023,page 39
 PHM-0395,MEDICINE,Pharmaceuticals,Cardiovascular Medicines,Medicines Used In Heart Failure,Dobutamine,Concentrate for IV inf,12.5 mg/ml,Concentrate for IV inf,National Referral,V,0,,,Verify Price,true,EMHSLU 2023,page 39
@@ -447,11 +447,11 @@ PHM-0445,MEDICINE,Pharmaceuticals,Disinfectants And Antiseptics,Disinfectants,Et
 PHM-0446,MEDICINE,Pharmaceuticals,Disinfectants And Antiseptics,Disinfectants,Hydrogen Peroxide,For sanitizer,3%,For sanitizer,HC II,V,0,,,Verify Price,true,EMHSLU 2023,page 41
 PHM-0447,MEDICINE,Pharmaceuticals,Disinfectants And Antiseptics,Disinfectants,Glycerol,For sanitizer,98%,For sanitizer,HC II,V,0,,,Verify Price,true,EMHSLU 2023,page 41
 PHM-0448,MEDICINE,Pharmaceuticals,Diuretics,,Furosemide,Injection,10 mg/ml,Injection,HC IV,V,0,,,Verify Price,true,EMHSLU 2023,page 41
-PHM-0449,MEDICINE,Pharmaceuticals,Diuretics,,Furosemide,Tablet,40 mg,Tablet,HC IV,E,0,,,Verify Price,true,EMHSLU 2023,page 41
+PHM-0449,MEDICINE,Pharmaceuticals,Diuretics,,Furosemide,Tablet,40 mg,Tablet,HC IV,E,500,,,Active,false,EMHSLU 2023; price: Reference facility tariff 2026,page 41; tariff PHM-124
 PHM-0450,MEDICINE,Pharmaceuticals,Diuretics,,Spironolactone,Tablet,50 mg,Tablet,General Hospital,N,0,,,Verify Price,true,EMHSLU 2023,page 41
 PHM-0451,MEDICINE,Pharmaceuticals,Diuretics,,Mannitol,IV infusion,20%,IV infusion,Regional Referral,E,0,,,Verify Price,true,EMHSLU 2023,page 41
 PHM-0452,MEDICINE,Pharmaceuticals,Gastrointestinal Medicines,Antacids And Antiulcer Medicines,"Magnesium trisilicate compound, BP",Tablet,370 mg,Tablet,HC II,E,0,,,Verify Price,true,EMHSLU 2023,page 41
-PHM-0453,MEDICINE,Pharmaceuticals,Gastrointestinal Medicines,Antacids And Antiulcer Medicines,Omeprazole,Tablet,20 mg,Tablet,HC III,V,0,,,Verify Price,true,EMHSLU 2023,page 41
+PHM-0453,MEDICINE,Pharmaceuticals,Gastrointestinal Medicines,Antacids And Antiulcer Medicines,Omeprazole,Tablet,20 mg,Tablet,HC III,V,500,,,Active,false,EMHSLU 2023; price: Reference facility tariff 2026,page 41; tariff PHM-203
 PHM-0454,MEDICINE,Pharmaceuticals,Gastrointestinal Medicines,Antacids And Antiulcer Medicines,Ranitidine,Injection,25 mg/ml,Injection,General Hospital,E,0,,,Verify Price,true,EMHSLU 2023,page 41
 PHM-0455,MEDICINE,Pharmaceuticals,Gastrointestinal Medicines,Antacids And Antiulcer Medicines,Rabeprazole,Injection,20 mg,Injection,Regional Referral,N,0,,,Verify Price,true,EMHSLU 2023,page 41
 PHM-0456,MEDICINE,Pharmaceuticals,Gastrointestinal Medicines,Antacids And Antiulcer Medicines,Omeprazole,Injection,40 mg,Injection,Regional Referral,N,0,,,Verify Price,true,EMHSLU 2023,page 41
@@ -468,8 +468,8 @@ PHM-0466,MEDICINE,Pharmaceuticals,Gastrointestinal Medicines,Laxatives,Lactulose
 PHM-0467,MEDICINE,Pharmaceuticals,Gastrointestinal Medicines,Laxatives,Liquid paraffin,Oral emulsion,50ml,Oral emulsion,General Hospital,N,0,,,Verify Price,true,EMHSLU 2023,page 42
 PHM-0468,MEDICINE,Pharmaceuticals,Gastrointestinal Medicines,Oral Rehydration,Oral rehydration salts,Oral powder for solution,WHO formula,Oral powder for solution,HC I,V,0,,,Verify Price,true,EMHSLU 2023,page 42
 PHM-0469,MEDICINE,Pharmaceuticals,Gastrointestinal Medicines,Oral Rehydration,ORS/Zinc co-pack,Oral preparation,,Oral preparation,HC I,V,0,,,Verify Price,true,EMHSLU 2023,page 42
-PHM-0470,MEDICINE,Pharmaceuticals,Gastrointestinal Medicines,Medicines For Diarrhoea,Zinc sulphate,Tablet dispersible,20 mg,Tablet dispersible,HC I,V,0,,,Verify Price,true,EMHSLU 2023,page 42
-PHM-0471,MEDICINE,Pharmaceuticals,Gastrointestinal Medicines,Medicines For Diarrhoea,Loperamide,Tablet/capsule,2mg,Tablet/capsule,HC IV,N,0,,,Verify Price,true,EMHSLU 2023,page 42
+PHM-0470,MEDICINE,Pharmaceuticals,Gastrointestinal Medicines,Medicines For Diarrhoea,Zinc sulphate,Tablet dispersible,20 mg,Tablet dispersible,HC I,V,1000,,,Active,false,EMHSLU 2023; price: Reference facility tariff 2026,page 42; tariff PHM-269
+PHM-0471,MEDICINE,Pharmaceuticals,Gastrointestinal Medicines,Medicines For Diarrhoea,Loperamide,Tablet/capsule,2mg,Tablet/capsule,HC IV,N,500,,,Active,false,EMHSLU 2023; price: Reference facility tariff 2026,page 42; tariff PHM-164
 PHM-0472,MEDICINE,Pharmaceuticals,Gastrointestinal Medicines,Antispasmodics,Propantheline,Tablet,15 mg,Tablet,General Hospital,N,0,,,Verify Price,true,EMHSLU 2023,page 42
 PHM-0473,MEDICINE,Pharmaceuticals,"Hormones, Other Endocrine Medicines And Contraceptives",Adrenal Hormones And Synthetic Substitutes,Hydrocortisone,Tablet,10mg,Tablet,National Referral,V,0,,,Verify Price,true,EMHSLU 2023,page 42
 PHM-0474,MEDICINE,Pharmaceuticals,"Hormones, Other Endocrine Medicines And Contraceptives",Adrenal Hormones And Synthetic Substitutes,ACTH (corticotrophin),Powder for injection,40 IU,Powder for injection,Regional Referral,N,0,,,Verify Price,true,EMHSLU 2023,page 42
@@ -649,7 +649,7 @@ PHM-0647,MEDICINE,Pharmaceuticals,Medicines Acting On The Respiratory Tract,Anti
 PHM-0648,MEDICINE,Pharmaceuticals,Medicines Acting On The Respiratory Tract,Anti-Asthmatic And Medicines For Chronic Obstructive Pulmonary Disease,Formoterol,Aerosol inhalation,12 μg/metered dose inhalation,Aerosol inhalation,Regional Referral,N,0,,,Verify Price,true,EMHSLU 2023,page 48
 PHM-0649,MEDICINE,Pharmaceuticals,Medicines Acting On The Respiratory Tract,Anti-Asthmatic And Medicines For Chronic Obstructive Pulmonary Disease,Ipratropium bromide,Nebuliser solution,250 μg/ml,Nebuliser solution,HC IV,V,0,,,Verify Price,true,EMHSLU 2023,page 48
 PHM-0650,MEDICINE,Pharmaceuticals,Medicines Acting On The Respiratory Tract,Anti-Asthmatic And Medicines For Chronic Obstructive Pulmonary Disease,Ipratropium bromide,Aerosol inhalation,20μg/metered dose inhalation,Aerosol inhalation,General Hospital,E,0,,,Verify Price,true,EMHSLU 2023,page 48
-PHM-0651,MEDICINE,Pharmaceuticals,Medicines Acting On The Respiratory Tract,Anti-Asthmatic And Medicines For Chronic Obstructive Pulmonary Disease,Salbutamol,Tablet,4mg,Tablet,HC III,N,0,,,Verify Price,true,EMHSLU 2023,page 48
+PHM-0651,MEDICINE,Pharmaceuticals,Medicines Acting On The Respiratory Tract,Anti-Asthmatic And Medicines For Chronic Obstructive Pulmonary Disease,Salbutamol,Tablet,4mg,Tablet,HC III,N,400,,,Active,false,EMHSLU 2023; price: Reference facility tariff 2026,page 48; tariff PHM-249
 PHM-0652,MEDICINE,Pharmaceuticals,Medicines Acting On The Respiratory Tract,Anti-Asthmatic And Medicines For Chronic Obstructive Pulmonary Disease,Aminophylline,injection,25mg/ml,injection,HC III,N,0,,,Verify Price,true,EMHSLU 2023,page 48
 PHM-0653,MEDICINE,Pharmaceuticals,Medicines Acting On The Respiratory Tract,Anti-Asthmatic And Medicines For Chronic Obstructive Pulmonary Disease,Aminophylline,Tablet,100mg,Tablet,HC IV,N,0,,,Verify Price,true,EMHSLU 2023,page 48
 PHM-0654,MEDICINE,Pharmaceuticals,Medicines Acting On The Respiratory Tract,Medicines For Copd - Antibiotics,Amoxicillin-Clavulanic acid,Tablet,600mg+25mg,Tablet,HC IV,V,0,,,Verify Price,true,EMHSLU 2023,page 48
@@ -668,7 +668,7 @@ PHM-0666,MEDICINE,Pharmaceuticals,"Solutions Correcting Water, Electrolyte And A
 PHM-0667,MEDICINE,Pharmaceuticals,"Solutions Correcting Water, Electrolyte And Acid-Base Disturbances",Parenteral,Sodium chloride (Normal saline),IV infusion 100ml,0.9%,IV infusion 100ml,HC III,V,0,,,Verify Price,true,EMHSLU 2023,page 49
 PHM-0668,MEDICINE,Pharmaceuticals,"Solutions Correcting Water, Electrolyte And Acid-Base Disturbances",Parenteral,Sodium lactate compound (Hartmann’s/Ringer’ s lactate solution),IV infusion,BP formula,IV infusion,HC III,E,0,,,Verify Price,true,EMHSLU 2023,page 49
 PHM-0669,MEDICINE,Pharmaceuticals,"Solutions Correcting Water, Electrolyte And Acid-Base Disturbances",Miscellaneous,Water for injection,Injection,10 ml,Injection,HC II,V,0,,,Verify Price,true,EMHSLU 2023,page 49
-PHM-0670,MEDICINE,Pharmaceuticals,Vitamins And Minerals,,Calcium lactate,Tablet,300 mg,Tablet,HC III,N,0,,,Verify Price,true,EMHSLU 2023,page 49
+PHM-0670,MEDICINE,Pharmaceuticals,Vitamins And Minerals,,Calcium lactate,Tablet,300 mg,Tablet,HC III,N,400,,,Active,false,EMHSLU 2023; price: Reference facility tariff 2026,page 49; tariff PHM-073
 PHM-0671,MEDICINE,Pharmaceuticals,Vitamins And Minerals,,Multivitamin,Tablet,BPC 73,Tablet,HC II,N,0,,,Verify Price,true,EMHSLU 2023,page 49
 PHM-0672,MEDICINE,Pharmaceuticals,Vitamins And Minerals,,Potassium chloride,Tablet,600 mg,Tablet,General Hospital,E,0,,,Verify Price,true,EMHSLU 2023,page 49
 PHM-0673,MEDICINE,Pharmaceuticals,Vitamins And Minerals,,Pyridoxine (vitamin B6),Tablet,25 mg,Tablet,HC III,E,0,,,Verify Price,true,EMHSLU 2023,page 49
@@ -1547,7 +1547,7 @@ LAB-0072,SERVICE,Laboratory Tests,Blood Transfusion Services,,Weak D Typing,,,Pe
 LAB-0073,SERVICE,Laboratory Tests,Blood Transfusion Services,,"CD4, CD3, CD8 Counts and Ratios",,,Per test,HC III,,0,,,Verify Price,true,EMHSLU 2023 test menu,page 73
 LAB-0074,SERVICE,Laboratory Tests,Blood Transfusion Services,,CD3/CD8 %,,,Per test,HC III,,0,,,Verify Price,true,EMHSLU 2023 test menu,page 73
 LAB-0075,SERVICE,Laboratory Tests,Bacteriology,,AFB test,,,Per test,HC III,,0,,,Verify Price,true,EMHSLU 2023 test menu,page 74
-LAB-0076,SERVICE,Laboratory Tests,Bacteriology,,Stool analysis,,,Per test,HC III,,0,,,Verify Price,true,EMHSLU 2023 test menu,page 74
+LAB-0076,SERVICE,Laboratory Tests,Bacteriology,,Stool analysis,,,Per test,HC III,,20000,,,Active,false,EMHSLU 2023 test menu; price: Reference facility tariff 2026,page 74; tariff LAB-019
 LAB-0077,SERVICE,Laboratory Tests,Bacteriology,,Urine analysis,,,Per test,National Referral,,0,,,Verify Price,true,EMHSLU 2023 test menu,page 74
 LAB-0078,SERVICE,Laboratory Tests,Bacteriology,,Urinalysis,,,Per test,HC III,,0,,,Verify Price,true,EMHSLU 2023 test menu,page 74
 LAB-0079,SERVICE,Laboratory Tests,Bacteriology,,CSF Analysis,,,Per test,General Hospital,,0,,,Verify Price,true,EMHSLU 2023 test menu,page 74
@@ -1590,7 +1590,7 @@ LAB-0115,SERVICE,Laboratory Tests,Serology,,Syphilis test,,,Per test,HC III,,0,,
 LAB-0116,SERVICE,Laboratory Tests,Serology,,Pregnancy test,,,Per test,HC III,,0,,,Verify Price,true,EMHSLU 2023 test menu,page 76
 LAB-0117,SERVICE,Laboratory Tests,Serology,,Brucella agglutinin test,,,Per test,HC IV,,0,,,Verify Price,true,EMHSLU 2023 test menu,page 76
 LAB-0118,SERVICE,Laboratory Tests,Serology,,Malaria Rapid Diagnostic,,,Per test,HC III,,0,,,Verify Price,true,EMHSLU 2023 test menu,page 76
-LAB-0119,SERVICE,Laboratory Tests,Serology,,Rheumatoid factor,,,Per test,HC IV,,0,,,Verify Price,true,EMHSLU 2023 test menu,page 76
+LAB-0119,SERVICE,Laboratory Tests,Serology,,Rheumatoid factor,,,Per test,HC IV,,35000,,,Active,false,EMHSLU 2023 test menu; price: Reference facility tariff 2026,page 76; tariff LAB-028
 LAB-0120,SERVICE,Laboratory Tests,Serology,,Hepatitis B test,,,Per test,HC III,,0,,,Verify Price,true,EMHSLU 2023 test menu,page 76
 LAB-0121,SERVICE,Laboratory Tests,Serology,,Typhoid test,,,Per test,HC IV,,0,,,Verify Price,true,EMHSLU 2023 test menu,page 76
 LAB-0122,SERVICE,Laboratory Tests,Serology,,Hepatitis C test,,,Per test,HC III,,0,,,Verify Price,true,EMHSLU 2023 test menu,page 76
@@ -1613,7 +1613,7 @@ LAB-0138,SERVICE,Laboratory Tests,Biochemistry,,Creatinine,,,Per test,HC IV,,0,,
 LAB-0139,SERVICE,Laboratory Tests,Biochemistry,,Creatinine Clearance,,,Per test,General Hospital,,0,,,Verify Price,true,EMHSLU 2023 test menu,page 76
 LAB-0140,SERVICE,Laboratory Tests,Biochemistry,,Inulin Clearance,,,Per test,National Referral,,0,,,Verify Price,true,EMHSLU 2023 test menu,page 76
 LAB-0141,SERVICE,Laboratory Tests,Biochemistry,,Cystatin C,,,Per test,National Referral,,0,,,Verify Price,true,EMHSLU 2023 test menu,page 76
-LAB-0142,SERVICE,Laboratory Tests,Biochemistry,,Lipid profile,,,Per test,HC III,,0,,,Verify Price,true,EMHSLU 2023 test menu,page 76
+LAB-0142,SERVICE,Laboratory Tests,Biochemistry,,Lipid profile,,,Per test,HC III,,45000,,,Active,false,EMHSLU 2023 test menu; price: Reference facility tariff 2026,page 76; tariff LAB-024
 LAB-0143,SERVICE,Laboratory Tests,Biochemistry,,Triglycerides,,,Per test,HC IV,,0,,,Verify Price,true,EMHSLU 2023 test menu,page 76
 LAB-0144,SERVICE,Laboratory Tests,Biochemistry,,Total Cholesterol,,,Per test,HC IV,,0,,,Verify Price,true,EMHSLU 2023 test menu,page 77
 LAB-0145,SERVICE,Laboratory Tests,Biochemistry,,Low Density Lipoproteins (LDL) LDLc,,,Per test,Regional Referral,,0,,,Verify Price,true,EMHSLU 2023 test menu,page 77
@@ -1641,7 +1641,7 @@ LAB-0166,SERVICE,Laboratory Tests,Biochemistry,,Pancreatic function tests,,,Per 
 LAB-0167,SERVICE,Laboratory Tests,Biochemistry,,Glucose,,,Per test,HC III,,0,,,Verify Price,true,EMHSLU 2023 test menu,page 77
 LAB-0168,SERVICE,Laboratory Tests,Biochemistry,,Rapid Blood Sugar,,,Per test,HC III,,0,,,Verify Price,true,EMHSLU 2023 test menu,page 77
 LAB-0169,SERVICE,Laboratory Tests,Biochemistry,,Amylase - Total,,,Per test,National Referral,,0,,,Verify Price,true,EMHSLU 2023 test menu,page 77
-LAB-0170,SERVICE,Laboratory Tests,Biochemistry,,Amylase,,,Per test,HC IV,,0,,,Verify Price,true,EMHSLU 2023 test menu,page 77
+LAB-0170,SERVICE,Laboratory Tests,Biochemistry,,Amylase,,,Per test,HC IV,,25000,,,Active,false,EMHSLU 2023 test menu; price: Reference facility tariff 2026,page 77; tariff LAB-026
 LAB-0171,SERVICE,Laboratory Tests,Biochemistry,,Amylase - Pancreatic,,,Per test,National Referral,,0,,,Verify Price,true,EMHSLU 2023 test menu,page 77
 LAB-0172,SERVICE,Laboratory Tests,Biochemistry,,Uric Acid,,,Per test,HC IV,,0,,,Verify Price,true,EMHSLU 2023 test menu,page 77
 LAB-0173,SERVICE,Laboratory Tests,Biochemistry,,Lipase,,,Per test,General Hospital,,0,,,Verify Price,true,EMHSLU 2023 test menu,page 77
@@ -3266,3 +3266,331 @@ SRV-0375,SERVICE,Clinical & Procedures,Psychiatry,Psychiatric services,Psychiatr
 SRV-0376,SERVICE,Clinical & Procedures,Psychiatry,Psychiatric services,Psychiatric services: Psychometric testing / assessment (Psychiatrist),,,Per procedure,,,400000,300000,500000,Active,false,UMA/UDA fee guidelines 2017,Procedure Price List row 377
 SRV-0377,SERVICE,Clinical & Procedures,Psychiatry,Psychiatric services,Psychiatric services: EEG evaluation (Psychiatrist),,,Per procedure,,,275000,200000,350000,Active,false,UMA/UDA fee guidelines 2017,Procedure Price List row 378
 SRV-0378,SERVICE,Clinical & Procedures,Psychiatry,Psychiatric services,Psychiatric services: Psychiatric affidavits (Psychiatrist),,,Per procedure,,,350000,200000,500000,Active,false,UMA/UDA fee guidelines 2017,Procedure Price List row 379
+PHM-0720,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Abgenta eye drop,,,Bottle / Drop,,,6000,,,Active,false,Reference facility tariff 2026,tariff PHM-001
+PHM-0721,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Abnal nasal drop,,,Bottle / Drop,,,4000,,,Active,false,Reference facility tariff 2026,tariff PHM-002
+PHM-0722,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Acedic acid,,,Bottle / Unit,,,40000,,,Active,false,Reference facility tariff 2026,tariff PHM-003
+PHM-0723,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Action 650mg tabs,,,Per Tablet,,,300,,,Active,false,Reference facility tariff 2026,tariff PHM-004
+PHM-0724,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Adrenaline inj 1mg/ml,,,Per Ampoule / Vial,,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-006
+PHM-0725,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Albendazole syp 10ml,,,Per Bottle (10ml),,,6000,5000,7000,Verify Price,false,Reference facility tariff 2026,tariff PHM-008
+PHM-0726,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Amlodac tabs 5mg,,,Per Tablet,,,1000,,,Active,false,Reference facility tariff 2026,tariff PHM-010
+PHM-0727,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Amoxicillin caps 250mg,,,Per Capsule,,,500,,,Active,false,Reference facility tariff 2026,tariff PHM-011
+PHM-0728,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Amoxiclav 500mg,,,Per Tablet,,,3000,,,Active,false,Reference facility tariff 2026,tariff PHM-012
+PHM-0729,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Amoxiclav - denk tabs 500/62.5mg,,,Per Tablet,,,5000,,,Active,false,Reference facility tariff 2026,tariff PHM-013
+PHM-0730,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Ampicillin sodium 500mg inj,,,Per Vial,,,7000,,,Active,false,Reference facility tariff 2026,tariff PHM-015
+PHM-0731,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Ampicillin caps 500mg,,,Per Strip / Dose,,,6000,,,Active,false,Reference facility tariff 2026,tariff PHM-016
+PHM-0732,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Ampicillin caps 250mg,,,Per Strip / Dose,,,4000,,,Active,false,Reference facility tariff 2026,tariff PHM-017
+PHM-0733,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Ampiclox caps 500mg,,,Per Strip / Dose,,,6000,,,Active,false,Reference facility tariff 2026,tariff PHM-018
+PHM-0734,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Ampiclox inj,,,Per Vial,,,8000,,,Active,false,Reference facility tariff 2026,tariff PHM-019
+PHM-0735,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Ampiclox syrup,,,Per Bottle,,,8500,,,Active,false,Reference facility tariff 2026,tariff PHM-020
+PHM-0736,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Anti-rabies inj,,,Per Dose / Vial,,,80000,,,Active,false,Reference facility tariff 2026,tariff PHM-021
+PHM-0737,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Apflu syp 100ml,,,Per Bottle (100ml),,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-022
+PHM-0738,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Apidone syp 125ml,,,Per Bottle (125ml),,,35000,,,Active,false,Reference facility tariff 2026,tariff PHM-023
+PHM-0739,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Artefan tabs 20/120mg,,,Per Dose / Pack,,,6000,,,Active,false,Reference facility tariff 2026,tariff PHM-024
+PHM-0740,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Artefan 20/120mg tabs 6s,,,Pack of 6 Tabs,,,3000,,,Active,false,Reference facility tariff 2026,tariff PHM-025
+PHM-0741,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Artefan 20/120mg tabs 24s,,,Pack of 24 Tabs,,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-026
+PHM-0742,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Artemether inj 80mg adult,,,Per Ampoule,,,8000,,,Active,false,Reference facility tariff 2026,tariff PHM-027
+PHM-0743,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Artesunate 120mg inj,,,Per Vial,,,20000,,,Active,false,Reference facility tariff 2026,tariff PHM-028
+PHM-0744,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Artesunate 60mg inj,,,Per Vial,,,12000,,,Active,false,Reference facility tariff 2026,tariff PHM-029
+PHM-0745,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Artesunate 30mg inj,,,Per Vial,,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-030
+PHM-0746,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Ascoril syp 100mls,,,Per Bottle (100ml),,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-031
+PHM-0747,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Ascoril syp 200mls,,,Per Bottle (200ml),,,20000,,,Active,false,Reference facility tariff 2026,tariff PHM-032
+PHM-0748,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Atorva tabs 20mg,,,Per Strip / Pack,,,15000,,,Active,false,Reference facility tariff 2026,tariff PHM-033
+PHM-0749,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Atropine inj 50mg/5ml,,,Per Ampoule / Vial,,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-034
+PHM-0750,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Augmentin tabs 625mg,,,Per Tablet,,,6500,,,Active,false,Reference facility tariff 2026,tariff PHM-035
+PHM-0751,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Augmentin syp 228mg,,,Per Bottle,,,35000,,,Active,false,Reference facility tariff 2026,tariff PHM-036
+PHM-0752,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Avamys nasal spray,,,Per Spray Bottle,,,35000,,,Active,false,Reference facility tariff 2026,tariff PHM-037
+PHM-0753,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Azithro tabs (Zocin),,,Per Pack / Dose,,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-038
+PHM-0754,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Azithro tabs 500mg India,,,Per Pack / Strip,,,5000,,,Active,false,Reference facility tariff 2026,tariff PHM-039
+PHM-0755,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Azithro tabs Zaha,,,Per Pack / Strip,,,7000,,,Active,false,Reference facility tariff 2026,tariff PHM-040
+PHM-0756,MEDICINE,Pharmaceuticals,Pharmaceuticals,,BBC spray,,,Per Spray Bottle,,,38000,,,Active,false,Reference facility tariff 2026,tariff PHM-041
+PHM-0757,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Benzathine 2.4mega inj,,,Per Vial,,,15000,,,Active,false,Reference facility tariff 2026,tariff PHM-042
+PHM-0758,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Benzathine inj 4.8mega inj,,,Per Vial,,,30000,,,Active,false,Reference facility tariff 2026,tariff PHM-043
+PHM-0759,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Benzyl penicillin inj,,,Per Vial,,,5000,,,Active,false,Reference facility tariff 2026,tariff PHM-044
+PHM-0760,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Betaderm N-cream 15gm,,,Per Tube (15g),,,8000,,,Active,false,Reference facility tariff 2026,tariff PHM-045
+PHM-0761,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Betaderm cream 15g,,,Per Tube (15g),,,7000,,,Active,false,Reference facility tariff 2026,tariff PHM-046
+PHM-0762,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Betapyn tabs 515mg,,,Per Tablet,,,1500,,,Active,false,Reference facility tariff 2026,tariff PHM-047
+PHM-0763,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Bro-zedex syp 100ml,,,Per Bottle (100ml),,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-049
+PHM-0764,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Chloramphenicol ear drop,,,Per Bottle / Drop,,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-050
+PHM-0765,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Cipro IV 100ml,,,Per Bottle (100ml),,,15000,,,Active,false,Reference facility tariff 2026,tariff PHM-052
+PHM-0766,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Cipro tabs 500mg,,,Per Tablet,,,500,,,Active,false,Reference facility tariff 2026,tariff PHM-053
+PHM-0767,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Ciprodenk 500mg tabs,,,Per Tablet / Strip,,,5000,,,Active,false,Reference facility tariff 2026,tariff PHM-054
+PHM-0768,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Clarithromycin tabs 500mg (Clarie),,,Per Tablet,,,5000,,,Active,false,Reference facility tariff 2026,tariff PHM-055
+PHM-0769,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Clarithromycin tabs 500mg (Acem),,,Per Tablet,,,4000,,,Active,false,Reference facility tariff 2026,tariff PHM-056
+PHM-0770,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Clavulin 625mg,,,Per Tablet,,,4000,,,Active,false,Reference facility tariff 2026,tariff PHM-057
+PHM-0771,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Clavulin syp 156mg/5ml,,,Per Bottle,,,30000,,,Active,false,Reference facility tariff 2026,tariff PHM-058
+PHM-0772,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Clomid tabs UK,,,Per Tablet / Strip,,,5000,,,Active,false,Reference facility tariff 2026,tariff PHM-059
+PHM-0773,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Clotri tabs 480mg,,,Per Tablet,,,400,,,Active,false,Reference facility tariff 2026,tariff PHM-060
+PHM-0774,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Clotrimazole cream 15mg,,,Per Tube (15g),,,8000,,,Active,false,Reference facility tariff 2026,tariff PHM-061
+PHM-0775,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Clotrimazole pessaries,,,Per Pessary / Pack,,,2000,,,Active,false,Reference facility tariff 2026,tariff PHM-062
+PHM-0776,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Cloxacillin inj,,,Per Vial,,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-063
+PHM-0777,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Coartem tabs 20mg/120mg,,,Per Pack / Dose,,,12000,,,Active,false,Reference facility tariff 2026,tariff PHM-065
+PHM-0778,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Cold cap syp 100ml,,,Per Bottle (100ml),,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-066
+PHM-0779,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Coldease caps,,,Per Capsule,,,500,,,Active,false,Reference facility tariff 2026,tariff PHM-067
+PHM-0780,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Cotrimazole pessaries,,,Per Pessary / Pack,,,2000,,,Active,false,Reference facility tariff 2026,tariff PHM-068
+PHM-0781,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Cotrimoxazole suspension,,,Per Bottle,,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-069
+PHM-0782,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Caf caps 250mg,,,Per Capsule,,,500,,,Active,false,Reference facility tariff 2026,tariff PHM-070
+PHM-0783,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Caf eye drop,,,Per Bottle / Drop,,,8000,,,Active,false,Reference facility tariff 2026,tariff PHM-071
+PHM-0784,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Calamine lotion bottles,,,Per Bottle,,,7500,,,Active,false,Reference facility tariff 2026,tariff PHM-072
+PHM-0785,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Calcivita caps,,,Per Capsule / Strip,,,2000,,,Active,false,Reference facility tariff 2026,tariff PHM-074
+PHM-0786,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Candiderm cream,,,Per Tube,,,8500,,,Active,false,Reference facility tariff 2026,tariff PHM-075
+PHM-0787,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Funbact cream,,,Per Tube,,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-076
+PHM-0788,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Cef inj 1gm Cadila,,,Per Vial,,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-078
+PHM-0789,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Cefalexin 250mg syp,,,Per Bottle,,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-079
+PHM-0790,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Cefixime 400mg (Mixil) caps,,,Per Capsule,,,8000,,,Active,false,Reference facility tariff 2026,tariff PHM-081
+PHM-0791,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Cefixime 400mg,,,Per Capsule / Tablet,,,4500,,,Active,false,Reference facility tariff 2026,tariff PHM-082
+PHM-0792,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Cetamol syp 60ml,,,Per Bottle (60ml),,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-085
+PHM-0793,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Charcoal tabs 0.25mg,,,Per Tablet,,,1000,,,Active,false,Reference facility tariff 2026,tariff PHM-087
+PHM-0794,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Cough linctus 200ml,,,Per Bottle (200ml),,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-089
+PHM-0795,MEDICINE,Pharmaceuticals,Pharmaceuticals,,D50 (Dextrose 50%),,,Per Bottle / Vial,,,15000,,,Active,false,Reference facility tariff 2026,tariff PHM-090
+PHM-0796,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Deep heat,,,Per Tube,,,15000,,,Active,false,Reference facility tariff 2026,tariff PHM-091
+PHM-0797,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Dexona inj,,,Per Vial / Ampoule,,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-092
+PHM-0798,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Dexona eye drop,,,Per Bottle / Drop,,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-093
+PHM-0799,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Dexona tabs 0.5mg,,,Per Tablet,,,400,,,Active,false,Reference facility tariff 2026,tariff PHM-094
+PHM-0800,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Dextrose IV 5%,,,Per Bottle (500ml),,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-095
+PHM-0801,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Dextrose 50%,,,Per Bottle / Vial,,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-096
+PHM-0802,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Diazepam inj,,,Per Ampoule,,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-097
+PHM-0803,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Diclo 25mg/ml IM,,,Per Ampoule,,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-098
+PHM-0804,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Diclo day gel,,,Per Tube,,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-099
+PHM-0805,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Diclo suppo 25mg,,,Per Suppository / Pack,,,5000,,,Active,false,Reference facility tariff 2026,tariff PHM-100
+PHM-0806,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Diclo tabs 50mg,,,Per Tablet,,,400,,,Active,false,Reference facility tariff 2026,tariff PHM-101
+PHM-0807,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Diflame gel (Diclofenac gel),,,Per Tube,,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-102
+PHM-0808,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Dress up cream 30g,,,Per Tube (30g),,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-104
+PHM-0809,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Dress V gel,,,Per Tube,,,25000,,,Active,false,Reference facility tariff 2026,tariff PHM-105
+PHM-0810,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Duo-cotexin tabs 40/320mg,,,Per Dose / Pack,,,30000,,,Active,false,Reference facility tariff 2026,tariff PHM-106
+PHM-0811,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Duphaston 10mg,,,Per Tablet,,,5000,,,Active,false,Reference facility tariff 2026,tariff PHM-107
+PHM-0812,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Duramox caps 500mg,,,Per Capsule,,,1000,,,Active,false,Reference facility tariff 2026,tariff PHM-108
+PHM-0813,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Duramox syp 125mg,,,Per Bottle,,,15000,,,Active,false,Reference facility tariff 2026,tariff PHM-109
+PHM-0814,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Dynapar inj,,,Per Ampoule,,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-110
+PHM-0815,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Ecorin tabs 75mg,,,Per Tablet,,,500,,,Active,false,Reference facility tariff 2026,tariff PHM-111
+PHM-0816,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Enemax solution 120ml,,,Per Bottle (120ml),,,40000,,,Active,false,Reference facility tariff 2026,tariff PHM-112
+PHM-0817,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Epicephin 1g inj,,,Per Vial,,,30000,,,Active,false,Reference facility tariff 2026,tariff PHM-113
+PHM-0818,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Epicephin 2g inj,,,Per Vial,,,50000,,,Active,false,Reference facility tariff 2026,tariff PHM-114
+PHM-0819,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Erythro tabs 250mg,,,Per Tablet,,,500,,,Active,false,Reference facility tariff 2026,tariff PHM-115
+PHM-0820,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Esoz tabs 20mg,,,Per Tablet,,,3500,,,Active,false,Reference facility tariff 2026,tariff PHM-116
+PHM-0821,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Fansidar tabs 525mg,,,Per Dose (3 Tabs),,,4000,,,Active,false,Reference facility tariff 2026,tariff PHM-117
+PHM-0822,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Fefol tabs 150mg,,,Per Tablet / Capsule,,,500,,,Active,false,Reference facility tariff 2026,tariff PHM-118
+PHM-0823,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Feroglobin syp 200ml,,,Per Bottle (200ml),,,5000,,,Active,false,Reference facility tariff 2026,tariff PHM-119
+PHM-0824,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Fluconazole caps 200mg,,,Per Capsule,,,2000,,,Active,false,Reference facility tariff 2026,tariff PHM-121
+PHM-0825,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Forcan tabs 200mg,,,Per Tablet,,,200,,,Active,false,Reference facility tariff 2026,tariff PHM-123
+PHM-0826,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Furosemide inj 10mg/2ml,,,Per Ampoule,,,15000,,,Active,false,Reference facility tariff 2026,tariff PHM-125
+PHM-0827,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Fungoal cream,,,Per Tube,,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-126
+PHM-0828,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Genta 80mg IV,,,Per Ampoule,,,15000,,,Active,false,Reference facility tariff 2026,tariff PHM-127
+PHM-0829,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Genta eye drop,,,Per Bottle / Drop,,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-128
+PHM-0830,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Gentian violet,,,Per Bottle,,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-129
+PHM-0831,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Glevo tabs 500mg,,,Per Tablet,,,5000,,,Active,false,Reference facility tariff 2026,tariff PHM-130
+PHM-0832,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Glevo IV,,,Per Bottle,,,20000,,,Active,false,Reference facility tariff 2026,tariff PHM-131
+PHM-0833,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Gofen,,,Per Capsule / Strip,,,3000,,,Active,false,Reference facility tariff 2026,tariff PHM-132
+PHM-0834,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Gramocef syp 50mg,,,Per Bottle,,,35000,,,Active,false,Reference facility tariff 2026,tariff PHM-133
+PHM-0835,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Griseofulvin 400mg,,,Per Tablet,,,500,,,Active,false,Reference facility tariff 2026,tariff PHM-134
+PHM-0836,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Grovit syp 100ml,,,Per Bottle (100ml),,,15000,,,Active,false,Reference facility tariff 2026,tariff PHM-135
+PHM-0837,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Gynozol pessaries 400mg,,,Per Pack,,,30000,,,Active,false,Reference facility tariff 2026,tariff PHM-136
+PHM-0838,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Haemoforte syp 250ml,,,Per Bottle (250ml),,,20000,,,Active,false,Reference facility tariff 2026,tariff PHM-137
+PHM-0839,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Haemoforte syp 90ml,,,Per Bottle (90ml),,,15000,,,Active,false,Reference facility tariff 2026,tariff PHM-138
+PHM-0840,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Hepatitis B vaccines,,,Per Dose / Vial,,,5000,,,Active,false,Reference facility tariff 2026,tariff PHM-139
+PHM-0841,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Hydrocortisone inj,,,Per Vial,,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-140
+PHM-0842,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Ibuprofen syp 60ml,,,Per Bottle (60ml),,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-141
+PHM-0843,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Ibuprofen syp,,,Per Bottle,,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-142
+PHM-0844,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Ibuprofen susp 60ml,,,Per Bottle (60ml),,,5000,,,Active,false,Reference facility tariff 2026,tariff PHM-144
+PHM-0845,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Imodium tabs,,,Per Strip / Dose,,,5000,,,Active,false,Reference facility tariff 2026,tariff PHM-145
+PHM-0846,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Indocid caps 25mg,,,Per Capsule,,,500,,,Active,false,Reference facility tariff 2026,tariff PHM-146
+PHM-0847,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Injectaplan inj,,,Per Dose / Vial,,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-147
+PHM-0848,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Insulin inj Mixtard,,,Per Vial,,,30000,,,Active,false,Reference facility tariff 2026,tariff PHM-148
+PHM-0849,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Intamine cream,,,Per Tube,,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-149
+PHM-0850,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Iodine tincture soln,,,Per Bottle,,,5000,,,Active,false,Reference facility tariff 2026,tariff PHM-150
+PHM-0851,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Kapron 500mg tabs (Tranexamic acid),,,Per Tablet,,,5000,,,Active,false,Reference facility tariff 2026,tariff PHM-151
+PHM-0852,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Tranexamic tabs,,,Per Tablet,,,5000,,,Active,false,Reference facility tariff 2026,tariff PHM-152
+PHM-0853,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Kapron 500mg/5ml inj,,,Per Ampoule,,,25000,,,Active,false,Reference facility tariff 2026,tariff PHM-153
+PHM-0854,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Kontrac 200mg tabs,,,Per Tablet / Pack,,,8000,,,Active,false,Reference facility tariff 2026,tariff PHM-154
+PHM-0855,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Lactulose solution,,,Per Bottle,,,20000,,,Active,false,Reference facility tariff 2026,tariff PHM-155
+PHM-0856,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Larither inj,,,Per Ampoule,,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-156
+PHM-0857,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Leco denk 500mg,,,Per Tablet,,,8000,,,Active,false,Reference facility tariff 2026,tariff PHM-157
+PHM-0858,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Levofloxacin 100ml IV,,,Per Bottle (100ml),,,20000,,,Active,false,Reference facility tariff 2026,tariff PHM-158
+PHM-0859,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Levofloxacin tabs 500mg India,,,Per Tablet / Strip,,,5000,,,Active,false,Reference facility tariff 2026,tariff PHM-159
+PHM-0860,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Lidocaine inj 2%,,,Per Vial,,,20000,,,Active,false,Reference facility tariff 2026,tariff PHM-160
+PHM-0861,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Lonart DS,,,Per Pack / Dose,,,15000,,,Active,false,Reference facility tariff 2026,tariff PHM-161
+PHM-0862,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Lonart forte 280mg 24s,,,Pack of 24 Tabs,,,15000,,,Active,false,Reference facility tariff 2026,tariff PHM-162
+PHM-0863,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Lonart syp 60ml,,,Per Bottle (60ml),,,15000,,,Active,false,Reference facility tariff 2026,tariff PHM-163
+PHM-0864,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Lonart tabs 12s,,,Pack of 12 Tabs,,,15000,,,Active,false,Reference facility tariff 2026,tariff PHM-165
+PHM-0865,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Losacar H tabs 50/12.5mg,,,Per Tablet,,,2500,,,Active,false,Reference facility tariff 2026,tariff PHM-166
+PHM-0866,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Losartan potassium tabs 50mg,,,Per Tablet,,,2500,,,Active,false,Reference facility tariff 2026,tariff PHM-167
+PHM-0867,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Lumartem tabs adult,,,Per Pack / Dose,,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-168
+PHM-0868,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Magnesium sulphate inj,,,Per Vial / Ampoule,,,20000,,,Active,false,Reference facility tariff 2026,tariff PHM-169
+PHM-0869,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Magnesium tabs 370mg,,,Per Tablet,,,500,,,Active,false,Reference facility tariff 2026,tariff PHM-170
+PHM-0870,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Magnesium trisilicate syp,,,Per Bottle,,,8000,,,Active,false,Reference facility tariff 2026,tariff PHM-171
+PHM-0871,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Mannitol IV,,,Per Bottle,,,15000,,,Active,false,Reference facility tariff 2026,tariff PHM-172
+PHM-0872,MEDICINE,Pharmaceuticals,Pharmaceuticals,,MCG cream,,,Per Tube,,,15000,,,Active,false,Reference facility tariff 2026,tariff PHM-173
+PHM-0873,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Meloxicam tabs 15mg,,,Per Tablet,,,1000,,,Active,false,Reference facility tariff 2026,tariff PHM-176
+PHM-0874,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Metformin denk tabs 500mg,,,Per Tablet,,,1500,,,Active,false,Reference facility tariff 2026,tariff PHM-177
+PHM-0875,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Metformin denk tabs 850mg,,,Per Tablet,,,3500,,,Active,false,Reference facility tariff 2026,tariff PHM-178
+PHM-0876,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Metro IV,,,Per Bottle (100ml),,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-179
+PHM-0877,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Metro syp 100ml,,,Per Bottle (100ml),,,8000,,,Active,false,Reference facility tariff 2026,tariff PHM-180
+PHM-0878,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Metro tabs 200mg,,,Per Tablet,,,300,,,Active,false,Reference facility tariff 2026,tariff PHM-181
+PHM-0879,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Diazepam injection,,,Per Ampoule,,,8000,,,Active,false,Reference facility tariff 2026,tariff PHM-182
+PHM-0880,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Mucogel syp 125ml,,,Per Bottle (125ml),,,15000,,,Active,false,Reference facility tariff 2026,tariff PHM-183
+PHM-0881,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Multivitamin tabs,,,Per Tablet,,,500,,,Active,false,Reference facility tariff 2026,tariff PHM-184
+PHM-0882,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Myospaz tabs,,,Per Tablet,,,3000,,,Active,false,Reference facility tariff 2026,tariff PHM-185
+PHM-0883,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Myospaz tabs 750mg,,,Per Tablet,,,5000,,,Active,false,Reference facility tariff 2026,tariff PHM-186
+PHM-0884,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Normal saline,,,Per Bottle (500ml),,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-187
+PHM-0885,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Nat-B tabs,,,Per Tablet,,,3000,,,Active,false,Reference facility tariff 2026,tariff PHM-188
+PHM-0886,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Nasal spray susp,,,Per Spray Bottle,,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-189
+PHM-0887,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Neomycin cream,,,Per Tube,,,8000,,,Active,false,Reference facility tariff 2026,tariff PHM-190
+PHM-0888,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Neosidar tabs,,,Per Dose / Pack,,,3500,,,Active,false,Reference facility tariff 2026,tariff PHM-191
+PHM-0889,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Neuroton tabs 466mg,,,Per Tablet,,,3000,,,Active,false,Reference facility tariff 2026,tariff PHM-192
+PHM-0890,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Nifelat-R tabs 10mg,,,Per Tablet,,,500,,,Active,false,Reference facility tariff 2026,tariff PHM-193
+PHM-0891,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Nifelat-R tabs 20mg,,,Per Tablet,,,500,,,Active,false,Reference facility tariff 2026,tariff PHM-194
+PHM-0892,MEDICINE,Pharmaceuticals,Pharmaceuticals,,No-spa tabs,,,Per Tablet,,,1000,,,Active,false,Reference facility tariff 2026,tariff PHM-196
+PHM-0893,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Normal saline 500ml,,,Per Bottle (500ml),,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-197
+PHM-0894,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Nospa inj 40mg,,,Per Ampoule,,,15000,,,Active,false,Reference facility tariff 2026,tariff PHM-198
+PHM-0895,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Nystatin pessaries,,,Per Pessary,,,1000,,,Active,false,Reference facility tariff 2026,tariff PHM-199
+PHM-0896,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Nystatin syp 30ml,,,Per Bottle (30ml),,,1000,,,Active,false,Reference facility tariff 2026,tariff PHM-200
+PHM-0897,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Olfen 100mg caps,,,Per Strip / Pack,,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-201
+PHM-0898,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Orlistat caps,,,Per Strip / Pack,,,15000,,,Active,false,Reference facility tariff 2026,tariff PHM-202
+PHM-0899,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Ondansetron 2mg/4ml,,,Per Ampoule,,,20000,,,Active,false,Reference facility tariff 2026,tariff PHM-204
+PHM-0900,MEDICINE,Pharmaceuticals,Pharmaceuticals,,ORS (Oral Rehydration Salts),,,Per Sachet,,,2000,,,Active,false,Reference facility tariff 2026,tariff PHM-205
+PHM-0901,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Oxytocin inj,,,Per Ampoule,,,15000,,,Active,false,Reference facility tariff 2026,tariff PHM-206
+PHM-0902,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Palaxin syp 60ml,,,Per Bottle (60ml),,,25000,,,Active,false,Reference facility tariff 2026,tariff PHM-207
+PHM-0903,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Palaxin tabs,,,Per Pack / Dose,,,25000,,,Active,false,Reference facility tariff 2026,tariff PHM-208
+PHM-0904,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Panadol advanced tabs 500mg,,,Per Tablet,,,600,,,Active,false,Reference facility tariff 2026,tariff PHM-209
+PHM-0905,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Panadol extra tabs 500mg,,,Per Tablet,,,500,,,Active,false,Reference facility tariff 2026,tariff PHM-210
+PHM-0906,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Para-denk 125 suppositories,,,Per Suppository / Pack,,,5000,,,Active,false,Reference facility tariff 2026,tariff PHM-211
+PHM-0907,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Paracetamol sup 250mg,,,Per Suppository / Pack,,,5000,,,Active,false,Reference facility tariff 2026,tariff PHM-212
+PHM-0908,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Paracetamol syp 125mg,,,Per Bottle,,,5000,,,Active,false,Reference facility tariff 2026,tariff PHM-213
+PHM-0909,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Paracetamol syp 60ml,,,Per Bottle (60ml),,,4500,,,Active,false,Reference facility tariff 2026,tariff PHM-214
+PHM-0910,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Paracetamol tabs,,,Per Tablet,,,250,,,Active,false,Reference facility tariff 2026,tariff PHM-215
+PHM-0911,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Pen-V tabs 250mg,,,Per Tablet,,,500,,,Active,false,Reference facility tariff 2026,tariff PHM-216
+PHM-0912,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Penegra tabs 100mg,,,Per Tablet,,,3500,,,Active,false,Reference facility tariff 2026,tariff PHM-217
+PHM-0913,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Phenobarbitone tabs 30mg,,,Per Tablet,,,500,,,Active,false,Reference facility tariff 2026,tariff PHM-218
+PHM-0914,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Phenytoin caps 100mg (Tophen),,,Per Capsule,,,300,,,Active,false,Reference facility tariff 2026,tariff PHM-219
+PHM-0915,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Phytomenadione inj 10mg,,,Per Ampoule,,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-220
+PHM-0916,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Pilplan tabs,,,Per Cycle / Pack,,,4000,,,Active,false,Reference facility tariff 2026,tariff PHM-221
+PHM-0917,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Piritex syp baby 60ml,,,Per Bottle (60ml),,,8000,,,Active,false,Reference facility tariff 2026,tariff PHM-222
+PHM-0918,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Piritex syp jr. 60ml,,,Per Bottle (60ml),,,8000,,,Active,false,Reference facility tariff 2026,tariff PHM-223
+PHM-0919,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Piroxicam caps 250mg,,,Per Capsule,,,500,,,Active,false,Reference facility tariff 2026,tariff PHM-224
+PHM-0920,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Piroxicam tabs (Cadila),,,Per Tablet,,,600,,,Active,false,Reference facility tariff 2026,tariff PHM-225
+PHM-0921,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Plasil inj (Metoclopramide),,,Per Ampoule,,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-226
+PHM-0922,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Postinor-2,,,Per Pack (2 Tabs),,,15000,,,Active,false,Reference facility tariff 2026,tariff PHM-227
+PHM-0923,MEDICINE,Pharmaceuticals,Pharmaceuticals,,PPF inj,,,Per Vial,,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-228
+PHM-0924,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Probeta-N Eye drops,,,Per Bottle / Drop,,,1000,,,Active,false,Reference facility tariff 2026,tariff PHM-230
+PHM-0925,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Progesterone inj 50mg/ml,,,Per Ampoule,,,40000,,,Active,false,Reference facility tariff 2026,tariff PHM-231
+PHM-0926,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Promethazine inj 25mg,,,Per Ampoule,,,400,,,Active,false,Reference facility tariff 2026,tariff PHM-232
+PHM-0927,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Pylokit,,,Per Kit,,,60000,,,Active,false,Reference facility tariff 2026,tariff PHM-233
+PHM-0928,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Quinine 600mg/2ml inj,,,Per Ampoule,,,30000,,,Active,false,Reference facility tariff 2026,tariff PHM-234
+PHM-0929,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Quinine inj (India),,,Per Ampoule,,,30000,,,Active,false,Reference facility tariff 2026,tariff PHM-235
+PHM-0930,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Quinine inj Rotex,,,Per Ampoule,,,30000,,,Active,false,Reference facility tariff 2026,tariff PHM-236
+PHM-0931,MEDICINE,Pharmaceuticals,Pharmaceuticals,,R/L (Ringer's Lactate),,,Per Bottle (500ml),,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-237
+PHM-0932,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Ranitidine inj,,,Per Ampoule,,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-238
+PHM-0933,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Relcer gel 180ml,,,Per Bottle (180ml),,,20000,,,Active,false,Reference facility tariff 2026,tariff PHM-239
+PHM-0934,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Relcer Gel syp 100ml,,,Per Bottle (100ml),,,15000,,,Active,false,Reference facility tariff 2026,tariff PHM-240
+PHM-0935,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Rhenabation,,,Per Unit / Bottle,,,20000,,,Active,false,Reference facility tariff 2026,tariff PHM-241
+PHM-0936,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Rubem cream,,,Per Tube,,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-242
+PHM-0937,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Salbutamol solution,,,Per Bottle,,,5000,,,Active,false,Reference facility tariff 2026,tariff PHM-243
+PHM-0938,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Savlon liter,,,Per Bottle (1L),,,20000,,,Active,false,Reference facility tariff 2026,tariff PHM-244
+PHM-0939,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Sediproct suppositories,,,Per Suppository / Pack,,,4000,,,Active,false,Reference facility tariff 2026,tariff PHM-245
+PHM-0940,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Septrin syp 60ml,,,Per Bottle (60ml),,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-246
+PHM-0941,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Sinarest syrup 100ml,,,Per Bottle (100ml),,,15000,,,Active,false,Reference facility tariff 2026,tariff PHM-247
+PHM-0942,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Sinarest tabs,,,Per Tablet,,,500,,,Active,false,Reference facility tariff 2026,tariff PHM-248
+PHM-0943,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Tetanus toxoid vaccine,,,Per Dose / Vial,,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-250
+PHM-0944,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Tetra eye ointment,,,Per Tube,,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-251
+PHM-0945,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Toff plus caps,,,Per Capsule,,,500,,,Active,false,Reference facility tariff 2026,tariff PHM-253
+PHM-0946,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Tramadol 100mg/2ml IV,,,Per Ampoule,,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-254
+PHM-0947,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Tramadol 50mg/ml 2ml inj,,,Per Ampoule,,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-255
+PHM-0948,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Tranexamic acid inj,,,Per Ampoule,,,25000,,,Active,false,Reference facility tariff 2026,tariff PHM-256
+PHM-0949,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Triamcinolone 40mg inj,,,Per Vial,,,35000,,,Active,false,Reference facility tariff 2026,tariff PHM-257
+PHM-0950,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Triam-denk inj 40mg,,,Per Vial,,,40000,,,Active,false,Reference facility tariff 2026,tariff PHM-258
+PHM-0951,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Unistin cream (Clotrimazole),,,Per Tube,,,15000,,,Active,false,Reference facility tariff 2026,tariff PHM-259
+PHM-0952,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Ventolin inhaler,,,Per Inhaler,,,20000,,,Active,false,Reference facility tariff 2026,tariff PHM-260
+PHM-0953,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Ventolin nebules 2.5g,,,Per Nebule / Strip,,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-261
+PHM-0954,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Vitamin C 100mg,,,Per Tablet,,,300,,,Active,false,Reference facility tariff 2026,tariff PHM-262
+PHM-0955,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Vomi-6 tabs,,,Per Tablet / Strip,,,2500,,,Active,false,Reference facility tariff 2026,tariff PHM-263
+PHM-0956,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Vomikind inj,,,Per Ampoule,,,20000,,,Active,false,Reference facility tariff 2026,tariff PHM-264
+PHM-0957,MEDICINE,Pharmaceuticals,Pharmaceuticals,,X-pen inj,,,Per Vial,,,10000,,,Active,false,Reference facility tariff 2026,tariff PHM-265
+PHM-0958,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Zaha syp 200ml,,,Per Bottle (200ml),,,15000,,,Active,false,Reference facility tariff 2026,tariff PHM-266
+PHM-0959,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Zaha tabs 500mg,,,Per Tablet / Strip,,,3500,,,Active,false,Reference facility tariff 2026,tariff PHM-267
+PHM-0960,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Zedex syp 100ml,,,Per Bottle (100ml),,,12000,,,Active,false,Reference facility tariff 2026,tariff PHM-268
+PHM-0961,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Zinkid tabs,,,Per Tablet / Strip,,,500,,,Active,false,Reference facility tariff 2026,tariff PHM-270
+PHM-0962,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Zycel caps 200mg,,,Per Capsule,,,2500,,,Active,false,Reference facility tariff 2026,tariff PHM-271
+PHM-0963,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Zycel syrup 60ml,,,Per Bottle (60ml),,,15000,,,Active,false,Reference facility tariff 2026,tariff PHM-272
+PHM-0964,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Lignocaine injection,,,Per Vial,,,15000,,,Active,false,Reference facility tariff 2026,tariff PHM-273
+PHM-0965,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Ofloxacin tabs 700mg,,,Per Tablet,,,1000,,,Active,false,Reference facility tariff 2026,tariff PHM-274
+PHM-0966,MEDICINE,Pharmaceuticals,Pharmaceuticals,,Water for injection,,,Per Vial / Ampoule,,,1000,,,Active,false,Reference facility tariff 2026,tariff PHM-275
+CON-0755,SUPPLY,Medical Consumables,Medical Consumables,,Chromic catgut No 0,,,Per Suture Pack,,,20000,,,Active,false,Reference facility tariff 2026,tariff CON-001
+CON-0756,SUPPLY,Medical Consumables,Medical Consumables,,Chromic catgut 2/0,,,Per Suture Pack,,,20000,,,Active,false,Reference facility tariff 2026,tariff CON-002
+CON-0757,SUPPLY,Medical Consumables,Medical Consumables,,Chromic catgut 2,,,Per Suture Pack,,,20000,,,Active,false,Reference facility tariff 2026,tariff CON-003
+CON-0758,SUPPLY,Medical Consumables,Medical Consumables,,Chromic catgut 3/0,,,Per Suture Pack,,,20000,,,Active,false,Reference facility tariff 2026,tariff CON-004
+CON-0759,SUPPLY,Medical Consumables,Medical Consumables,,Cotton wool 500g,,,Per Roll (500g),,,20000,,,Active,false,Reference facility tariff 2026,tariff CON-005
+CON-0760,SUPPLY,Medical Consumables,Medical Consumables,,Cannula green (G-18),,,Per Piece,,,2000,,,Active,false,Reference facility tariff 2026,tariff CON-006
+CON-0761,SUPPLY,Medical Consumables,Medical Consumables,,Cannula butterfly,,,Per Piece,,,2500,,,Active,false,Reference facility tariff 2026,tariff CON-007
+CON-0762,SUPPLY,Medical Consumables,Medical Consumables,,Cannula G-20 (pink),,,Per Piece,,,2000,,,Active,false,Reference facility tariff 2026,tariff CON-008
+CON-0763,SUPPLY,Medical Consumables,Medical Consumables,,Cannula G-22 (blue),,,Per Piece,,,1500,,,Active,false,Reference facility tariff 2026,tariff CON-009
+CON-0764,SUPPLY,Medical Consumables,Medical Consumables,,Cannula G-24 (yellow),,,Per Piece,,,1000,,,Active,false,Reference facility tariff 2026,tariff CON-010
+CON-0765,SUPPLY,Medical Consumables,Medical Consumables,,Catheter G-16,,,Per Piece,,,10000,,,Active,false,Reference facility tariff 2026,tariff CON-011
+CON-0766,SUPPLY,Medical Consumables,Medical Consumables,,Catheter G-18,,,Per Piece,,,10000,,,Active,false,Reference facility tariff 2026,tariff CON-012
+CON-0767,SUPPLY,Medical Consumables,Medical Consumables,,Crepe bandage s/s,,,Per Roll,,,10000,,,Active,false,Reference facility tariff 2026,tariff CON-013
+CON-0768,SUPPLY,Medical Consumables,Medical Consumables,,Examination gloves,,,Per Pair,,,1000,,,Active,false,Reference facility tariff 2026,tariff CON-014
+CON-0769,SUPPLY,Medical Consumables,Medical Consumables,,Fabric plasters,,,Per Piece / Strip,,,1000,,,Active,false,Reference facility tariff 2026,tariff CON-015
+CON-0770,SUPPLY,Medical Consumables,Medical Consumables,,Face mask,,,Per Piece,,,1500,,,Active,false,Reference facility tariff 2026,tariff CON-016
+CON-0771,SUPPLY,Medical Consumables,Medical Consumables,,Gauze roll 1/2kg,,,Per Roll (500g),,,80000,,,Verify Price,false,Reference facility tariff 2026,tariff CON-017
+CON-0772,SUPPLY,Medical Consumables,Medical Consumables,,Gauze roll 1kg,,,Per Roll (1kg),,,50000,,,Verify Price,false,Reference facility tariff 2026,tariff CON-018
+CON-0773,SUPPLY,Medical Consumables,Medical Consumables,,Giving sets,,,Per Piece / Set,,,25000,,,Active,false,Reference facility tariff 2026,tariff CON-019
+CON-0774,SUPPLY,Medical Consumables,Medical Consumables,,KY jelly 82gm,,,Per Tube (82g),,,25000,,,Active,false,Reference facility tariff 2026,tariff CON-020
+CON-0775,SUPPLY,Medical Consumables,Medical Consumables,,Mama kit,,,Per Kit,,,45000,,,Active,false,Reference facility tariff 2026,tariff CON-021
+CON-0776,SUPPLY,Medical Consumables,Medical Consumables,,Nylon No 2/0,,,Per Suture Pack,,,15000,,,Active,false,Reference facility tariff 2026,tariff CON-022
+CON-0777,SUPPLY,Medical Consumables,Medical Consumables,,Nylon No 3,,,Per Suture Pack,,,20000,,,Active,false,Reference facility tariff 2026,tariff CON-023
+CON-0778,SUPPLY,Medical Consumables,Medical Consumables,,Nylon No 2,,,Per Suture Pack,,,20000,,,Active,false,Reference facility tariff 2026,tariff CON-024
+CON-0779,SUPPLY,Medical Consumables,Medical Consumables,,Paraffin gauze,,,Per Pack / Piece,,,30000,,,Active,false,Reference facility tariff 2026,tariff CON-025
+CON-0780,SUPPLY,Medical Consumables,Medical Consumables,,Plaster 2*5cm,,,Per Roll,,,5000,,,Active,false,Reference facility tariff 2026,tariff CON-026
+CON-0781,SUPPLY,Medical Consumables,Medical Consumables,,Plaster 3cm*7.5cm,,,Per Roll,,,10000,,,Active,false,Reference facility tariff 2026,tariff CON-027
+CON-0782,SUPPLY,Medical Consumables,Medical Consumables,,Plaster 4*10cm,,,Per Roll,,,15000,,,Active,false,Reference facility tariff 2026,tariff CON-028
+CON-0783,SUPPLY,Medical Consumables,Medical Consumables,,Protector condoms,,,Per Pack,,,2500,,,Active,false,Reference facility tariff 2026,tariff CON-029
+CON-0784,SUPPLY,Medical Consumables,Medical Consumables,,Surgical blades,,,Per Piece,,,1000,,,Active,false,Reference facility tariff 2026,tariff CON-030
+CON-0785,SUPPLY,Medical Consumables,Medical Consumables,,Surgical gloves,,,Per Pair,,,2000,,,Active,false,Reference facility tariff 2026,tariff CON-031
+CON-0786,SUPPLY,Medical Consumables,Medical Consumables,,Surgical spirit,,,Per Bottle,,,6000,,,Active,false,Reference facility tariff 2026,tariff CON-032
+CON-0787,SUPPLY,Medical Consumables,Medical Consumables,,Syringes 10ml,,,Per Piece,,,1500,,,Active,false,Reference facility tariff 2026,tariff CON-033
+CON-0788,SUPPLY,Medical Consumables,Medical Consumables,,Syringes 2ml,,,Per Piece,,,1000,,,Active,false,Reference facility tariff 2026,tariff CON-034
+CON-0789,SUPPLY,Medical Consumables,Medical Consumables,,Syringes 3ml,,,Per Piece,,,1000,,,Active,false,Reference facility tariff 2026,tariff CON-035
+CON-0790,SUPPLY,Medical Consumables,Medical Consumables,,Syringes 5ml,,,Per Piece,,,1000,,,Active,false,Reference facility tariff 2026,tariff CON-036
+CON-0791,SUPPLY,Medical Consumables,Medical Consumables,,Syringes 0.5ml,,,Per Piece,,,2000,,,Active,false,Reference facility tariff 2026,tariff CON-037
+CON-0792,SUPPLY,Medical Consumables,Medical Consumables,,Xylon 2/0,,,Per Suture Pack,,,20000,,,Active,false,Reference facility tariff 2026,tariff CON-038
+LAB-0262,SERVICE,Laboratory Tests,Laboratory Tests,,Blood slide for Malaria / MRDT,,,Per Test,,,7500,5000,10000,Verify Price,false,Reference facility tariff 2026,tariff LAB-001
+LAB-0263,SERVICE,Laboratory Tests,Laboratory Tests,,CBC (Complete Blood Count),,,Per Test,,,20000,,,Active,false,Reference facility tariff 2026,tariff LAB-002
+LAB-0264,SERVICE,Laboratory Tests,Laboratory Tests,,ESR (Erythrocyte Sedimentation Rate),,,Per Test,,,15000,,,Active,false,Reference facility tariff 2026,tariff LAB-003
+LAB-0265,SERVICE,Laboratory Tests,Laboratory Tests,,Film comment,,,Per Test,,,10000,,,Active,false,Reference facility tariff 2026,tariff LAB-004
+LAB-0266,SERVICE,Laboratory Tests,Laboratory Tests,,Hb concentration,,,Per Test,,,10000,,,Active,false,Reference facility tariff 2026,tariff LAB-005
+LAB-0267,SERVICE,Laboratory Tests,Laboratory Tests,,ABO & RH blood group,,,Per Test,,,10000,,,Active,false,Reference facility tariff 2026,tariff LAB-006
+LAB-0268,SERVICE,Laboratory Tests,Laboratory Tests,,Sickle cell test,,,Per Test,,,15000,,,Active,false,Reference facility tariff 2026,tariff LAB-007
+LAB-0269,SERVICE,Laboratory Tests,Laboratory Tests,,RPR (VDRL),,,Per Test,,,10000,,,Active,false,Reference facility tariff 2026,tariff LAB-008
+LAB-0270,SERVICE,Laboratory Tests,Laboratory Tests,,Febrile agglutination - Widal test,,,Per Test,,,8000,,,Active,false,Reference facility tariff 2026,tariff LAB-009
+LAB-0271,SERVICE,Laboratory Tests,Laboratory Tests,,HIV screening,,,Per Test,,,10000,,,Active,false,Reference facility tariff 2026,tariff LAB-010
+LAB-0272,SERVICE,Laboratory Tests,Laboratory Tests,,Anti-Helicobacter pylori screen (serum),,,Per Test,,,15000,,,Active,false,Reference facility tariff 2026,tariff LAB-011
+LAB-0273,SERVICE,Laboratory Tests,Laboratory Tests,,HBsAg (Hepatitis B surface antigen) screening,,,Per Test,,,10000,,,Active,false,Reference facility tariff 2026,tariff LAB-012
+LAB-0274,SERVICE,Laboratory Tests,Laboratory Tests,,Pregnancy test (HCG) - urine,,,Per Test,,,5000,,,Active,false,Reference facility tariff 2026,tariff LAB-013
+LAB-0275,SERVICE,Laboratory Tests,Laboratory Tests,,Pregnancy test (HCG) - serum,,,Per Test,,,10000,,,Active,false,Reference facility tariff 2026,tariff LAB-014
+LAB-0276,SERVICE,Laboratory Tests,Laboratory Tests,,Blood sugar,,,Per Test,,,5000,,,Active,false,Reference facility tariff 2026,tariff LAB-015
+LAB-0277,SERVICE,Laboratory Tests,Laboratory Tests,,Glucose tolerance test (G.T.T),,,Per Test,,,20000,,,Active,false,Reference facility tariff 2026,tariff LAB-016
+LAB-0278,SERVICE,Laboratory Tests,Laboratory Tests,,Urinalysis + microscopy (urine chemistry),,,Per Test,,,10000,,,Active,false,Reference facility tariff 2026,tariff LAB-017
+LAB-0279,SERVICE,Laboratory Tests,Laboratory Tests,,Urinalysis + microscopy,,,Per Test,,,5000,,,Active,false,Reference facility tariff 2026,tariff LAB-018
+LAB-0280,SERVICE,Laboratory Tests,Laboratory Tests,,Sputum Gram,,,Per Test,,,25000,,,Active,false,Reference facility tariff 2026,tariff LAB-020
+LAB-0281,SERVICE,Laboratory Tests,Laboratory Tests,,Sputum ZN stain only,,,Per Test,,,30000,,,Active,false,Reference facility tariff 2026,tariff LAB-021
+LAB-0282,SERVICE,Laboratory Tests,Laboratory Tests,,Liver function tests (LFTs) - chemistry analysis,,,Per Panel,,,40000,,,Active,false,Reference facility tariff 2026,tariff LAB-022
+LAB-0283,SERVICE,Laboratory Tests,Laboratory Tests,,Renal function test (RFTs) - chemistry analysis,,,Per Panel,,,40000,,,Active,false,Reference facility tariff 2026,tariff LAB-023
+LAB-0284,SERVICE,Laboratory Tests,Laboratory Tests,,Acid phosphatase,,,Per Test,,,25000,,,Active,false,Reference facility tariff 2026,tariff LAB-025
+LAB-0285,SERVICE,Laboratory Tests,Laboratory Tests,,TPHA,,,Per Test,,,10000,,,Active,false,Reference facility tariff 2026,tariff LAB-027
+LAB-0286,SERVICE,Laboratory Tests,Laboratory Tests,,PSA screening,,,Per Test,,,50000,,,Active,false,Reference facility tariff 2026,tariff LAB-029
+LAB-0287,SERVICE,Laboratory Tests,Laboratory Tests,,Brucella agglutination test,,,Per Test,,,10000,,,Active,false,Reference facility tariff 2026,tariff LAB-030
+LAB-0288,SERVICE,Laboratory Tests,Laboratory Tests,,Sputum for AAFBS,,,Per Test,,,25000,,,Active,false,Reference facility tariff 2026,tariff LAB-031
+LAB-0289,SERVICE,Laboratory Tests,Laboratory Tests,,TB screening (rapid test),,,Per Test,,,25000,,,Active,false,Reference facility tariff 2026,tariff LAB-032
+LAB-0290,SERVICE,Laboratory Tests,Laboratory Tests,,Rotavirus antigen in stool,,,Per Test,,,20000,,,Active,false,Reference facility tariff 2026,tariff LAB-033
+LAB-0291,SERVICE,Laboratory Tests,Laboratory Tests,,HVS (High vaginal swab),,,Per Test,,,30000,,,Active,false,Reference facility tariff 2026,tariff LAB-034
+LAB-0292,SERVICE,Laboratory Tests,Laboratory Tests,,Bleeding time test,,,Per Test,,,20000,,,Active,false,Reference facility tariff 2026,tariff LAB-035
+SRV-0379,SERVICE,Clinical & Procedures,Clinical & Imaging,,Admission per day,,,Per Day,,,30000,,,Active,false,Reference facility tariff 2026,tariff SRV-001
+SRV-0380,SERVICE,Clinical & Procedures,Clinical & Imaging,,Ultrasound (General),,,Per Scan,,,25000,,,Active,false,Reference facility tariff 2026,tariff SRV-002
+SRV-0381,SERVICE,Clinical & Procedures,Clinical & Imaging,,Thyroid ultrasound,,,Per Scan,,,40000,,,Active,false,Reference facility tariff 2026,tariff SRV-003
+SRV-0382,SERVICE,Clinical & Procedures,Clinical & Imaging,,Muscular ultrasound,,,Per Scan,,,40000,,,Active,false,Reference facility tariff 2026,tariff SRV-004
+SRV-0383,SERVICE,Clinical & Procedures,Clinical & Imaging,,Scrotal ultrasound,,,Per Scan,,,50000,,,Active,false,Reference facility tariff 2026,tariff SRV-005
+SRV-0384,SERVICE,Clinical & Procedures,Clinical & Imaging,,Breast ultrasound,,,Per Scan,,,50000,,,Active,false,Reference facility tariff 2026,tariff SRV-006
+SRV-0385,SERVICE,Clinical & Procedures,Clinical & Imaging,,Bio-physical profile,,,Per Scan,,,50000,,,Active,false,Reference facility tariff 2026,tariff SRV-007
+SRV-0386,SERVICE,Clinical & Procedures,Clinical & Imaging,,"Ambulance services (2,500/km) Wakiso - Kampala",,,Per Trip,,,120000,,,Active,false,Reference facility tariff 2026,tariff SRV-008
+SRV-0387,SERVICE,Clinical & Procedures,Clinical & Imaging,,Admission per night,,,Per Night,,,30000,,,Active,false,Reference facility tariff 2026,tariff SRV-009
+SRV-0388,SERVICE,Clinical & Procedures,Clinical & Imaging,,Bedside nursing per night,,,Per Night,,,20000,,,Active,false,Reference facility tariff 2026,tariff SRV-010
+SRV-0389,SERVICE,Clinical & Procedures,Clinical & Imaging,,Consultation/specialist,,,per visit,,,50000,,,Active,false,Reference facility tariff 2026,tariff SRV-011
+SRV-0390,SERVICE,Clinical & Procedures,Clinical & Imaging,,Consultation/General,,,per visit,,,20000,,,Active,false,Reference facility tariff 2026,tariff SRV-012

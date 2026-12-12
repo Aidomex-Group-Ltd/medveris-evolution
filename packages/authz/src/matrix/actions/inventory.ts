@@ -29,7 +29,7 @@ export const INVENTORY_ACTIONS: readonly MatrixEntry[] = [
     scope: "tenant",
     permission: "inventory.catalogue.manage",
     routeFile: "inventory.ts",
-    routePatterns: ["POST /inventory/items", "PATCH /inventory/items/:id", "POST /inventory/locations", "POST /inventory/policies"],
+    routePatterns: ["POST /inventory/items", "POST /inventory/items/import", "PATCH /inventory/items/:id", "POST /inventory/locations", "POST /inventory/policies"],
     enforcement: "session-permission",
     tenantBound: true,
     rls: true,
